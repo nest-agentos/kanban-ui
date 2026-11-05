@@ -601,7 +601,9 @@ export class KanbanWorkbench {
         const fingerprint = JSON.stringify(command);
         if (this.pending && (this.pending.boardId !== this.board.id || this.pending.fingerprint !== fingerprint)) throw Object.assign(new Error('Pending write'), {code: 'WRITE_OUTCOME_UNKNOWN'});
         this.pending ??= {boardId: this.board.id, fingerprint, request: {operationId: randomUUID(), expectedRevision: this.board.revision, command}};
-        try {await this.options.service.execute(this.board.id, this.pending.request);}
+        const previousIds = command.type === 'create-item' ? new Set(this.board.items.map(item => item.id)) : undefined;
+        let result: KanbanBoardSummary;
+        try {result = await this.options.service.execute(this.board.id, this.pending.request);}
         catch (error) {
             if ((error as Error)?.name === 'KanbanError' || (error as {outcome?: string})?.outcome === 'not-committed') this.pending = undefined;
             throw error;
@@ -609,7 +611,11 @@ export class KanbanWorkbench {
         this.pending = undefined; this.options.committed?.();
         if (command.type === 'configure-automation') this.closePanel();
         this.dirty = false; this.query.cursor = undefined; this.recordCursor = undefined;
-        if (command.type === 'create-item') this.itemId = command.item.id;
+        if (command.type === 'create-item') {
+            const createdId = command.item.id ?? result.items.find(item => !previousIds!.has(item.id))?.id;
+            if (!createdId) throw Object.assign(new Error('Created item identity missing'), {code:'CREATED_ITEM_ID_MISSING'});
+            this.itemId = createdId;
+        }
         if (command.type === 'append-record') {this.recordId = command.record.id; this.itemId = ''; this.item = undefined;}
         await this.refresh();
     }

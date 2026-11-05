@@ -255,3 +255,14 @@ it('exposes cancellation and deletion through DOM controls and keeps deleted ite
     expect((await service.query(board.id,{view:'all'})).items).toEqual([]);
     expect((await service.item(board.id,id)).item.deletedAt).toBeTypeOf('number');
 });
+
+it('accepts a readable task ID or lets the host allocate it, always retaining a reference number', async () => {
+    const {root,service} = await fixture();
+    await click(root,'[data-action=new-board]');fill(root,'title','IDs');await submit(root,'board');
+    for (const [title,id] of [['Named','my-task'],['Automatic','']]) {
+        await click(root,'[data-action=new-item]');fill(root,'title',title);fill(root,'id',id);
+        fill(root,'responsibility','Build');fill(root,'acceptance','Verify');await submit(root,'item');
+    }
+    const items = (await service.read('test-board')).items;
+    expect(items.map(item=>[item.id,item.number])).toEqual([['my-task',1],['task-002',2]]);
+});

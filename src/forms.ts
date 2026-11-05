@@ -13,13 +13,13 @@ import {meaningfulItemEvents} from './event-history';
 
 export function newBoardForm(ui: KanbanPresentation): string {
     return `${panelHeader(ui, ui.text('newBoard'))}<form data-form="board">${field(ui, 'title', 'boardName')}
-        <label>${escapeHTML(ui.text('boardId'))}<input name="id" required pattern="[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}" maxlength="64" placeholder="development" autocapitalize="none" spellcheck="false"><small>${escapeHTML(ui.text('boardIdHelp'))}</small></label>
+        <label>${escapeHTML(ui.text('boardId'))}<input name="id" required pattern="[a-zA-Z0-9](?:[a-zA-Z0-9_]|-){0,63}" maxlength="64" placeholder="development" autocapitalize="none" spellcheck="false"><small>${escapeHTML(ui.text('boardIdHelp'))}</small></label>
         <label><input name="requireEstimate" type="checkbox">${escapeHTML(ui.text('requireEstimate'))}</label>
         ${save(ui)}</form>`;
 }
 export function newItemForm(ui: KanbanPresentation, board: KanbanBoardSummary, parent?: KanbanItem, resources?:KanbanItemResourceCatalog): string {
     const preset: KanbanPlanning | undefined = parent ? {kind: childType(board, parent)!, parentId: parent.id, priority: parent.planning?.priority ?? 2, dependencies: [], references: []} : undefined;
-    return `${panelHeader(ui, ui.text('newItem'))}<form data-form="item">${field(ui, 'title', 'name')}
+    return `${panelHeader(ui, ui.text('newItem'))}<form data-form="item">${field(ui, 'title', 'name')}<label>${escapeHTML(ui.text('itemId'))}<input name="id" pattern="[a-zA-Z0-9](?:[a-zA-Z0-9_]|-){0,63}" maxlength="64" autocapitalize="none" spellcheck="false" placeholder="task-003"><small>${escapeHTML(ui.text('itemIdHelp'))}</small></label>
         ${textarea(ui, 'responsibility', 'responsibility')}${textarea(ui, 'acceptance', 'acceptance')}${launchModeField(ui)}${planningFields(ui, board, undefined, preset)}${itemResourceField(ui,resources,(board.workTypes??DEFAULT_KANBAN_WORK_TYPES).some(type=>type.id===(preset?.kind??board.defaultWorkType??'task')&&type.executable))}${save(ui)}</form>`;
 }
 export function planningFields(ui: KanbanPresentation, board: KanbanBoardSummary, item?: KanbanItem, preset?: KanbanPlanning): string {
