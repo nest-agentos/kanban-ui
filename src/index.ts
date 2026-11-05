@@ -43,7 +43,7 @@ export class KanbanWorkbench {
     private suggestions!: KanbanSuggestions;
     private drawer!: KanbanDrawer;
     private itemId = '';
-    private query: KanbanSessionActivityQuery = {view: 'all', limit: 50};
+    private query: KanbanSessionActivityQuery = {view:'all',excludeArchived:true,limit:50};
     private activityTimer?: ReturnType<typeof setInterval>;
     private generation = 0;
     private eventGeneration = 0;
@@ -135,7 +135,7 @@ export class KanbanWorkbench {
         this.recordKind = ['@log', '@decision'].includes(parts[3] ?? '') ? parts[3].slice(1) as 'log' | 'decision' : undefined;
         if (this.recordKind) this.itemId = '';
         this.recordCursor = undefined;
-        this.query = {view: 'all', limit: 50}; await this.run(() => this.refresh());
+        this.query = {view:'all',excludeArchived:true,limit:50}; await this.run(() => this.refresh());
     }
     createBoard(): Promise<void> {return this.run(async () => {
         if (this.dirty) throw new Error(this.ui.label('unsaved'));
@@ -568,12 +568,12 @@ export class KanbanWorkbench {
             await this.options.navigate(`/board/${encodeURIComponent(target.boardId)}${leaf}`); return;
         }
         this.closePanel(); this.boardId = target.boardId; this.itemId = target.itemId ?? ''; this.recordId = target.recordId ?? '';
-        this.recordKind = undefined; this.recordCursor = undefined; this.query = {view: 'all', limit: 50};
+        this.recordKind = undefined; this.recordCursor = undefined; this.query = {view:'all',excludeArchived:true,limit:50};
         await this.refresh();
         this.options.activated?.();
     }
     private async navigate(id: string): Promise<void> {
-        this.boardId = id; this.itemId = ''; this.recordKind = undefined; this.recordCursor = undefined; this.query = {view: 'all', limit: 50}; this.closePanel(); await this.refresh();
+        this.boardId = id; this.itemId = ''; this.recordKind = undefined; this.recordCursor = undefined; this.query = {view:'all',excludeArchived:true,limit:50}; this.closePanel(); await this.refresh();
     }
     private async submit(event: Event): Promise<void> {
         if (this.unavailable) throw new Error(this.ui.label('resourceUnavailable'));
@@ -584,7 +584,7 @@ export class KanbanWorkbench {
         if (kind === 'reference') {await this.openReference(value(data, 'reference')); return;}
         if (kind === 'filter') {
             if (this.dirty) throw new Error(this.ui.label('unsaved'));
-            this.query = {phase:(value(data,'phase')||undefined) as KanbanSessionActivityQuery['phase'], view: value(data, 'view') as KanbanSessionActivityQuery['view'],execution:(value(data,'execution')||'all') as KanbanSessionActivityQuery['execution'], search: value(data, 'search'), area: value(data, 'area') || undefined, milestone: value(data, 'milestone') || undefined, limit: 50};
+            this.query = {phase:(value(data,'phase')||undefined) as KanbanSessionActivityQuery['phase'], view: value(data, 'view') as KanbanSessionActivityQuery['view'],excludeArchived:value(data,'view')!=='archive',execution:(value(data,'execution')||'all') as KanbanSessionActivityQuery['execution'], search: value(data, 'search'), area: value(data, 'area') || undefined, milestone: value(data, 'milestone') || undefined, limit: 50};
             await this.refresh(); return;
         }
         if (kind === 'board' && this.actor && this.options.service) {
