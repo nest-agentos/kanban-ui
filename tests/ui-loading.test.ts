@@ -198,21 +198,11 @@ it('shows the fresh successor on a cancelled task instead of replacing its histo
     f.editor.querySelector<HTMLButtonElement>('[data-restarted-items] [data-item="fresh"]')!.click();
     await vi.waitFor(() => expect(f.editor.querySelector('[data-panel]')?.textContent).toContain('fresh'));
 });
-it('shows planning clarification above collapsed technical sections', async()=>{
-    const f=await fixture(),read=f.service.item.bind(f.service);
-    f.service.item=vi.fn(async(...args)=>{const detail=await read(...args);return {...detail,item:{...detail.item,analysis:{itemId:'one',state:'clarification' as const,reason:'Confirm the outline scope'}},task:{phase:'waiting-input' as const,reason:'Confirm the outline scope',actions:[]}};});
-    await f.mount();const section=f.editor.querySelector('[data-panel] section[role="status"]')!;
-    expect(section.textContent).toContain('Confirm the outline scope');expect(section.closest('details')).toBeNull();
-});
-
-it('opens the current planning session from the task without blocking its primary content',async()=>{
-    const f=await fixture(),gate=deferred<import('@nestos/kanban/contracts').KanbanPlanningSession|undefined>();
-    f.service.planningSession=vi.fn(()=>gate.promise);
-    await f.mount();expect(f.editor.textContent).toContain('Primary task');expect(f.editor.hasAttribute('aria-busy')).toBe(false);
-    gate.resolve({itemId:'one',analysisId:'analysis',sessionId:'local',resourceId:'/native/planning',title:'Plan',state:'waiting-input',stale:false,recent:false});
-    await vi.waitFor(()=>expect(f.editor.querySelector('[data-planning-session] a')?.getAttribute('data-session')).toBe('/native/planning'));
-    expect(f.editor.querySelector('[data-planning-session]')?.textContent).toContain('continueClarification');
-    expect(f.editor.querySelector('[data-planning-session] a[target="_blank"]')).toBeNull();
+it('keeps planning sessions on decisions and does not read them for task details',async()=>{
+    const f=await fixture();f.service.planningSession=vi.fn(async()=>undefined);
+    await f.mount();expect(f.editor.textContent).toContain('Primary task');
+    expect(f.service.planningSession).not.toHaveBeenCalled();
+    expect(f.editor.querySelector('[data-planning-session]')).toBeNull();
 });
 it('shows the original execution session as the clarification entry instead of a separate reply form',async()=>{
     const f=await fixture(),item=f.service.item.bind(f.service);
@@ -236,12 +226,12 @@ it('shows a decision before planning metadata arrives, then links its original c
     await vi.waitFor(()=>expect(f.editor.querySelector('[data-record-sessions] [data-session]')?.getAttribute('data-session')).toBe('/native/plan'));
 });
 
-it('opens the original planning session directly from a waiting task card and retains its details action',async()=>{
+it('opens task details from a card without creating a planning-session shortcut',async()=>{
     const f=await fixture(),page=await f.service.query('work',{view:'all',limit:50});
-    f.service.queryActivity=async()=>({...page,items:page.items.map(item=>({...item,planningSession:{itemId:item.id,analysisId:'planning',sessionId:'local',resourceId:'/native/planning',state:'waiting-input',stale:false,recent:false}}))});
-    const view=await f.mount('/board/work');
-    await vi.waitFor(()=>expect(f.editor.querySelector('.kanban__item-open')?.getAttribute('data-session')).toBe('/native/planning'));
-    f.editor.querySelector<HTMLButtonElement>('.kanban__item-open')!.click();
-    await vi.waitFor(()=>expect((view as any).options.openSession).toHaveBeenCalledWith('/native/planning'));
-    expect(f.editor.querySelector<HTMLButtonElement>('[data-card-details]')?.hidden).toBe(false);
+    f.service.queryActivity=async()=>page;
+    await f.mount('/board/work');
+    await vi.waitFor(()=>expect(f.editor.querySelector('.kanban__item-open')).not.toBeNull());
+    expect(f.editor.querySelector('.kanban__item-open')?.getAttribute('data-session')).toBeNull();
+    expect(f.editor.querySelector('.kanban__item-open')?.getAttribute('data-item')).toBe('one');
+    expect(f.editor.querySelector('[data-card-details]')).toBeNull();
 });

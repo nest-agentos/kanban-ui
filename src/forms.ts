@@ -38,12 +38,12 @@ function dateInput(at?: number): string {
 }
 const save = (ui: KanbanPresentation) => `<div class="kanban__actions"><button>${escapeHTML(ui.text('save'))}</button>${button(ui, 'close-panel', 'close')}</div>`;
 export function detailView(ui: KanbanPresentation, board: KanbanBoardSummary, item: KanbanItem, actor: KanbanPrincipal | undefined, archived: boolean, events: KanbanEvent[], relatedSessions = false, guidance?: KanbanReviewGuidance, interactive = false, task = projectKanbanTask(item), fixAvailable = false): string {
+    if(item.purpose==='planning')return `${panelHeader(ui,item.title,board,item)}<p>${escapeHTML(ui.text('planningItemHelp'))}</p>`;
     const menu = item.deletedAt !== undefined ? '' : controls(ui,board,item,actor,archived,interactive) + (archived ? '' : taskControls(ui,{...task,actions:task.actions.filter(action=>['cancel','delete'].includes(action))}));
     return `${panelHeader(ui, item.title, board, item, menu)}${item.deletedAt !== undefined ? `<p>${escapeHTML(ui.text('deletedHistory'))}</p>` : ''}${itemLineage(ui,{planning:item.planning??{kind:'task',priority:2,dependencies:[],references:[]}},board)}${itemOverview(ui,item,task,board.items)}${archived || item.deletedAt !== undefined ? '' : `<div class="kanban__actions">${taskControls(ui,{...task,actions:task.actions.filter(action=>!['cancel','delete'].includes(action))},fixAvailable)}</div>`}
-        ${item.analysis?.state==='clarification' && item.analysis.reason ? `<section role="status"><h4>${escapeHTML(ui.text('taskPhase.waiting-input'))}</h4><p>${escapeHTML(item.analysis.reason)}</p></section>` : ''}
+
         ${item.restartedFrom ? `<p>${escapeHTML(ui.text('restartedFrom'))}: <button type="button" data-item="${escapeAttr(item.restartedFrom)}">${escapeHTML(board.items?.find(row => row.id === item.restartedFrom)?.title ?? item.restartedFrom)}</button></p>` : ''}
-        <section data-restarted-items></section><section class="kanban__detail-section"><h4>${escapeHTML(ui.text('responsibility'))}</h4><p class="kanban__description">${escapeHTML(item.responsibility)}</p><h4>${escapeHTML(ui.text('acceptance'))}</h4><p class="kanban__description">${escapeHTML(item.acceptance)}</p></section>
-        <section class="kanban__detail-section"><section data-planning-session></section><div data-execution-session></div></section>
+        <section data-restarted-items></section><section data-children-progress></section><section class="kanban__detail-section"><div data-execution-session></div></section><section class="kanban__detail-section"><h4>${escapeHTML(ui.text('responsibility'))}</h4><p class="kanban__description">${escapeHTML(item.responsibility)}</p><h4>${escapeHTML(ui.text('acceptance'))}</h4><p class="kanban__description">${escapeHTML(item.acceptance)}</p></section>
         ${interactive ? '<section data-item-operations></section>' : ''}
         ${item.status === 'review' ? interactive ? `<details><summary>${escapeHTML(ui.text('reviewFlow'))}</summary>${reviewGuidance(ui, guidance)}</details>` : reviewGuidance(ui, guidance) : ''}
         <section data-task-fixes></section>
@@ -53,9 +53,9 @@ export function detailView(ui: KanbanPresentation, board: KanbanBoardSummary, it
 
         <section class="kanban__detail-section" data-children></section>
         <details class="kanban__detail-section"><summary>${escapeHTML(ui.text('technicalDetails'))}</summary><dl><dt>${escapeHTML(ui.text('reference'))}</dt><dd>${escapeHTML(kanbanReference(board,item))}</dd><dt>${escapeHTML(ui.text('itemId'))}</dt><dd>${escapeHTML(item.id)}</dd><dt>${escapeHTML(ui.text('origin'))}</dt><dd>${escapeHTML(item.origin?ui.text(item.origin.kind==='discovery'?'flow':'manual')+' · '+item.origin.principal.id:ui.text('unknownOrigin'))}</dd></dl><h4>${escapeHTML(ui.text('sources'))}</h4>${sourcesView(ui,item.sources??[])}</details>
-        <details><summary>${escapeHTML(ui.text('analysis'))}</summary><div data-analysis></div></details><section data-related-sessions-section></section><section data-reference-links></section><section data-work-resource-section></section>
+        <section data-related-sessions-section></section><section data-reference-links></section><section data-work-resource-section></section>
         ${relatedSessions ? '' : `<h4>${escapeHTML(ui.text('sessions'))}</h4>${item.participants.map(p => `<button type="button" data-session="${escapeAttr(p.sessionId)}">${escapeHTML(p.sessionId)} · ${escapeHTML(p.roles.join(', '))}</button>`).join('') || `<p>${escapeHTML(ui.text('none'))}</p>`}`}
-        ${archived || item.deletedAt !== undefined ? '' : `<details><summary>${escapeHTML(ui.text('registerSession'))}</summary><p>${escapeHTML(ui.text('registerSessionHelp'))}</p><form data-form="session">${suggestionField({name: 'sessionId', label: 'session', kind: 'session', manual: true, required: true})}<button>${escapeHTML(ui.text('registerSession'))}</button></form></details>`}
+        ${archived||item.deletedAt!==undefined||item.planning?.execution==='children'?'':`<details><summary>${escapeHTML(ui.text('registerSession'))}</summary><p>${escapeHTML(ui.text('registerSessionHelp'))}</p><form data-form="session">${suggestionField({name: 'sessionId', label: 'session', kind: 'session', manual: true, required: true})}<button>${escapeHTML(ui.text('registerSession'))}</button></form></details>`}
         <details data-item-history><summary>${escapeHTML(ui.text('activityHistory'))}</summary><section data-related-records></section><section data-item-events>${itemEventsView(ui, events)}</section></details>`;
 }
 function reviewGuidance(ui: KanbanPresentation, guidance?: KanbanReviewGuidance): string {
@@ -82,7 +82,7 @@ function detailForms(ui: KanbanPresentation, board: KanbanBoardSummary, item: Ka
     if (['completed', 'cancelled'].includes(item.status)) return '';
     let forms = '';
     const executable = executableWorkItem(board,item);
-    if (!executable && ['backlog', 'proposed', 'open'].includes(item.status)) forms += `<form data-form="close-plan">${field(ui, 'resultRef', 'result')}<button>${escapeHTML(ui.text('closePlan'))}</button></form>`;
+    if (!executable&&item.planning?.execution!=='children' && ['backlog', 'proposed', 'open'].includes(item.status)) forms += `<form data-form="close-plan">${field(ui, 'resultRef', 'result')}<button>${escapeHTML(ui.text('closePlan'))}</button></form>`;
     if (!board.automation && executable && item.status === 'open' && !item.blocked) forms += `<form data-form="claim">${board.policy.requireEstimate !== false ? estimates(ui) : ''}<button>${escapeHTML(ui.text('claim'))}</button></form>`;
     if (item.status === 'claimed' && owns(item, actor)) forms += `<form data-form="submit">${field(ui, 'resultRef', 'result')}<button>${escapeHTML(ui.text('submit'))}</button></form>`;
     const automatic = item.eligiblePrincipals?.some(principal => principal.kind === board.automation?.worker.kind && principal.id === board.automation.worker.id);

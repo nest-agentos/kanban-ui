@@ -24,7 +24,7 @@ export function executionSessionView(ui: KanbanPresentation, detail:KanbanExecut
         </section>`;
 }
 export function relatedSessionsView(ui: KanbanPresentation, detail: KanbanExecutionSessionDetail, sessionUrl?: (id: string) => string): string {
-    const sessions = detail.sessions ?? legacySessions(detail);
+    const sessions=(detail.sessions??legacySessions(detail)).filter(session=>session.purposes.some(purpose=>purpose!=='planning'));
     return `${detail.sessionsCode ? `<p role="alert">${escapeHTML(ui.text('sessionRelationsIncomplete'))} (${escapeHTML(detail.sessionsCode)})</p>` : ''}
         ${sessions.length ? `<ul class="kanban__session-list">${sessions.map(session => relatedSession(ui, session, sessionUrl)).join('')}</ul>` : `<p>${escapeHTML(ui.text('noRelatedSessions'))}</p>`}`;
 }

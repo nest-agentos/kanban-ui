@@ -17,3 +17,9 @@ export function childrenView(ui: KanbanPresentation, page: KanbanSessionItemPage
         <div class="kanban__record-list">${page.items.map(item => `<article class="kanban__card"><button type="button" data-item="${escapeAttr(item.id)}"><strong>${escapeHTML(item.title)}</strong></button>${taskStatus(ui,item.task,page.items)}${itemMetadata(ui,item)}${cardSessionView(ui,item,sessionUrl)}</article>`).join('')}</div>
         <div class="kanban__actions">${cursor ? button(ui, 'children-first', 'first') : ''}${page.nextCursor ? `<button type="button" data-action="children-next" data-cursor="${escapeAttr(page.nextCursor)}">${escapeHTML(ui.text('next'))}</button>` : ''}</div>`;
 }
+
+export function childrenProgressView(ui:KanbanPresentation,page:KanbanSessionItemPage):string {
+    const progress=page.progress;if(!progress)return '';
+    const fields=[['completed',progress.completed],['taskPhase.running',progress.inProgress],['taskPhase.waiting-input',progress.waitingInput],['taskPhase.error',progress.errors],['review',progress.review],['taskPhase.paused',progress.paused],['cancelled',progress.cancelled]] as const;
+    return `<section class="kanban__children-progress" role="status"><strong>${escapeHTML(ui.text('childrenProgress'))} · ${progress.completed}/${progress.total}</strong><progress value="${progress.completed}" max="${Math.max(1,progress.total)}">${progress.completed}/${progress.total}</progress><div>${fields.filter(([,count])=>count>0).map(([key,count])=>`<span>${escapeHTML(ui.text(key))} ${count}</span>`).join(' · ')}</div></section>`;
+}

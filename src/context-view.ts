@@ -1,3 +1,4 @@
+import {decisionActions} from './decision-actions';
 import type {KanbanPresentation} from './ports';
 import {panelHeader} from './panel-header';
 import {kanbanReference} from '@nestos/kanban/contracts';
@@ -7,14 +8,15 @@ import type {KanbanBoardSummary, KanbanItem, KanbanProjectRecord, KanbanRecordPa
 import {button, field, textarea, contextTabs, boardHeader} from './view';
 export function recordsView(ui: KanbanPresentation, page: KanbanRecordPage, kind: KanbanProjectRecord['kind'], hasPrevious: boolean, board?: KanbanBoardSummary,includeArchived=false): string {
     return `${board ? boardHeader(ui, board, kind) : `<header class="kanban__toolbar"><h2>${escapeHTML(ui.text(kind))}</h2></header>`}
-        ${contextTabs(ui, kind)}${kind==='decision'?`<button type="button" data-action="toggle-record-archive" aria-pressed="${includeArchived}">${escapeHTML(ui.text('includeArchivedRecords'))}</button>`:''}<p>${escapeHTML(ui.text('recordHelp'))}</p><div class="kanban__record-list" tabindex="0" aria-label="${escapeAttr(ui.text(kind))}">${recordLinks(ui, page, board)}${!page.total ? `<p>${escapeHTML(ui.text('emptyRecords'))}</p>` : ''}</div>
+        ${contextTabs(ui,kind,board?.attention)}${kind==='decision'?`<button type="button" data-action="toggle-record-archive" aria-pressed="${includeArchived}">${escapeHTML(ui.text('includeArchivedRecords'))}</button>`:''}<p>${escapeHTML(ui.text('recordHelp'))}</p><div class="kanban__record-list" tabindex="0" aria-label="${escapeAttr(ui.text(kind))}">${recordLinks(ui, page, board)}${!page.total ? `<p>${escapeHTML(ui.text('emptyRecords'))}</p>` : ''}</div>
         <footer class="kanban__toolbar">${hasPrevious ? button(ui, 'records-first', 'first') : ''}${page.nextCursor ? button(ui, 'records-next', 'next') : ''}</footer>`;
 }
 function executionRun(ui:KanbanPresentation,board:KanbanBoardSummary,run:import('@nestos/kanban/contracts').KanbanRecordExecution):string {
+    if(run.stage==='planning'&&run.archivedAt===undefined)return `<p>${escapeHTML(ui.text('decisionPlanning'))} · ${escapeHTML(ui.text(run.code==='DECISION_INPUT_REQUIRED'?'taskPhase.waiting-input':run.state))}</p>`;
     return `<p><button type="button" ${run.rootItemId&&run.boardId===board.id?`data-item="${escapeAttr(run.rootItemId)}"`:`data-board="${escapeAttr(run.boardId)}"`}>${escapeHTML(ui.text(run.rootItemId&&run.boardId===board.id?'executionWork':'executionBoard'))}</button> · ${escapeHTML(ui.text(run.archivedAt!==undefined?'archive':run.state))}${run.code?' · '+escapeHTML(run.code):''}</p>`;
 }
 export function recordLinks(ui: KanbanPresentation, page: KanbanRecordPage, board?: KanbanBoardSummary): string {
-    return page.items.map(record => `<button type="button" class="kanban__card" data-record="${escapeAttr(record.id)}"><strong>${escapeHTML(record.title)}</strong>${board && !record.activity ? `<small>${escapeHTML(kanbanReference(board, record))}</small>` : ''}<small>${escapeHTML(ui.text(record.activity ? 'automaticLog' : record.kind))} · ${escapeHTML(ui.text(record.archivedAt!==undefined?'archive':record.status))} · ${escapeHTML(new Date(record.createdAt).toLocaleString())}</small></button>`).join('');
+    return page.items.map(record => `<button type="button" class="kanban__card" data-record="${escapeAttr(record.id)}"><strong>${escapeHTML(record.title)}</strong>${record.attention?`<small class="kanban__record-attention">${escapeHTML(ui.text('taskPhase.'+record.attention))}</small>`:''}${board && !record.activity ? `<small>${escapeHTML(kanbanReference(board, record))}</small>` : ''}<small>${escapeHTML(ui.text(record.activity ? 'automaticLog' : record.kind))} · ${escapeHTML(ui.text(record.archivedAt!==undefined?'archive':record.status))} · ${escapeHTML(new Date(record.createdAt).toLocaleString())}</small></button>`).join('');
 }
 export function sourcesView(ui: KanbanPresentation, sources: KanbanSourceRef[]): string {
     return sources.length ? `<ul>${sources.map(source => `<li><button type="button" data-session="${escapeAttr(source.sessionId)}">${escapeHTML(source.sessionId)}</button><small>${escapeHTML(source.messageId)} · ${escapeHTML(source.revision)} · ${escapeHTML(source.role)}</small></li>`).join('')}</ul>` : `<p>${escapeHTML(ui.text('noSources'))}</p>`;
@@ -26,12 +28,12 @@ export function recordForm(ui: KanbanPresentation, kind: KanbanProjectRecord['ki
         ${itemChoices(board, itemId)}<details><summary>${escapeHTML(ui.text('sources'))}</summary>${suggestionField({name: 'sourceSession', label: 'sourceSession', kind: 'session', manual: true})}${field(ui, 'sourceMessage', 'sourceMessage', '', false)}${field(ui, 'sourceRevision', 'sourceRevision', '', false)}</details><button>${escapeHTML(ui.text('save'))}</button></form>`;
 }
 export function recordDetail(ui: KanbanPresentation, record: KanbanProjectRecord, board: KanbanBoardSummary, executions?: import('@nestos/kanban/contracts').KanbanRecordExecution[], controls = false): string {
-    const menu=controls&&record.kind==='decision'&&record.deletedAt===undefined?`${button(ui,'record-control-restart','restartDecision')}${button(ui,'record-control-archive','archiveDecision')}${button(ui,'record-control-delete','deleteRecord')}<p>${escapeHTML(ui.text('recordCleanupHelp'))}</p>`:'';
+    const menu=controls&&record.kind==='decision'&&record.deletedAt===undefined?`${button(ui,'record-control-archive','archiveDecision')}${button(ui,'record-control-delete','deleteRecord')}<p>${escapeHTML(ui.text('recordCleanupHelp'))}</p>`:'';
     return `${panelHeader(ui, record.title, board, record,menu)}${record.archivedAt!==undefined?`<p>${escapeHTML(ui.text('archive'))}</p>`:''}${record.deletedAt !== undefined ? `<p>${escapeHTML(ui.text('deletedHistory'))}</p>` : ''}
         <p>${escapeHTML(ui.text(record.kind))} · ${escapeHTML(ui.text(record.archivedAt!==undefined?'archive':record.status))} · ${escapeHTML(ui.text(record.origin))}</p>${record.activity ? '' : `<small>${escapeHTML(ui.text('recordId'))}: ${escapeHTML(record.id)}</small>`}<p>${escapeHTML(ui.text('author'))}: ${escapeHTML(record.author.id)} · ${escapeHTML(new Date(record.createdAt).toLocaleString())}</p>
-        <section data-record-sessions></section><section data-reference-links></section><section class="kanban__prose"><h4>${escapeHTML(ui.text('content'))}</h4><p>${escapeHTML(record.content)}</p>${record.rationale ? `<h4>${escapeHTML(ui.text('rationale'))}</h4><p>${escapeHTML(record.rationale)}</p>` : ''}</section>
+        ${decisionActions(ui,record,executions??[],controls)}<section data-record-sessions></section><section data-reference-links></section><section class="kanban__prose"><h4>${escapeHTML(ui.text('content'))}</h4><p>${escapeHTML(record.content)}</p>${record.rationale ? `<h4>${escapeHTML(ui.text('rationale'))}</h4><p>${escapeHTML(record.rationale)}</p>` : ''}</section>
         ${record.status === 'draft' ? `<div class="kanban__actions">${button(ui, 'confirm-record', 'confirmRecord')}${button(ui, 'reject-record', 'rejectRecord')}</div>` : ''}
-        ${record.kind === 'decision' && record.deletedAt === undefined &&record.archivedAt===undefined ? `<div class="kanban__actions">${['cancelled','rejected','superseded'].includes(record.status) ? controls?'':button(ui,'delete-record','deleteRecord') : button(ui,'record-control-cancel','cancelDecision')}${controls && record.status === 'confirmed' && executions?.length ? button(ui,'record-control-pause','pauseDecision') + button(ui,'record-control-resume','resumeDecision') : ''}</div>` : ''}
+
         ${record.kind === 'decision' && record.status === 'confirmed' &&record.archivedAt===undefined && executions ? recordExecutionView(ui, board, executions) : ''}
         ${(record.externalRefs ?? []).map(ref => `<p>${escapeHTML(ref.system)}: ${escapeHTML(ref.id)}</p>`).join('')}
         ${record.supersedes ? recordLink(ui, record.supersedes, 'supersedes') : ''}${record.supersededBy ? recordLink(ui, record.supersededBy, 'superseded') : ''}
@@ -40,9 +42,7 @@ export function recordDetail(ui: KanbanPresentation, record: KanbanProjectRecord
 }
 function recordExecutionView(ui: KanbanPresentation, board: KanbanBoardSummary, executions: import('@nestos/kanban/contracts').KanbanRecordExecution[]): string {
     const active=executions.filter(run=>run.archivedAt===undefined),archived=executions.filter(run=>run.archivedAt!==undefined),completed=active.some(run=>run.state==='completed');
-    const actions = completed ? `<p>${escapeHTML(ui.text('completedFollowup'))}</p>`
-        : `${button(ui, 'run-record', 'runRecord')}<details><summary>${escapeHTML(ui.text('referenceActions'))}</summary>${button(ui, 'run-record-separate', 'runRecordSeparate')}</details>`;
-    return `<div class="kanban__actions">${actions}</div>${completed ? '' : `<p>${escapeHTML(ui.text('runRecordHelp'))}</p>`}
+    return `${completed?`<p>${escapeHTML(ui.text('completedFollowup'))}</p>`:''}
         ${active.map(run=>executionRun(ui,board,run)).join('')}${archived.length?`<details><summary>${escapeHTML(ui.text('previousDecisionRuns'))} (${archived.length})</summary>${archived.map(run=>executionRun(ui,board,run)).join('')}</details>`:''}`;
 
 }

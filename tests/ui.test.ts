@@ -296,3 +296,37 @@ it('shows subtask ownership as a parent link and marks composite parents as summ
     root.innerHTML=itemMetadata(presentation('hierarchy'),parent,board);
     expect(root.querySelector('.kanban__aggregate')?.textContent).toContain('1/3');
 });
+it('puts resume and restart controls on the decision and keeps current sessions separate from history',async()=>{
+    const {recordDetail}=await import('../src/context-view');const {decisionContinue}=await import('../src/decision-actions');
+    const record={id:'decision',kind:'decision',status:'confirmed',title:'Decision',author:{id:'person'},itemIds:[],sources:[],createdAt:1} as never;
+    const board={id:'board',title:'Board',items:[]} as never;
+    const runs=[{id:'old',archivedAt:2,state:'cancelled'},{id:'current',state:'paused'}] as never;
+    const root=document.createElement('div');root.innerHTML=recordDetail(presentation('decision'),record,board,runs,true);
+    expect(root.querySelector('.kanban__decision-actions [data-action=record-control-resume]')).not.toBeNull();
+    expect(root.querySelector('.kanban__decision-actions [data-action=record-control-restart]')).not.toBeNull();
+    expect(root.querySelectorAll('[data-action=record-control-restart]')).toHaveLength(1);
+    const link=decisionContinue(presentation('decision'),[{resourceId:'/native/original',sessionId:'original',state:'waiting-input'}] as never,id=>'#/session/'+id);
+    root.innerHTML=link;expect(root.querySelector('a[data-session="/native/original"]')?.textContent).toBe('decision:continueClarification');
+});
+it('shows actionable tab counts and subtask status totals without treating session completion as task acceptance',async()=>{
+    const {contextTabs}=await import('../src/view');const {childrenProgressView}=await import('../src/children');
+    const root=document.createElement('div');root.innerHTML=contextTabs(presentation('attention'),'decision',{decision:2,board:1,log:0});
+    expect(root.querySelector('[data-context-count=decision]')?.textContent).toBe('2');
+    expect(root.querySelector<HTMLElement>('[data-context-count=log]')?.hidden).toBe(true);
+    root.innerHTML=childrenProgressView(presentation('progress'),{total:3,items:[],progress:{total:3,completed:1,waitingInput:1,errors:0,review:1,inProgress:0,cancelled:0,paused:0,waiting:0}} as never);
+    expect(root.querySelector('progress')?.value).toBe(1);
+    expect(root.querySelector('.kanban__children-progress')?.textContent).toContain('progress:taskPhase.waiting-input 1');
+});
+it('orders task identity, state, execution and work content and gives groups no execution controls',async()=>{
+    const {detailView}=await import('../src/forms');
+    const board={id:'board',number:2,title:'Board',items:[],policy:{}} as never;
+    const item={id:'task',number:17,title:'Task name',status:'backlog',createdAt:1,updatedAt:1,responsibility:'Work content',acceptance:'Verify',participants:[],planning:{kind:'task',priority:2,dependencies:[],references:[]}} as never;
+    const root=document.createElement('div');root.innerHTML=detailView(presentation('layout'),board,item,undefined,false,[]);
+    expect(root.querySelector('[data-titlebar-title] .kanban__panel-reference')?.textContent).toBe('KB-2#17');
+    const state=root.querySelector('.kanban__item-overview')!,session=root.querySelector('[data-execution-session]')!,content=root.querySelector('.kanban__description')!;
+    expect(state.compareDocumentPosition(session)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(session.compareDocumentPosition(content)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(root.querySelector('[data-planning-session]')).toBeNull();
+    root.innerHTML=detailView(presentation('layout'),board,{...item,planning:{...(item as any).planning,execution:'children'}} as never,undefined,false,[]);
+    expect(root.querySelector('[data-action=task-run]')).toBeNull();expect(root.querySelector('[data-action=task-fix]')).toBeNull();
+});

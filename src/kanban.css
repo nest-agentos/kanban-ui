@@ -213,3 +213,14 @@
 .kanban .kanban__lineage button { display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; padding: 6px 0; border: 0; background: transparent; color: var(--kanban-color-primary, #2563eb); }
 .kanban__card[data-subtask] { border-inline-start: 3px solid var(--kanban-color-primary, #5277dd); }
 .kanban__aggregate { display: block; margin-block: 8px; color: var(--kanban-text-secondary, #666); }
+.kanban__decision-actions { padding-block: 10px; border-block: 1px solid var(--kanban-border-color, #dce1e8); margin-block: 12px; }
+.kanban__decision-actions .kanban__session-links a, .kanban__decision-actions [data-session] { border-radius: 8px; background: var(--kanban-color-primary, #2563eb); color: #fff; padding: 8px 12px; box-sizing: border-box; text-decoration: none; }
+.kanban__attention { display: inline-flex; min-width: 18px; height: 18px; align-items: center; justify-content: center; padding-inline: 4px; margin-inline-start: 6px; border-radius: 10px; background: var(--color-danger, #b42318); color: white; font-size: 11px; box-sizing: border-box; }
+.kanban__attention[hidden] { display: none; }
+.kanban__children-progress { display: grid; gap: 8px; margin-block: 16px; padding: 12px; background: var(--kanban-bg-secondary, #f7f8fa); border-radius: 8px; }
+.kanban__children-progress progress { width: 100%; accent-color: var(--kanban-color-primary, #5277dd); }
+.kanban__children-progress div { font-size: 12px; color: var(--kanban-text-secondary, #666); }
+.kanban__record-attention { color: var(--kanban-color-primary, #2563eb); font-weight: 600; }
+.kanban [data-titlebar-title] { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.kanban [data-titlebar-title] > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kanban__panel-reference { flex-shrink: 0; font-size: 12px; font-weight: 500; color: var(--kanban-text-secondary, #666); }
