@@ -1,6 +1,6 @@
 import {panelHeader} from './panel-header';
 import {updateTaskCountdowns} from './task-state';
-import {projectKanbanTask} from '@nestos/kanban/contracts';
+import {projectKanbanTask,kanbanReference} from '@nestos/kanban/contracts';
 import {editTaskForm} from './forms';
 import {automationForm, analysisView, preparationFields} from './automation';
 import {KanbanSuggestions} from './suggestions';
@@ -65,6 +65,7 @@ export class KanbanWorkbench {
         }, {signal});
         editor.addEventListener('toggle', event => {
             const opened = event.target;
+            if (opened instanceof HTMLDetailsElement && opened.open && opened.hasAttribute('data-item-history')) {if(this.item)this.loadItemHistory(this.generation,this.item); return;}
             if (opened instanceof HTMLDetailsElement && opened.open && opened.hasAttribute('data-related-sessions')) {void this.loadRelatedSessions(); return;}
             if (opened instanceof HTMLDetailsElement && opened.open && opened.hasAttribute('data-work-resources')) {void this.loadWorkResources(); return;}
             if (!(opened instanceof HTMLDetailsElement) || !opened.open || !opened.hasAttribute('data-popover')) return;
@@ -259,6 +260,10 @@ export class KanbanWorkbench {
     }
     private loadItemSections(generation: number, item: KanbanItem, archived: boolean): void {
         const service = this.options.service!, boardId = this.boardId;
+        if (item.status === 'cancelled') void this.supplement('ui.item.successors', generation,
+            () => service.query(boardId,{view:'all',restartedFrom:item.id,limit:50}), page => {
+                this.setSection('[data-restarted-items]',page.items.length ? `<p>${escapeHTML(this.ui.label('restartedAs'))}: ${page.items.map(row=>`<button type="button" data-item="${escapeAttr(row.id)}">${escapeHTML(kanbanReference(this.board!,row)+' · '+row.title)}</button>`).join(' ')}</p>` : '');
+            },'[data-restarted-items]');
         if (service.executionSession && !this.panel().querySelector('[data-related-sessions]'))
             this.setSection('[data-related-sessions-section]', `<details data-related-sessions><summary>${escapeHTML(this.ui.label('relatedSessions'))}</summary><button type="button" data-action="refresh-related-sessions">${escapeHTML(this.ui.label('refresh'))}</button><div data-related-sessions-body></div></details>`);
         if (service.workResources) {
@@ -268,16 +273,20 @@ export class KanbanWorkbench {
         if (service.taskFixes) void this.supplement('ui.item.fixes', generation, () => service.taskFixes!(boardId, item.id), fixes => {
             this.setSection('[data-task-fixes]', fixes.length ? `<h4>${escapeHTML(this.ui.label('fixSessions'))}</h4>${fixes.map(fix => `<p>${escapeHTML(this.ui.label('fixState.' + fix.state))}${fix.code ? ' · ' + escapeHTML(fix.code) : ''} ${service.cancelFix && !['accepted','cancelled'].includes(fix.state) ? `<button type="button" data-action="cancel-fix" data-fix-id="${escapeAttr(fix.id)}">${escapeHTML(this.ui.label('cancelFix'))}</button>` : ''}</p>`).join('')}` : '');
         }, '[data-task-fixes]');
+        if(this.panel().querySelector<HTMLDetailsElement>('[data-item-history]')?.open)this.loadItemHistory(generation,item);
+        void this.loadOperations(generation);
+        void this.loadExecutionSections(generation, item, archived, true);
+        if (!service.executionSession) this.loadReferenceSection(generation, item);
+        void this.supplement('ui.item.children', generation, () => this.showChildren(generation), () => {}, '[data-children]');
+    }
+    private loadItemHistory(generation: number, item: KanbanItem): void {
+        const service=this.options.service!,boardId=this.boardId;
         void this.supplement('ui.item.events', generation, () => service.events(boardId, 0, 200), events => {
             this.setSection('[data-item-events]', this.ui.itemEventsView(events.filter(event => event.itemId === item.id).reverse()));
         }, '[data-item-events]');
         void this.supplement('ui.item.records', generation, () => service.records(boardId, {itemId: item.id, limit: 10}), records => {
             this.setSection('[data-related-records]', `<h4>${escapeHTML(this.ui.label('relatedRecords'))} (${records.total})</h4>${this.ui.recordLinks(records, this.board!)}<div class="kanban__actions">${this.ui.button('new-log', 'newLog')}${this.ui.button('new-decision', 'newDecision')}</div>`);
         }, '[data-related-records]');
-        void this.loadOperations(generation);
-        void this.loadExecutionSections(generation, item, archived, true);
-        if (!service.executionSession) this.loadReferenceSection(generation, item);
-        void this.supplement('ui.item.children', generation, () => this.showChildren(generation), () => {}, '[data-children]');
     }
     private async loadExecutionSections(generation: number, item: KanbanItem, archived: boolean, references = false): Promise<void> {
         const service = this.options.service!, boardId = this.boardId, reads: Promise<void>[] = [];
@@ -665,7 +674,7 @@ export class KanbanWorkbench {
             title, back,
             leading: [...header.querySelectorAll<HTMLElement>('[data-navigation] > button')],
             trailing: [...header.querySelectorAll<HTMLElement>('[data-window-navigation]')],
-            actions: [...header.querySelectorAll<HTMLElement>('.kanban__desktop-create, :scope > [data-action=new-board]')],
+            actions: [...header.querySelectorAll<HTMLElement>('.kanban__desktop-create, [data-titlebar-action], :scope > [data-action=new-board]')],
             menu: header.querySelector<HTMLElement>('.kanban__menu') ?? undefined,
         });
         view.element.dataset.titlebarSlot = ''; header.dataset.titlebarHost = 'true';
@@ -678,7 +687,7 @@ export class KanbanWorkbench {
             title: header.querySelector<HTMLElement>('[data-titlebar-title]') ?? undefined,
             back: header.querySelector<HTMLElement>('[data-titlebar-back]') ?? undefined,
             menu: header.querySelector<HTMLElement>('.kanban__menu') ?? undefined,
-            actions: [...header.querySelectorAll<HTMLElement>('.kanban__desktop-create, :scope > [data-action=new-board]')],
+            actions: [...header.querySelectorAll<HTMLElement>('.kanban__desktop-create, [data-titlebar-action], :scope > [data-action=new-board]')],
         });
         this.windowMounts.set(header, () => {release(); slot.remove(); delete header.dataset.titlebarHost;});
     }

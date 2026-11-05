@@ -52,7 +52,8 @@ it('keeps reference and secondary actions in the menu and preserves filters and 
     const header = root.querySelector('main .kanban__page-header')!;
     expect(header.querySelector('.kanban__board-heading code')).toBeNull();
     expect(header.querySelector('.kanban__menu-reference')).not.toBeNull();
-    expect(header.querySelector('.kanban__menu [data-action=refresh]')).not.toBeNull();
+    expect(header.querySelector('.kanban__menu [data-action=refresh]')).toBeNull();
+    expect(header.querySelector('[data-titlebar-action][data-action=refresh]')).not.toBeNull();
     expect(root.querySelector('[data-host-navigation]')).not.toBeNull();
     const filter = root.querySelector<HTMLSelectElement>('[name=view]')!; filter.value = 'archive';
     expect(filter.closest('details')).not.toBeNull(); await submit(root, 'filter');

@@ -1,4 +1,4 @@
-import {projectKanbanTask} from '@nestos/kanban/contracts';
+import {projectKanbanTask,kanbanReference} from '@nestos/kanban/contracts';
 import {taskControls, taskStatus} from './task-state';
 import {executableWorkItem, DEFAULT_KANBAN_WORK_TYPES} from '@nestos/kanban/contracts';
 import type {KanbanPresentation, KanbanReviewGuidance} from './ports';
@@ -36,26 +36,27 @@ function dateInput(at?: number): string {
 }
 const save = (ui: KanbanPresentation) => `<div class="kanban__actions"><button>${escapeHTML(ui.text('save'))}</button>${button(ui, 'close-panel', 'close')}</div>`;
 export function detailView(ui: KanbanPresentation, board: KanbanBoardSummary, item: KanbanItem, actor: KanbanPrincipal | undefined, archived: boolean, events: KanbanEvent[], relatedSessions = false, guidance?: KanbanReviewGuidance, interactive = false, task = projectKanbanTask(item), fixAvailable = false): string {
-    return `${panelHeader(ui, item.title, board, item)}${item.deletedAt !== undefined ? `<p>${escapeHTML(ui.text('deletedHistory'))}</p>` : ''}${taskStatus(ui, task)}${archived || item.deletedAt !== undefined ? '' : `<div class="kanban__actions">${taskControls(ui,task,fixAvailable)}</div>`}
+    const menu = item.deletedAt !== undefined ? '' : controls(ui,board,item,actor,archived,interactive) + (archived ? '' : taskControls(ui,{...task,actions:task.actions.filter(action=>['cancel','delete'].includes(action))}));
+    return `${panelHeader(ui, item.title, board, item, menu)}${item.deletedAt !== undefined ? `<p>${escapeHTML(ui.text('deletedHistory'))}</p>` : ''}${taskStatus(ui, task,board.items)}${archived || item.deletedAt !== undefined ? '' : `<div class="kanban__actions">${taskControls(ui,{...task,actions:task.actions.filter(action=>!['cancel','delete'].includes(action))},fixAvailable)}</div>`}
         ${item.restartedFrom ? `<p>${escapeHTML(ui.text('restartedFrom'))}: <button type="button" data-item="${escapeAttr(item.restartedFrom)}">${escapeHTML(board.items?.find(row => row.id === item.restartedFrom)?.title ?? item.restartedFrom)}</button></p>` : ''}
-        <p>${escapeHTML(ui.text('origin'))}: ${escapeHTML(item.origin ? ui.text(item.origin.kind === 'discovery' ? 'flow' : 'manual') + ' · ' + item.origin.principal.id : ui.text('unknownOrigin'))}</p>
-        <dl><dt>${escapeHTML(ui.text('itemId'))}</dt><dd>${escapeHTML(item.id)}</dd><dt>${escapeHTML(ui.text('responsibility'))}</dt><dd>${escapeHTML(item.responsibility)}</dd>
+        <details><summary>${escapeHTML(ui.text('technicalDetails'))}</summary><p>${escapeHTML(ui.text('origin'))}: ${escapeHTML(item.origin ? ui.text(item.origin.kind === 'discovery' ? 'flow' : 'manual') + ' · ' + item.origin.principal.id : ui.text('unknownOrigin'))}</p>
+        </details><section data-restarted-items></section><div data-execution-session></div>
+        <dl><dt>${escapeHTML(ui.text('reference'))}</dt><dd>${escapeHTML(kanbanReference(board,item))}</dd><dt>${escapeHTML(ui.text('itemId'))}</dt><dd>${escapeHTML(item.id)}</dd><dt>${escapeHTML(ui.text('responsibility'))}</dt><dd>${escapeHTML(item.responsibility)}</dd>
         <dt>${escapeHTML(ui.text('acceptance'))}</dt><dd>${escapeHTML(item.acceptance)}</dd><dt>${escapeHTML(ui.text('owner'))}</dt><dd>${escapeHTML(item.owner?.id ?? item.owner?.agentId ?? ui.text('none'))}</dd></dl>
         <p>${escapeHTML(ui.text(item.status))}${item.blocked ? ' · ' + escapeHTML(ui.text('blocked') + ': ' + item.blocked.reason) : ''}</p>
         ${interactive ? '<section data-item-operations></section>' : ''}
         ${item.status === 'review' ? interactive ? `<details><summary>${escapeHTML(ui.text('reviewFlow'))}</summary>${reviewGuidance(ui, guidance)}</details>` : reviewGuidance(ui, guidance) : ''}
-        <div class="kanban__actions">${controls(ui, board, item, actor, archived, interactive)}</div>
         ${!['completed','cancelled'].includes(item.status) && item.deletedAt === undefined ? item.issues?.filter(issue=>!issue.resolvedBy).map(issue=>`<form data-form="task-reply"><input type="hidden" name="attemptId" value="${escapeAttr(issue.attemptId)}"><input type="hidden" name="replyTo" value="${escapeAttr(issue.id)}">${textarea(ui,'content','message')}<button>${escapeHTML(ui.text('send'))}</button></form>`).join('') ?? '' : ''}
         <section data-task-fixes></section>
         ${amendmentsView(ui, item)}
         ${archived || item.deletedAt !== undefined ? '' : detailForms(ui, board, item, actor)}
         ${(item.planning?.dependencies ?? []).length ? `<p>${escapeHTML(ui.text('dependencies'))}: ${(item.planning?.dependencies ?? []).map(id => `<button type="button" data-item="${escapeAttr(id)}">${escapeHTML(board.items.find(i => i.id === id)?.title ?? id)}</button>`).join(' ')}</p>` : ''}
         ${item.planning?.parentId ? `<p>${escapeHTML(ui.text('parent'))}: <button type="button" data-item="${escapeAttr(item.planning.parentId)}">${escapeHTML(board.items.find(parent => parent.id === item.planning?.parentId)?.title ?? item.planning.parentId)}</button></p>` : ''}
-        <section data-children></section><section data-related-records></section><h4>${escapeHTML(ui.text('sources'))}</h4>${sourcesView(ui, item.sources ?? [])}
-        <div data-analysis></div><div data-execution-session></div><section data-related-sessions-section></section><section data-reference-links></section><section data-work-resource-section></section>
+        <section data-children></section><h4>${escapeHTML(ui.text('sources'))}</h4>${sourcesView(ui, item.sources ?? [])}
+        <details><summary>${escapeHTML(ui.text('analysis'))}</summary><div data-analysis></div></details><section data-related-sessions-section></section><section data-reference-links></section><section data-work-resource-section></section>
         ${relatedSessions ? '' : `<h4>${escapeHTML(ui.text('sessions'))}</h4>${item.participants.map(p => `<button type="button" data-session="${escapeAttr(p.sessionId)}">${escapeHTML(p.sessionId)} · ${escapeHTML(p.roles.join(', '))}</button>`).join('') || `<p>${escapeHTML(ui.text('none'))}</p>`}`}
         ${archived || item.deletedAt !== undefined ? '' : `<details><summary>${escapeHTML(ui.text('registerSession'))}</summary><p>${escapeHTML(ui.text('registerSessionHelp'))}</p><form data-form="session">${suggestionField({name: 'sessionId', label: 'session', kind: 'session', manual: true, required: true})}<button>${escapeHTML(ui.text('registerSession'))}</button></form></details>`}
-        <section data-item-events>${itemEventsView(ui, events)}</section>`;
+        <details data-item-history><summary>${escapeHTML(ui.text('activityHistory'))}</summary><section data-related-records></section><section data-item-events>${itemEventsView(ui, events)}</section></details>`;
 }
 function reviewGuidance(ui: KanbanPresentation, guidance?: KanbanReviewGuidance): string {
     const [summary, ...steps] = guidance?.paragraphs ?? [ui.text('reviewHelp')];

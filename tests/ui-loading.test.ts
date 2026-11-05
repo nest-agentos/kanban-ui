@@ -176,3 +176,25 @@ it('shows continuation only when the host provides an eligible predecessor', asy
     await f.mount();
     await vi.waitFor(() => expect(f.editor.querySelector('[data-action=continue-execution]')?.getAttribute('data-dispatch')).toBe('failed'));
 });
+
+it('does not read history until expanded and keeps history at the bottom', async () => {
+    const f = await fixture();
+    const events = vi.spyOn(f.service, 'events'), records = vi.spyOn(f.service, 'records');
+    await f.mount();
+    expect(events).not.toHaveBeenCalled(); expect(records).not.toHaveBeenCalled();
+    const history = f.editor.querySelector<HTMLDetailsElement>('[data-item-history]')!;
+    expect(history.open).toBe(false);
+    history.open = true; history.dispatchEvent(new Event('toggle'));
+    await vi.waitFor(() => expect(events).toHaveBeenCalled());
+    expect(records).toHaveBeenCalled();
+});
+it('shows the fresh successor on a cancelled task instead of replacing its historical Session', async () => {
+    const f = await fixture();
+    const run = async (command: any) => f.service.execute('work', {operationId: command.type, expectedRevision: (await f.service.read('work')).revision, command});
+    await run({type:'cancel-item',itemId:'one',reason:'Restart'});
+    await run({type:'restart-item',itemId:'one',replacementId:'fresh'});
+    await f.mount();
+    await vi.waitFor(() => expect(f.editor.querySelector('[data-restarted-items] [data-item="fresh"]')).not.toBeNull());
+    f.editor.querySelector<HTMLButtonElement>('[data-restarted-items] [data-item="fresh"]')!.click();
+    await vi.waitFor(() => expect(f.editor.querySelector('[data-panel]')?.textContent).toContain('fresh'));
+});

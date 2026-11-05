@@ -2,9 +2,9 @@ import type {KanbanTaskProjection} from '@nestos/kanban/contracts';
 import type {KanbanPresentation} from './ports';
 import {escapeHTML, escapeAttr} from './html';
 
-export function taskStatus(ui: KanbanPresentation, task?: KanbanTaskProjection): string {
+export function taskStatus(ui: KanbanPresentation, task?: KanbanTaskProjection, items: Array<{id: string; title: string}> = []): string {
     if (!task) return '';
-    return `<span class="kanban__task-state" data-task-phase="${escapeAttr(task.phase)}">${escapeHTML(ui.text('taskPhase.' + task.phase))}${task.reason ? `<small>${escapeHTML(taskReason(ui, task.reason))}</small>` : ''}${task.phase === 'waiting-start' && task.reason !== 'MANUAL_START_REQUIRED' && task.startAt !== undefined ? `<time data-task-start-at="${task.startAt}" datetime="${new Date(task.startAt).toISOString()}">${escapeHTML(startTimeText(ui,task.startAt))}</time>` : ''}</span>`;
+    return `<span class="kanban__task-state" data-task-phase="${escapeAttr(task.phase)}">${escapeHTML(ui.text('taskPhase.' + task.phase))}${task.reason ? `<small title="${escapeAttr(task.reason)}">${escapeHTML(taskReason(ui, task.reason, items))}</small>` : ''}${task.phase === 'waiting-start' && task.reason !== 'MANUAL_START_REQUIRED' && task.startAt !== undefined ? `<time data-task-start-at="${task.startAt}" datetime="${new Date(task.startAt).toISOString()}">${escapeHTML(startTimeText(ui,task.startAt))}</time>` : ''}</span>`;
 }
 export function taskControls(ui: KanbanPresentation, task: KanbanTaskProjection, fixAvailable = false): string {
     return task.actions.filter(action => ['run', 'pause', 'resume', 'edit', 'cancel', 'delete'].includes(action) || action === 'fix' && fixAvailable).map(action => {
@@ -18,6 +18,7 @@ export function phaseFilter(ui: KanbanPresentation, selected?: string): string {
 }
 
 function startTimeText(ui:KanbanPresentation,startAt:number):string {
+    if(startAt<=Date.now())return ui.text('taskReason.ADMISSION_PENDING');
     return ui.text('taskStartAt')+' '+new Date(startAt).toLocaleString()+' · '+Math.max(0,Math.ceil((startAt-Date.now())/1000))+'s';
 }
 export function updateTaskCountdowns(editor:HTMLElement,ui:KanbanPresentation):void {
@@ -26,7 +27,11 @@ export function updateTaskCountdowns(editor:HTMLElement,ui:KanbanPresentation):v
     }
 }
 
-function taskReason(ui: KanbanPresentation, reason: string): string {
+function taskReason(ui: KanbanPresentation, reason: string, items: Array<{id: string; title: string}>): string {
+    if(reason.startsWith('DEPENDENCY_UNFINISHED:')) {
+        const title=items.find(item=>item.id===reason.slice(22))?.title;
+        return ui.text('taskReason.DEPENDENCY_UNFINISHED')+(title ? ' · '+title : '');
+    }
     const key = 'taskReason.' + reason, value = ui.text(key);
-    return value === key || value === 'kanban.' + key ? reason : value;
+    return value === key || value === 'kanban.' + key ? ui.text('taskReason.DIAGNOSTIC_REQUIRED') : value;
 }
