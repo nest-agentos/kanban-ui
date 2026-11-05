@@ -224,3 +224,6 @@
 .kanban [data-titlebar-title] { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .kanban [data-titlebar-title] > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kanban__panel-reference { flex-shrink: 0; font-size: 12px; font-weight: 500; color: var(--kanban-text-secondary, #666); }
+.kanban__group-attention { display: grid; gap: 8px; margin-top: 8px; }
+.kanban__group-attention article { padding: 10px; border: 1px solid var(--kanban-border-color, #dce1e8); border-radius: 8px; background: var(--kanban-bg-primary, #fff); }
+.kanban__group-attention article > button { text-align: start; color: var(--kanban-color-primary, #2563eb); }

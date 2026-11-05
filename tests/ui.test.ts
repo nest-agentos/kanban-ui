@@ -330,3 +330,16 @@ it('orders task identity, state, execution and work content and gives groups no 
     root.innerHTML=detailView(presentation('layout'),board,{...item,planning:{...(item as any).planning,execution:'children'}} as never,undefined,false,[]);
     expect(root.querySelector('[data-action=task-run]')).toBeNull();expect(root.querySelector('[data-action=task-fix]')).toBeNull();
 });
+it('links task group attention to the affected task and original execution session',async()=>{
+    const {childrenProgressView}=await import('../src/children');
+    const {itemMetadata}=await import('../src/item-summary');
+    const root=document.createElement('div');
+    root.innerHTML=childrenProgressView(presentation('events'),{items:[],attentionItems:[{id:'child',number:17,title:'Shared directory',task:{phase:'unknown',reason:'REVISION_CONFLICT'},execution:{sessionId:'native',resourceId:'/native/original'}}],progress:{completed:0,total:5,errors:1,waiting:4}} as never,id=>'#/session/'+id);
+    expect(root.querySelector('.kanban__group-attention [data-item=child]')?.textContent).toContain('#17');
+    expect(root.querySelector('a[data-session="/native/original"]')).not.toBeNull();
+    expect(root.textContent).toContain('events:waiting 4');
+    root.innerHTML=itemMetadata(presentation('events'),{id:'group',planning:{execution:'children',priority:2},progress:{total:5,completed:0,errors:1,waiting:4,inProgress:0}} as never);
+    expect(root.querySelector('.kanban__group-counts')?.textContent).toContain('events:waiting 4');
+    expect(root.textContent).not.toContain('events:unassigned');
+    expect(root.textContent?.match(/0\/5/g)).toHaveLength(1);
+});

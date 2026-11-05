@@ -390,7 +390,7 @@ export class KanbanWorkbench {
         let page;try{page=await (service.queryActivity?.(board.id,query)??service.query(board.id,query));}
         catch(error){if(cursor&&(error as {code?:string}).code==='CURSOR_STALE'){await this.showChildren(generation);return;}throw error;}
         if(!this.alive(generation)||this.item?.id!==item.id)return;this.childrenTotal=page.total;
-        this.setSection('[data-children-progress]',childrenProgressView(this.options.presentation,page));
+        this.setSection('[data-children-progress]',childrenProgressView(this.options.presentation,page,this.options.sessionUrl));
         if(item.planning?.execution==='children'&&page.parentTask){const state=this.panel().querySelector('.kanban__item-overview .kanban__task-state'),html=taskStatus(this.options.presentation,page.parentTask,this.board?.items);if(state&&state.outerHTML!==html)state.outerHTML=html;}
         this.setSection('[data-children]', childrenView(this.options.presentation, page, cursor, !['completed', 'cancelled'].includes(item.status) && !item.closedAt, this.options.sessionUrl));
     }

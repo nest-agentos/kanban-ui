@@ -1,5 +1,6 @@
+import {sessionLink} from './session-links';
 import {itemMetadata} from './item-summary';
-import {cardSessionView} from './card-session';
+import {cardSessionId,cardSessionView} from './card-session';
 import {taskStatus} from './task-state';
 import {DEFAULT_KANBAN_WORK_TYPES, type KanbanBoardSummary, type KanbanItem, type KanbanSessionItemPage} from '@nestos/kanban/contracts';
 import type {KanbanPresentation} from './ports';
@@ -18,8 +19,17 @@ export function childrenView(ui: KanbanPresentation, page: KanbanSessionItemPage
         <div class="kanban__actions">${cursor ? button(ui, 'children-first', 'first') : ''}${page.nextCursor ? `<button type="button" data-action="children-next" data-cursor="${escapeAttr(page.nextCursor)}">${escapeHTML(ui.text('next'))}</button>` : ''}</div>`;
 }
 
-export function childrenProgressView(ui:KanbanPresentation,page:KanbanSessionItemPage):string {
+export function childrenProgressView(ui:KanbanPresentation,page:KanbanSessionItemPage,url?:(id:string)=>string):string {
     const progress=page.progress;if(!progress)return '';
-    const fields=[['completed',progress.completed],['taskPhase.running',progress.inProgress],['taskPhase.waiting-input',progress.waitingInput],['taskPhase.error',progress.errors],['review',progress.review],['taskPhase.paused',progress.paused],['cancelled',progress.cancelled]] as const;
-    return `<section class="kanban__children-progress" role="status"><strong>${escapeHTML(ui.text('childrenProgress'))} · ${progress.completed}/${progress.total}</strong><progress value="${progress.completed}" max="${Math.max(1,progress.total)}">${progress.completed}/${progress.total}</progress><div>${fields.filter(([,count])=>count>0).map(([key,count])=>`<span>${escapeHTML(ui.text(key))} ${count}</span>`).join(' · ')}</div></section>`;
+    const fields=[['completed',progress.completed],['taskPhase.running',progress.inProgress],['taskPhase.waiting-input',progress.waitingInput],['taskPhase.error',progress.errors],['review',progress.review],['taskPhase.paused',progress.paused],['cancelled',progress.cancelled],['waiting',progress.waiting]] as const;
+    return `<section class="kanban__children-progress" role="status"><strong>${escapeHTML(ui.text('childrenProgress'))} · ${progress.completed}/${progress.total}</strong><progress value="${progress.completed}" max="${Math.max(1,progress.total)}">${progress.completed}/${progress.total}</progress><div>${fields.filter(([,count])=>count>0).map(([key,count])=>`<span>${escapeHTML(ui.text(key))} ${count}</span>`).join(' · ')}</div>${attentionEvents(ui,page,url)}</section>`;
+}
+
+function attentionEvents(ui:KanbanPresentation,page:KanbanSessionItemPage,url?: (id:string)=>string):string {
+    const items=page.attentionItems??page.items.filter(item=>['waiting-input','error','unknown','review'].includes(item.task?.phase??''));
+    if(!items.length)return '';
+    return `<div class="kanban__group-attention"><strong>${escapeHTML(ui.text('pendingEvents'))}</strong>${items.map(item=>{
+        const session=cardSessionId(item);
+        return `<article><button type="button" data-item="${escapeAttr(item.id)}">${item.number?'#'+item.number+' · ':''}${escapeHTML(item.title)}</button>${taskStatus(ui,item.task,page.items)}${session?sessionLink(ui,session,ui.text(item.task?.phase==='waiting-input'?'continueClarification':'executionSession'),url?.(session)):''}</article>`;
+    }).join('')}</div>`;
 }
