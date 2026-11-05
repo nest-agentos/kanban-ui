@@ -211,7 +211,7 @@
 .kanban__task-state[data-task-phase="unknown"] { color: var(--kanban-color-warning, #986400); }
 .kanban__lineage { display: grid; gap: 3px; min-width: 0; margin-block: 8px; color: var(--kanban-text-secondary, #666); }
 .kanban .kanban__lineage button { display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; padding: 6px 0; border: 0; background: transparent; color: var(--kanban-color-primary, #2563eb); }
-.kanban__card[data-subtask] { border-inline-start: 3px solid var(--kanban-color-primary, #5277dd); }
+.kanban .kanban__card[data-subtask] { margin-inline-start: 14px; width: calc(100% - 14px); border-inline-start: 3px solid var(--kanban-color-primary, #5277dd); }
 .kanban__aggregate { display: block; margin-block: 8px; color: var(--kanban-text-secondary, #666); }
 .kanban__decision-actions { padding-block: 10px; border-block: 1px solid var(--kanban-border-color, #dce1e8); margin-block: 12px; }
 .kanban__decision-actions .kanban__session-links a, .kanban__decision-actions [data-session] { border-radius: 8px; background: var(--kanban-color-primary, #2563eb); color: #fff; padding: 8px 12px; box-sizing: border-box; text-decoration: none; }

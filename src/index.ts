@@ -348,7 +348,7 @@ export class KanbanWorkbench {
         const entry = this.operations?.operations.find(operation => operation.id === action);
         this.operationStage = binding ? 'ui.operation.bind' : 'ui.operation.start';
         const view = binding ? await service.bindItemOperation!(this.boardId, {...request, target: JSON.parse(value(data, 'target'))})
-            : await service.runItemOperation!(this.boardId, {...request, confirmed: data.has('confirmed'),
+            : await service.runItemOperation!(this.boardId, {...request,confirmed:data.has('confirmed'),...(data.has('follow-up')?{followUp:value(data,'follow-up')} : {}),
                 selections: Object.fromEntries((entry?.fields ?? []).map(field => [field.id, value(data, 'choice-' + field.id)]))});
         this.dirty = false; this.operations = view; this.options.committed?.();
         this.setSection('[data-item-operations]', itemOperationsView(this.options.presentation, view, this.options.sessionUrl));

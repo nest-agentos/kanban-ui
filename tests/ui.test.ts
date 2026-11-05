@@ -345,3 +345,15 @@ it('links task group attention to the affected task and original execution sessi
     expect(root.textContent).not.toContain('events:unassigned');
     expect(root.textContent?.match(/0\/5/g)).toHaveLength(1);
 });
+it('offers explicit build-time replacement consent, rebuild and a retry only after replacement failure',async()=>{
+    const {itemOperationsView}=await import('../src/operations'),root=document.createElement('div');
+    const build={id:'build',label:'Build',state:'succeeded' as const,enabled:true,runLabel:'Rebuild',followUp:{action:'deploy',label:'Auto replace',confirmation:'Allow a brief interruption'}};
+    const deploy={id:'deploy',label:'Replace',state:'running' as const,enabled:false,hideRun:true};
+    root.innerHTML=itemOperationsView(presentation('operations'),{revision:'v1',operations:[build,deploy]});
+    expect(root.querySelector<HTMLButtonElement>('[data-operation="build"] button')?.textContent).toBe('Rebuild');
+    expect(root.querySelector<HTMLInputElement>('[name="follow-up"]')?.checked).toBe(false);
+    expect(root.querySelector('[data-operation="deploy"]')).toBeNull();
+    root.innerHTML=itemOperationsView(presentation('operations'),{revision:'v2',operations:[build,{...deploy,state:'failed',enabled:true,hideRun:false,confirmation:'Confirm replacement'}]});
+    expect(root.querySelector('[data-operation="deploy"] button')?.textContent).toBe('Replace');
+    expect(root.querySelector('[data-operation="deploy"] [name="confirmed"]')).not.toBeNull();
+});
