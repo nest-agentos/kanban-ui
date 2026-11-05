@@ -202,7 +202,7 @@ export class KanbanWorkbench {
     private async refreshActivity(generation: number): Promise<void> {
         if (this.unavailable) return;
         if(this.board&&(this.recordKind||this.recordId))await this.refreshAttention(generation);
-        if (this.item && this.itemId) {await Promise.all([this.loadExecutionSections(generation,this.item,this.itemArchived),this.childrenTotal?this.supplement('ui.item.children',generation,()=>this.showChildren(generation,this.childPageCursor),()=>{},'[data-children]'):undefined,this.operations?.operations.some(operation => ["running", "unknown"].includes(operation.state)) ? this.loadOperations(generation) : undefined]); return;}
+        if (this.item && this.itemId) {await Promise.all([this.loadExecutionSections(generation,this.item,this.itemArchived),this.childrenTotal?this.supplement('ui.item.children',generation,()=>this.showChildren(generation,this.childPageCursor),()=>{},'[data-children]'):undefined,(this.operations?.automatic?.state==='running'||this.operations?.operations.some(operation => ["running", "unknown"].includes(operation.state))) ? this.loadOperations(generation) : undefined]); return;}
         if (!this.board || this.recordId || this.recordKind || !this.options.service?.queryActivity) return;
         await this.supplement('ui.activity', generation, () => this.options.service!.queryActivity!(this.boardId, this.query), page => {
             if (page.revision !== this.page?.revision) {this.invalid = true; this.refreshInBackground(); return;}

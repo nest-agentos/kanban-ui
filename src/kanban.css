@@ -227,3 +227,5 @@
 .kanban__group-attention { display: grid; gap: 8px; margin-top: 8px; }
 .kanban__group-attention article { padding: 10px; border: 1px solid var(--kanban-border-color, #dce1e8); border-radius: 8px; background: var(--kanban-bg-primary, #fff); }
 .kanban__group-attention article > button { text-align: start; color: var(--kanban-color-primary, #2563eb); }
+
+.kanban__automatic-badge { color: var(--kanban-color-primary, #5277dd); font-weight: 600; }

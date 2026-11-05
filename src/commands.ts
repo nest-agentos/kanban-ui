@@ -23,7 +23,7 @@ export function formCommand(kind: string, data: FormData, board: KanbanBoardSumm
             externalRefs: data.getAll('recordResources').map(value => JSON.parse(String(value))),
             itemIds: [...new Set(data.getAll('itemIds').flatMap(value => String(value).split(',')).map(id => id.trim()).filter(Boolean))],
             sources: sessionId ? [{sessionId, messageId, revision, role: 'user'}] : [],
-            ...(value(data, 'rationale') ? {rationale: value(data, 'rationale')} : {}), ...(value(data, 'supersedes') ? {supersedes: value(data, 'supersedes')} : {})}};
+            ...(value(data,'kind')==='decision'&&data.has('automaticCompletion')?{completion:'automatic' as const}:{}),...(value(data, 'rationale') ? {rationale: value(data, 'rationale')} : {}), ...(value(data, 'supersedes') ? {supersedes: value(data, 'supersedes')} : {})}};
     }
     if (!item) throw new Error('ITEM_NOT_FOUND');
     const itemId = item.id, token = item.owner?.token ?? '';
