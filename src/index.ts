@@ -1,3 +1,5 @@
+import {taskStatus} from './task-state';
+import {itemMetadata} from './item-summary';
 import {cardSessionId,cardSessionView} from './card-session';
 import {planningSessionsView} from './planning-session';
 import {panelHeader} from './panel-header';
@@ -10,7 +12,7 @@ import {mountTitleBar as mountSharedTitleBar} from '@nestos/ui-common';
 import {KanbanDrawer, drawerMarkup, preserveBoardScroll} from './drawer';
 import {escapeHTML, escapeAttr} from './html';
 import {childrenView, childType} from './children';
-import {linkPair} from './session-links';
+import {sessionLink,linkPair} from './session-links';
 import {failureDetails} from './diagnostics';
 import {itemOperationsView} from './operations';
 import type {KanbanItemOperations} from '@nestos/kanban/contracts';
@@ -204,10 +206,10 @@ export class KanbanWorkbench {
                 const sessions = new Map(page.items.map(item => [item.id, item]));
                 for (const slot of this.content().querySelectorAll<HTMLElement>('[data-item-execution]')) {
                     const item=sessions.get(slot.dataset.itemExecution!);if(!item)continue;
-                    const html=cardSessionView(this.options.presentation,item,this.options.sessionUrl),session=cardSessionId(item);
-                    const card=slot.closest('[data-item-card]'),open=card?.querySelector<HTMLButtonElement>('.kanban__item-open'),details=card?.querySelector<HTMLButtonElement>('[data-card-details]');
-                    if(open){if(session){open.dataset.session=session;delete open.dataset.item;}else{open.dataset.item=item.id;delete open.dataset.session;}}
-                    if(details)details.hidden=!session;
+                    const html=cardSessionView(this.options.presentation,item,this.options.sessionUrl);
+                    const summary=slot.closest('[data-item-card]')?.querySelector('[data-item-summary]');
+                    const id=cardSessionId(item);
+                    if(summary)summary.innerHTML=taskStatus(this.options.presentation,item.task,this.board?.items,id?{id,href:this.options.sessionUrl?.(id)}:undefined)+itemMetadata(this.options.presentation,item);
                     if (slot.innerHTML !== html) slot.innerHTML = html;
                 }
                 return;
@@ -298,15 +300,21 @@ export class KanbanWorkbench {
         const service = this.options.service!, boardId = this.boardId, reads: Promise<void>[] = [];
         if (service.planningSession) reads.push(this.supplement('ui.item.planning-session', generation, () => service.planningSession!(boardId,item.id), session => {
             this.setSection('[data-planning-session]', planningSessionsView(this.options.presentation,session?[session]:[],this.options.sessionUrl));
+            if(session?.state==='waiting-input')this.linkClarification(session.resourceId??session.sessionId);
         }, '[data-planning-session]'));
         if (service.executionSession) reads.push(this.supplement('ui.item.session', generation, () => service.executionSession!(boardId, item.id), execution => {
             this.setSection('[data-execution-session]', this.ui.executionSessionView(execution, !!this.options.executionReference && !archived && !['completed', 'cancelled'].includes(item.status) && item.launch?.admittedAt === undefined, this.options.sessionUrl, !!item.issues?.some(issue=>issue.type==='clarification'&&!issue.resolvedBy)));
+            if(execution.current&&item.issues?.some(issue=>issue.type==='clarification'&&!issue.resolvedBy))this.linkClarification(execution.current.resourceId??execution.current.sessionId);
             if (references) this.loadReferenceSection(generation, item, new Set(execution.history.map(binding => binding.sessionId)));
         }, '[data-execution-session]'));
         if (this.board?.automation && service.analysisStatus) reads.push(this.supplement('ui.item.analysis', generation, () => service.analysisStatus!(boardId, item.id), analysis => {
             this.setSection('[data-analysis]', analysisView(this.options.presentation, analysis ?? null));
         }, '[data-analysis]'));
         await Promise.all(reads);
+    }
+    private linkClarification(id:string):void {
+        const label=this.panel().querySelector('[data-task-phase="waiting-input"] [data-task-label]');
+        if(label)label.innerHTML=sessionLink(this.options.presentation,id,this.ui.label('taskPhase.waiting-input'),this.options.sessionUrl?.(id));
     }
     private async loadOperations(generation: number): Promise<void> {
         const service = this.options.service, item = this.item;

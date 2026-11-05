@@ -6,6 +6,7 @@ import {kanbanReference} from '@nestos/kanban/contracts';
 import {suggestionField} from './suggestion-field';
 import {escapeHTML, escapeAttr} from './html';
 import type {KanbanBoardSummary, KanbanItem, KanbanSessionItemPage, KanbanSessionActivityQuery, KanbanPrincipal} from '@nestos/kanban/contracts';
+import {itemMetadata} from './item-summary';
 import {executionFilter} from './session-view';
 
 export const states: KanbanItem['status'][] = ['proposed', 'backlog', 'open', 'claimed', 'review', 'completed', 'cancelled'];
@@ -56,7 +57,8 @@ export function boardView(ui: KanbanPresentation, board: KanbanBoardSummary, pag
 }
 
 function itemCard(ui:KanbanPresentation,board:KanbanBoardSummary,item:KanbanSessionItemPage['items'][number],sessionUrl?: (id:string)=>string):string {
-    const content=`<strong>${escapeHTML(item.title)}</strong><small>${escapeHTML(kanbanReference(board, item))}</small><small>P${item.planning.priority} · ${escapeHTML(item.planning.area ?? '')} · ${escapeHTML(item.planning.milestone ?? '')}</small>${taskStatus(ui,item.task,board.items)}${item.pendingAmendments ? `<small class="kanban__badge">${escapeHTML(ui.text('pendingAmendments'))} (${item.pendingAmendments})</small>` : ''}${item.progress ? `<small>${item.progress.completed}/${item.progress.total}</small>` : ''}`;
-    const session=cardSessionId(item),identity=session?`data-session="${escapeAttr(session)}"`:`data-item="${escapeAttr(item.id)}"`;
-    return `<article class="kanban__card" data-item-card="${escapeAttr(item.id)}"><button type="button" class="kanban__item-open" ${identity}>${content}</button><button type="button" data-card-details data-item="${escapeAttr(item.id)}" title="${escapeAttr(ui.text('details'))}" aria-label="${escapeAttr(ui.text('details'))}" ${session?'':'hidden'}>${escapeHTML(ui.text('details'))}</button><span data-item-execution="${escapeAttr(item.id)}">${cardSessionView(ui,item,sessionUrl)}</span></article>`;
+    const id=cardSessionId(item),session=id?{id,href:sessionUrl?.(id)}:undefined;
+    return `<article class="kanban__card" data-item-card="${escapeAttr(item.id)}"><button type="button" class="kanban__item-open" data-item="${escapeAttr(item.id)}"><small class="kanban__item-reference">${escapeHTML(kanbanReference(board,item))}</small><strong>${escapeHTML(item.title)}</strong></button>
+        <div data-item-summary="${escapeAttr(item.id)}">${taskStatus(ui,item.task,board.items,session)}${itemMetadata(ui,item)}</div>
+        <span data-item-execution="${escapeAttr(item.id)}">${cardSessionView(ui,item,sessionUrl)}</span></article>`;
 }

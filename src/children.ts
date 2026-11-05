@@ -1,3 +1,4 @@
+import {itemMetadata} from './item-summary';
 import {cardSessionView} from './card-session';
 import {taskStatus} from './task-state';
 import {DEFAULT_KANBAN_WORK_TYPES, type KanbanBoardSummary, type KanbanItem, type KanbanSessionItemPage} from '@nestos/kanban/contracts';
@@ -13,6 +14,6 @@ export function childType(board: KanbanBoardSummary, parent: KanbanItem): string
 }
 export function childrenView(ui: KanbanPresentation, page: KanbanSessionItemPage, cursor: string | undefined, canCreate: boolean, sessionUrl?: (id: string) => string): string {
     return `<h4>${escapeHTML(ui.text('children'))} (${page.total})</h4><div class="kanban__actions">${canCreate ? button(ui, 'new-child', 'newChild') : ''}</div>
-        <div class="kanban__record-list">${page.items.map(item => `<article class="kanban__card"><button type="button" data-item="${escapeAttr(item.id)}"><strong>${escapeHTML(item.title)}</strong></button>${taskStatus(ui,item.task,page.items)}${cardSessionView(ui,item,sessionUrl)}</article>`).join('')}</div>
+        <div class="kanban__record-list">${page.items.map(item => `<article class="kanban__card"><button type="button" data-item="${escapeAttr(item.id)}"><strong>${escapeHTML(item.title)}</strong></button>${taskStatus(ui,item.task,page.items)}${itemMetadata(ui,item)}${cardSessionView(ui,item,sessionUrl)}</article>`).join('')}</div>
         <div class="kanban__actions">${cursor ? button(ui, 'children-first', 'first') : ''}${page.nextCursor ? `<button type="button" data-action="children-next" data-cursor="${escapeAttr(page.nextCursor)}">${escapeHTML(ui.text('next'))}</button>` : ''}</div>`;
 }

@@ -228,8 +228,13 @@ it('opens the card execution link directly without opening task details or nesti
     const link=editor.querySelector<HTMLAnchorElement>('.kanban__card a[data-session="/native/execution"]')!;
     expect(link.textContent).toBe('direct:executionSession');expect(link.closest('button')).toBeNull();
     expect(editor.querySelector('.kanban__card button[data-item=task]')).not.toBeNull();
+    const title=editor.querySelector<HTMLButtonElement>('.kanban__item-open')!;
+    expect(title.dataset.item).toBe('task');expect(title.dataset.session).toBeUndefined();
+    expect(editor.querySelector('[data-item-summary]')?.textContent).toContain('direct:itemCreatedAt');
     link.click();await vi.waitFor(()=>expect(openSession).toHaveBeenCalledExactlyOnceWith('/native/execution'));
     expect(editor.querySelector<HTMLElement>('[data-panel]')!.hidden).toBe(true);
+    editor.querySelector<HTMLButtonElement>('.kanban__item-open')!.click();
+    expect(openSession).toHaveBeenCalledTimes(1);
 });
 
 it('removes run actions for completed decisions and directs users to new follow-up tasks',async()=>{
