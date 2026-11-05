@@ -42,12 +42,11 @@ export function detailView(ui: KanbanPresentation, board: KanbanBoardSummary, it
         ${item.restartedFrom ? `<p>${escapeHTML(ui.text('restartedFrom'))}: <button type="button" data-item="${escapeAttr(item.restartedFrom)}">${escapeHTML(board.items?.find(row => row.id === item.restartedFrom)?.title ?? item.restartedFrom)}</button></p>` : ''}
         <details><summary>${escapeHTML(ui.text('technicalDetails'))}</summary><p>${escapeHTML(ui.text('origin'))}: ${escapeHTML(item.origin ? ui.text(item.origin.kind === 'discovery' ? 'flow' : 'manual') + ' · ' + item.origin.principal.id : ui.text('unknownOrigin'))}</p>
         </details><section data-restarted-items></section><div data-execution-session></div>
-        <dl><dt>${escapeHTML(ui.text('reference'))}</dt><dd>${escapeHTML(kanbanReference(board,item))}</dd><dt>${escapeHTML(ui.text('itemId'))}</dt><dd>${escapeHTML(item.id)}</dd><dt>${escapeHTML(ui.text('responsibility'))}</dt><dd>${escapeHTML(item.responsibility)}</dd>
+        <section data-planning-session></section><dl><dt>${escapeHTML(ui.text('reference'))}</dt><dd>${escapeHTML(kanbanReference(board,item))}</dd><dt>${escapeHTML(ui.text('itemId'))}</dt><dd>${escapeHTML(item.id)}</dd><dt>${escapeHTML(ui.text('responsibility'))}</dt><dd>${escapeHTML(item.responsibility)}</dd>
         <dt>${escapeHTML(ui.text('acceptance'))}</dt><dd>${escapeHTML(item.acceptance)}</dd><dt>${escapeHTML(ui.text('owner'))}</dt><dd>${escapeHTML(item.owner?.id ?? item.owner?.agentId ?? ui.text('none'))}</dd></dl>
         <p>${escapeHTML(ui.text(item.status))}${item.blocked ? ' · ' + escapeHTML(ui.text('blocked') + ': ' + item.blocked.reason) : ''}</p>
         ${interactive ? '<section data-item-operations></section>' : ''}
         ${item.status === 'review' ? interactive ? `<details><summary>${escapeHTML(ui.text('reviewFlow'))}</summary>${reviewGuidance(ui, guidance)}</details>` : reviewGuidance(ui, guidance) : ''}
-        ${!['completed','cancelled'].includes(item.status) && item.deletedAt === undefined ? item.issues?.filter(issue=>!issue.resolvedBy).map(issue=>`<form data-form="task-reply"><input type="hidden" name="attemptId" value="${escapeAttr(issue.attemptId)}"><input type="hidden" name="replyTo" value="${escapeAttr(issue.id)}">${textarea(ui,'content','message')}<button>${escapeHTML(ui.text('send'))}</button></form>`).join('') ?? '' : ''}
         <section data-task-fixes></section>
         ${amendmentsView(ui, item)}
         ${archived || item.deletedAt !== undefined ? '' : detailForms(ui, board, item, actor)}

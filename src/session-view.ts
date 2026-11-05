@@ -13,9 +13,10 @@ function activityTime(ui: KanbanPresentation, session:KanbanExecutionSession):st
     const minutes=Math.max(0,Math.floor((Date.now()-session.lastActivityAt)/60000));
     return ui.text('lastActivity')+' · '+(minutes<1?ui.text('justNow'):minutes<60?ui.text('minutesAgo').replace('{count}',String(minutes)):new Date(session.lastActivityAt).toLocaleString());
 }
-export function executionSessionView(ui: KanbanPresentation, detail:KanbanExecutionSessionDetail,editable:boolean, sessionUrl?: (id: string) => string):string {
+export function executionSessionView(ui: KanbanPresentation, detail:KanbanExecutionSessionDetail,editable:boolean, sessionUrl?: (id: string) => string, clarification = false):string {
     const session=detail.current,resource=session?.resourceId??session?.sessionId;
     return `<section class="kanban__execution-detail"><h4>${escapeHTML(ui.text('executionSession'))}</h4><p>${escapeHTML(ui.text('executionSessionHelp'))}</p>
+        ${clarification && session ? `<p>${sessionLink(ui,resource!,ui.text('continueClarification'),sessionUrl?.(resource!))}</p><p>${escapeHTML(ui.text('taskClarificationSessionHelp'))}</p>` : ''}
         ${detail.continuation ? `<button type="button" data-action="continue-execution" data-dispatch="${escapeAttr(detail.continuation.previousDispatchId)}">${escapeHTML(ui.text('continueExecution'))}</button>` : ''}
         ${session?`${executionBadge(ui, session)}${sessionLink(ui, resource!, session.title ?? session.sessionId, sessionUrl?.(resource!))}<small>${escapeHTML(session.sessionId)}</small>${session.observedAt?`<small>${escapeHTML(ui.text('observedAt'))} · ${escapeHTML(new Date(session.observedAt).toLocaleString())}</small>`:''}${session.code?`<p>${escapeHTML(ui.text('activityReadFailed'))} (${escapeHTML(session.code)})</p>`:''}`:`<p>${escapeHTML(ui.text('noExecutionSession'))}</p>`}
         ${editable?`<details><summary>${escapeHTML(ui.text(session?'changeExecutionSession':'bindExecutionSession'))}</summary><form data-form="execution-session">${suggestionField({name:'executionSession',label:'executionSession',kind:'session',manual:true,required:true})}<button>${escapeHTML(ui.text('bindExecutionSession'))}</button><p data-execution-error role="alert" hidden></p></form></details>`:''}

@@ -1,3 +1,4 @@
+import {planningSessionsView} from './planning-session';
 import {panelHeader} from './panel-header';
 import {updateTaskCountdowns} from './task-state';
 import {projectKanbanTask,kanbanReference} from '@nestos/kanban/contracts';
@@ -290,8 +291,11 @@ export class KanbanWorkbench {
     }
     private async loadExecutionSections(generation: number, item: KanbanItem, archived: boolean, references = false): Promise<void> {
         const service = this.options.service!, boardId = this.boardId, reads: Promise<void>[] = [];
+        if (service.planningSession) reads.push(this.supplement('ui.item.planning-session', generation, () => service.planningSession!(boardId,item.id), session => {
+            this.setSection('[data-planning-session]', planningSessionsView(this.options.presentation,session?[session]:[],this.options.sessionUrl));
+        }, '[data-planning-session]'));
         if (service.executionSession) reads.push(this.supplement('ui.item.session', generation, () => service.executionSession!(boardId, item.id), execution => {
-            this.setSection('[data-execution-session]', this.ui.executionSessionView(execution, !!this.options.executionReference && !archived && !['completed', 'cancelled'].includes(item.status) && item.launch?.admittedAt === undefined, this.options.sessionUrl));
+            this.setSection('[data-execution-session]', this.ui.executionSessionView(execution, !!this.options.executionReference && !archived && !['completed', 'cancelled'].includes(item.status) && item.launch?.admittedAt === undefined, this.options.sessionUrl, !!item.issues?.some(issue=>issue.type==='clarification'&&!issue.resolvedBy)));
             if (references) this.loadReferenceSection(generation, item, new Set(execution.history.map(binding => binding.sessionId)));
         }, '[data-execution-session]'));
         if (this.board?.automation && service.analysisStatus) reads.push(this.supplement('ui.item.analysis', generation, () => service.analysisStatus!(boardId, item.id), analysis => {
@@ -376,7 +380,11 @@ export class KanbanWorkbench {
         const record = await this.options.service.record(this.boardId, id);
         const executions = record.kind === 'decision' ? await this.options.service.recordExecutions?.(this.boardId, id) : undefined;
         if (!this.alive(generation)) return;
-        this.recordId = id; this.drawer.show(this.ui.recordDetail(record, this.board!, executions, !!this.options.service.controlRecord), 'record:' + id); await this.showReferenceLinks(record.externalRefs ?? [], generation); this.options.selected(this.getActiveResourceId());
+        this.recordId = id; this.drawer.show(this.ui.recordDetail(record, this.board!, executions, !!this.options.service.controlRecord), 'record:' + id);
+        if(record.kind==='decision' && this.options.service.recordSessions) void this.supplement('ui.record.planning-sessions',generation,()=>this.options.service!.recordSessions!(this.boardId,id),sessions=>{
+            if(this.recordId===id)this.setSection('[data-record-sessions]',planningSessionsView(this.options.presentation,sessions,this.options.sessionUrl));
+        }, '[data-record-sessions]');
+        await this.showReferenceLinks(record.externalRefs ?? [], generation); this.options.selected(this.getActiveResourceId());
     }
     private async showReferenceLinks(references: import('@nestos/kanban/contracts').KanbanExternalReference[], generation: number, skip = new Set<string>()): Promise<void> {
         if (!this.options.referenceLink) return;

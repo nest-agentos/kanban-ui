@@ -27,7 +27,7 @@ export function analysisView(ui: KanbanPresentation, status: KanbanAnalysisStatu
     if (!status) return `<p>${escapeHTML(ui.text('automationPending'))}</p>`;
     return `<section><h4>${escapeHTML(ui.text('automationAnalysis'))}</h4><p>${escapeHTML(ui.text('automationState.' + status.state))}</p>
         ${status.reason ? `<p>${escapeHTML(status.reason)}</p>` : ''}${status.code ? `<p>${escapeHTML(ui.text('errors.' + status.code))}</p>` : ''}
-        ${['failed', 'clarification'].includes(status.state) ? button(ui, 'reanalyze', 'automationReanalyze') : ''}</section>`;
+        ${status.state === 'failed' ? button(ui, 'reanalyze', 'automationReanalyze') : ''}</section>`;
 }
 
 export function preparationFields(board: KanbanBoardSummary, catalog: KanbanAutomationCatalog, reference: unknown = board.automation?.preparation): string {

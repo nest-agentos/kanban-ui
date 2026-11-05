@@ -204,3 +204,34 @@ it('shows planning clarification above collapsed technical sections', async()=>{
     await f.mount();const section=f.editor.querySelector('[data-panel] section[role="status"]')!;
     expect(section.textContent).toContain('Confirm the outline scope');expect(section.closest('details')).toBeNull();
 });
+
+it('opens the current planning session from the task without blocking its primary content',async()=>{
+    const f=await fixture(),gate=deferred<import('@nestos/kanban/contracts').KanbanPlanningSession|undefined>();
+    f.service.planningSession=vi.fn(()=>gate.promise);
+    await f.mount();expect(f.editor.textContent).toContain('Primary task');expect(f.editor.hasAttribute('aria-busy')).toBe(false);
+    gate.resolve({itemId:'one',analysisId:'analysis',sessionId:'local',resourceId:'/native/planning',title:'Plan',state:'waiting-input',stale:false,recent:false});
+    await vi.waitFor(()=>expect(f.editor.querySelector('[data-planning-session] a')?.getAttribute('data-session')).toBe('/native/planning'));
+    expect(f.editor.querySelector('[data-planning-session]')?.textContent).toContain('continueClarification');
+    expect(f.editor.querySelector('[data-planning-session] a[target="_blank"]')).toBeNull();
+});
+it('shows the original execution session as the clarification entry instead of a separate reply form',async()=>{
+    const f=await fixture(),item=f.service.item.bind(f.service);
+    vi.spyOn(f.service,'item').mockImplementation(async(...args)=>{const value=await item(...args);return {...value,item:{...value.item,issues:[{id:'q',attemptId:'attempt',type:'clarification'}]}};});
+    f.service.executionSession=vi.fn(async()=>({current:{sessionId:'original',resourceId:'/native/original',state:'idle',stale:false,recent:false},history:[]}));
+    await f.mount();
+    await vi.waitFor(()=>expect(f.editor.querySelector('[data-execution-session]')?.textContent).toContain('continueClarification'));
+    expect(f.editor.querySelector('[data-form="task-reply"]')).toBeNull();
+});
+it('shows a decision before planning metadata arrives, then links its original conversation',async()=>{
+    const f=await fixture();
+    await f.service.execute('work',{operationId:'decision',expectedRevision:(await f.service.read('work')).revision,command:{type:'append-record',record:{id:'dec',kind:'decision',title:'Decision',content:'Scope',rationale:'Review scope',origin:'manual',sources:[],itemIds:['one']}}});
+    const gate=deferred<import('@nestos/kanban/contracts').KanbanPlanningSession[]>();
+    f.service.recordSessions=vi.fn(()=>gate.promise);
+    await f.mount('/board/work/@record/dec');
+    // Open through the supported record route if the initial view is the decision collection.
+    if(!f.editor.querySelector('[data-record-sessions]'))f.editor.querySelector<HTMLButtonElement>('[data-record="dec"]')?.click();
+    await vi.waitFor(()=>expect(f.editor.querySelector('[data-record-sessions]')).not.toBeNull());
+    expect(f.editor.textContent).toContain('Scope');
+    gate.resolve([{itemId:'one',analysisId:'analysis',sessionId:'local',resourceId:'/native/plan',state:'waiting-input',stale:false,recent:false}]);
+    await vi.waitFor(()=>expect(f.editor.querySelector('[data-record-sessions] [data-session]')?.getAttribute('data-session')).toBe('/native/plan'));
+});
