@@ -209,3 +209,7 @@
 .kanban__panel dl { overflow-wrap: anywhere; }
 .kanban__task-state[data-task-phase="waiting-input"] { color: var(--kanban-color-primary, #2563eb); }
 .kanban__task-state[data-task-phase="unknown"] { color: var(--kanban-color-warning, #986400); }
+.kanban__lineage { display: grid; gap: 3px; min-width: 0; margin-block: 8px; color: var(--kanban-text-secondary, #666); }
+.kanban .kanban__lineage button { display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; padding: 6px 0; border: 0; background: transparent; color: var(--kanban-color-primary, #2563eb); }
+.kanban__card[data-subtask] { border-inline-start: 3px solid var(--kanban-color-primary, #5277dd); }
+.kanban__aggregate { display: block; margin-block: 8px; color: var(--kanban-text-secondary, #666); }

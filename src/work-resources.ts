@@ -5,7 +5,7 @@ import {escapeHTML, escapeAttr} from './html';
 export function workResourcesView(ui: KanbanPresentation, resources: KanbanWorkResource[]): string {
     if (!resources.length) return `<p>${escapeHTML(ui.text('none'))}</p>`;
     return resources.map(resource => `<article class="kanban__work-resource" data-work-resource="${escapeAttr(resource.id)}">
-        <strong>${escapeHTML(resource.title)}</strong>${copy(ui, resource.title, ui.text('copyWorkResourceName'))} · ${escapeHTML(ui.text('workResourceState.' + resource.state))}
+        <strong>${escapeHTML(resource.title)}</strong>${copy(ui, resource.title, ui.text('copyWorkResourceName'))} · ${resource.archivedAt!==undefined?escapeHTML(ui.text('archive'))+' · ':''}${escapeHTML(ui.text('workResourceState.' + resource.state))}
         <p><code>${escapeHTML(resource.location)}</code>${copy(ui, resource.location, ui.text('copyWorkResourcePath'))}</p>
         <dl>${resource.properties.map(row => `<dt>${escapeHTML(row.label)}</dt><dd>${escapeHTML(row.value)}${copy(ui, row.value, ui.text('copyValue') + ' · ' + row.label)}</dd>`).join('')}</dl>
         ${resource.reasons.map(reason => `<p>${escapeHTML(reasonLabel(ui, reason))}</p>`).join('')}

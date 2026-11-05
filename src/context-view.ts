@@ -10,6 +10,9 @@ export function recordsView(ui: KanbanPresentation, page: KanbanRecordPage, kind
         ${contextTabs(ui, kind)}${kind==='decision'?`<button type="button" data-action="toggle-record-archive" aria-pressed="${includeArchived}">${escapeHTML(ui.text('includeArchivedRecords'))}</button>`:''}<p>${escapeHTML(ui.text('recordHelp'))}</p><div class="kanban__record-list" tabindex="0" aria-label="${escapeAttr(ui.text(kind))}">${recordLinks(ui, page, board)}${!page.total ? `<p>${escapeHTML(ui.text('emptyRecords'))}</p>` : ''}</div>
         <footer class="kanban__toolbar">${hasPrevious ? button(ui, 'records-first', 'first') : ''}${page.nextCursor ? button(ui, 'records-next', 'next') : ''}</footer>`;
 }
+function executionRun(ui:KanbanPresentation,board:KanbanBoardSummary,run:import('@nestos/kanban/contracts').KanbanRecordExecution):string {
+    return `<p><button type="button" ${run.rootItemId&&run.boardId===board.id?`data-item="${escapeAttr(run.rootItemId)}"`:`data-board="${escapeAttr(run.boardId)}"`}>${escapeHTML(ui.text(run.rootItemId&&run.boardId===board.id?'executionWork':'executionBoard'))}</button> · ${escapeHTML(ui.text(run.archivedAt!==undefined?'archive':run.state))}${run.code?' · '+escapeHTML(run.code):''}</p>`;
+}
 export function recordLinks(ui: KanbanPresentation, page: KanbanRecordPage, board?: KanbanBoardSummary): string {
     return page.items.map(record => `<button type="button" class="kanban__card" data-record="${escapeAttr(record.id)}"><strong>${escapeHTML(record.title)}</strong>${board && !record.activity ? `<small>${escapeHTML(kanbanReference(board, record))}</small>` : ''}<small>${escapeHTML(ui.text(record.activity ? 'automaticLog' : record.kind))} · ${escapeHTML(ui.text(record.archivedAt!==undefined?'archive':record.status))} · ${escapeHTML(new Date(record.createdAt).toLocaleString())}</small></button>`).join('');
 }
@@ -36,11 +39,12 @@ export function recordDetail(ui: KanbanPresentation, record: KanbanProjectRecord
         ${record.activity || record.deletedAt !== undefined || ['cancelling','cancelled'].includes(record.status) ? '' : `<form data-form="record-link">${suggestionField({name: 'itemId', label: 'itemIds', kind: 'item', required: true})}<button>${escapeHTML(ui.text('linkRecord'))}</button></form>`}<h4>${escapeHTML(ui.text('sources'))}</h4>${sourcesView(ui, record.sources)}`;
 }
 function recordExecutionView(ui: KanbanPresentation, board: KanbanBoardSummary, executions: import('@nestos/kanban/contracts').KanbanRecordExecution[]): string {
-    const completed = executions.some(run => run.state === 'completed');
+    const active=executions.filter(run=>run.archivedAt===undefined),archived=executions.filter(run=>run.archivedAt!==undefined),completed=active.some(run=>run.state==='completed');
     const actions = completed ? `<p>${escapeHTML(ui.text('completedFollowup'))}</p>`
         : `${button(ui, 'run-record', 'runRecord')}<details><summary>${escapeHTML(ui.text('referenceActions'))}</summary>${button(ui, 'run-record-separate', 'runRecordSeparate')}</details>`;
     return `<div class="kanban__actions">${actions}</div>${completed ? '' : `<p>${escapeHTML(ui.text('runRecordHelp'))}</p>`}
-        ${executions.map(run => `<p><button type="button" ${run.rootItemId && run.boardId === board.id ? `data-item="${escapeAttr(run.rootItemId)}"` : `data-board="${escapeAttr(run.boardId)}"`}>${escapeHTML(ui.text(run.rootItemId && run.boardId === board.id ? 'executionWork' : 'executionBoard'))}</button> · ${escapeHTML(ui.text(run.state))}${run.code ? ` · ${escapeHTML(run.code)}` : ''}</p>`).join('')}`;
+        ${active.map(run=>executionRun(ui,board,run)).join('')}${archived.length?`<details><summary>${escapeHTML(ui.text('previousDecisionRuns'))} (${archived.length})</summary>${archived.map(run=>executionRun(ui,board,run)).join('')}</details>`:''}`;
+
 }
 function recordLink(ui: KanbanPresentation, id: string, key: string): string {return `<p>${escapeHTML(ui.text(key))}: <button type="button" data-record="${escapeAttr(id)}">${escapeHTML(id)}</button></p>`;}
 export function amendmentsView(ui: KanbanPresentation, item: KanbanItem): string {

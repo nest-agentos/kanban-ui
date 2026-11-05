@@ -285,3 +285,14 @@ it('confirms decision cleanup and sends its displayed revision through the lifec
     document.querySelector<HTMLButtonElement>('.settings-modal-confirm')!.click();
     await vi.waitFor(()=>expect(controlRecord).toHaveBeenCalledWith('cleanup',expect.objectContaining({recordId:'decision',action:'delete',expectedRevision:1})));
 });
+it('shows subtask ownership as a parent link and marks composite parents as summaries',async()=>{
+    const {itemMetadata}=await import('../src/item-summary');
+    const board={id:'dev',number:2,items:[{id:'parent',number:12,title:'Parent task'}]} as never;
+    const parent={id:'parent',planning:{priority:2,execution:'children'},progress:{completed:1,total:3}} as never;
+    const child={id:'child',planning:{priority:2,parentId:'parent'},createdAt:1} as never;
+    const root=document.createElement('div');root.innerHTML=itemMetadata(presentation('hierarchy'),child,board);
+    expect(root.querySelector('[data-item=parent]')?.textContent).toContain('KB-2#12');
+    expect(root.querySelector('.kanban__lineage')?.textContent).toContain('Parent task');
+    root.innerHTML=itemMetadata(presentation('hierarchy'),parent,board);
+    expect(root.querySelector('.kanban__aggregate')?.textContent).toContain('1/3');
+});

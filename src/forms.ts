@@ -1,3 +1,4 @@
+import {itemLineage} from './item-summary';
 import {itemOverview} from './item-overview';
 import {projectKanbanTask,kanbanReference} from '@nestos/kanban/contracts';
 import {taskControls} from './task-state';
@@ -38,7 +39,7 @@ function dateInput(at?: number): string {
 const save = (ui: KanbanPresentation) => `<div class="kanban__actions"><button>${escapeHTML(ui.text('save'))}</button>${button(ui, 'close-panel', 'close')}</div>`;
 export function detailView(ui: KanbanPresentation, board: KanbanBoardSummary, item: KanbanItem, actor: KanbanPrincipal | undefined, archived: boolean, events: KanbanEvent[], relatedSessions = false, guidance?: KanbanReviewGuidance, interactive = false, task = projectKanbanTask(item), fixAvailable = false): string {
     const menu = item.deletedAt !== undefined ? '' : controls(ui,board,item,actor,archived,interactive) + (archived ? '' : taskControls(ui,{...task,actions:task.actions.filter(action=>['cancel','delete'].includes(action))}));
-    return `${panelHeader(ui, item.title, board, item, menu)}${item.deletedAt !== undefined ? `<p>${escapeHTML(ui.text('deletedHistory'))}</p>` : ''}${itemOverview(ui,item,task,board.items)}${archived || item.deletedAt !== undefined ? '' : `<div class="kanban__actions">${taskControls(ui,{...task,actions:task.actions.filter(action=>!['cancel','delete'].includes(action))},fixAvailable)}</div>`}
+    return `${panelHeader(ui, item.title, board, item, menu)}${item.deletedAt !== undefined ? `<p>${escapeHTML(ui.text('deletedHistory'))}</p>` : ''}${itemLineage(ui,{planning:item.planning??{kind:'task',priority:2,dependencies:[],references:[]}},board)}${itemOverview(ui,item,task,board.items)}${archived || item.deletedAt !== undefined ? '' : `<div class="kanban__actions">${taskControls(ui,{...task,actions:task.actions.filter(action=>!['cancel','delete'].includes(action))},fixAvailable)}</div>`}
         ${item.analysis?.state==='clarification' && item.analysis.reason ? `<section role="status"><h4>${escapeHTML(ui.text('taskPhase.waiting-input'))}</h4><p>${escapeHTML(item.analysis.reason)}</p></section>` : ''}
         ${item.restartedFrom ? `<p>${escapeHTML(ui.text('restartedFrom'))}: <button type="button" data-item="${escapeAttr(item.restartedFrom)}">${escapeHTML(board.items?.find(row => row.id === item.restartedFrom)?.title ?? item.restartedFrom)}</button></p>` : ''}
         <section data-restarted-items></section><section class="kanban__detail-section"><h4>${escapeHTML(ui.text('responsibility'))}</h4><p class="kanban__description">${escapeHTML(item.responsibility)}</p><h4>${escapeHTML(ui.text('acceptance'))}</h4><p class="kanban__description">${escapeHTML(item.acceptance)}</p></section>
@@ -49,7 +50,7 @@ export function detailView(ui: KanbanPresentation, board: KanbanBoardSummary, it
         ${amendmentsView(ui, item)}
         ${archived || item.deletedAt !== undefined ? '' : `<details class="kanban__detail-section"><summary>${escapeHTML(ui.text('itemActions'))}</summary>${detailForms(ui, board, item, actor)}</details>`}
         ${(item.planning?.dependencies ?? []).length ? `<p>${escapeHTML(ui.text('dependencies'))}: ${(item.planning?.dependencies ?? []).map(id => `<button type="button" data-item="${escapeAttr(id)}">${escapeHTML(board.items.find(i => i.id === id)?.title ?? id)}</button>`).join(' ')}</p>` : ''}
-        ${item.planning?.parentId ? `<p>${escapeHTML(ui.text('parent'))}: <button type="button" data-item="${escapeAttr(item.planning.parentId)}">${escapeHTML(board.items.find(parent => parent.id === item.planning?.parentId)?.title ?? item.planning.parentId)}</button></p>` : ''}
+
         <section class="kanban__detail-section" data-children></section>
         <details class="kanban__detail-section"><summary>${escapeHTML(ui.text('technicalDetails'))}</summary><dl><dt>${escapeHTML(ui.text('reference'))}</dt><dd>${escapeHTML(kanbanReference(board,item))}</dd><dt>${escapeHTML(ui.text('itemId'))}</dt><dd>${escapeHTML(item.id)}</dd><dt>${escapeHTML(ui.text('origin'))}</dt><dd>${escapeHTML(item.origin?ui.text(item.origin.kind==='discovery'?'flow':'manual')+' · '+item.origin.principal.id:ui.text('unknownOrigin'))}</dd></dl><h4>${escapeHTML(ui.text('sources'))}</h4>${sourcesView(ui,item.sources??[])}</details>
         <details><summary>${escapeHTML(ui.text('analysis'))}</summary><div data-analysis></div></details><section data-related-sessions-section></section><section data-reference-links></section><section data-work-resource-section></section>

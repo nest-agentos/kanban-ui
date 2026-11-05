@@ -211,7 +211,7 @@ export class KanbanWorkbench {
                     const html=cardSessionView(this.options.presentation,item,this.options.sessionUrl);
                     const summary=slot.closest('[data-item-card]')?.querySelector('[data-item-summary]');
                     const id=cardSessionId(item);
-                    if(summary)summary.innerHTML=taskStatus(this.options.presentation,item.task,this.board?.items,id?{id,href:this.options.sessionUrl?.(id)}:undefined)+itemMetadata(this.options.presentation,item);
+                    if(summary)summary.innerHTML=taskStatus(this.options.presentation,item.task,this.board?.items,id?{id,href:this.options.sessionUrl?.(id)}:undefined)+itemMetadata(this.options.presentation,item,this.board);
                     if (slot.innerHTML !== html) slot.innerHTML = html;
                 }
                 return;
@@ -510,7 +510,7 @@ export class KanbanWorkbench {
         }
         if (action?.startsWith('record-control-') && this.recordId && this.options.service?.controlRecord) {
             const control=action.slice('record-control-'.length) as 'pause'|'resume'|'cancel'|'archive'|'delete'|'restart';
-            if(['archive','delete','restart'].includes(control)&&!await showConfirmDialog(this.ui.label('recordCleanupHelp'),{title:this.ui.label(control==='restart'?'restartDecision':control==='archive'?'archiveDecision':'deleteRecord'),confirmText:this.ui.label('confirmRecord'),cancelText:this.ui.label('cancel')}))return;
+            if(['archive','delete','restart'].includes(control)&&!await showConfirmDialog(this.ui.label(control==='restart'?'recordRestartHelp':'recordCleanupHelp'),{title:this.ui.label(control==='restart'?'restartDecision':control==='archive'?'archiveDecision':'deleteRecord'),confirmText:this.ui.label('confirmRecord'),cancelText:this.ui.label('cancel')}))return;
             target.dataset.operationId ??= randomUUID();
             await this.options.service.controlRecord(this.boardId, {recordId:this.recordId, operationId:target.dataset.operationId, action:control,expectedRevision:this.recordRevision});
             this.options.committed?.(); await this.refresh(); return;

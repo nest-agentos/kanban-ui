@@ -58,7 +58,7 @@ export function boardView(ui: KanbanPresentation, board: KanbanBoardSummary, pag
 
 function itemCard(ui:KanbanPresentation,board:KanbanBoardSummary,item:KanbanSessionItemPage['items'][number],sessionUrl?: (id:string)=>string):string {
     const id=cardSessionId(item),session=id?{id,href:sessionUrl?.(id)}:undefined;
-    return `<article class="kanban__card" data-item-card="${escapeAttr(item.id)}"><button type="button" class="kanban__item-open" data-item="${escapeAttr(item.id)}"><small class="kanban__item-reference">${escapeHTML(kanbanReference(board,item))}</small><strong>${escapeHTML(item.title)}</strong></button>
-        <div data-item-summary="${escapeAttr(item.id)}">${taskStatus(ui,item.task,board.items,session)}${itemMetadata(ui,item)}</div>
+    return `<article class="kanban__card" data-item-card="${escapeAttr(item.id)}"${item.planning.parentId?' data-subtask="true"':''}><button type="button" class="kanban__item-open" data-item="${escapeAttr(item.id)}"><small class="kanban__item-reference">${escapeHTML(kanbanReference(board,item))}</small><strong>${escapeHTML(item.title)}</strong></button>
+        <div data-item-summary="${escapeAttr(item.id)}">${taskStatus(ui,item.task,board.items,session)}${itemMetadata(ui,item,board)}</div>
         <span data-item-execution="${escapeAttr(item.id)}">${cardSessionView(ui,item,sessionUrl)}</span></article>`;
 }
