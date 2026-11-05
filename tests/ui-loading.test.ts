@@ -198,3 +198,9 @@ it('shows the fresh successor on a cancelled task instead of replacing its histo
     f.editor.querySelector<HTMLButtonElement>('[data-restarted-items] [data-item="fresh"]')!.click();
     await vi.waitFor(() => expect(f.editor.querySelector('[data-panel]')?.textContent).toContain('fresh'));
 });
+it('shows planning clarification above collapsed technical sections', async()=>{
+    const f=await fixture(),read=f.service.item.bind(f.service);
+    f.service.item=vi.fn(async(...args)=>{const detail=await read(...args);return {...detail,item:{...detail.item,analysis:{itemId:'one',state:'clarification' as const,reason:'Confirm the outline scope'}},task:{phase:'waiting-input' as const,reason:'Confirm the outline scope',actions:[]}};});
+    await f.mount();const section=f.editor.querySelector('[data-panel] section[role="status"]')!;
+    expect(section.textContent).toContain('Confirm the outline scope');expect(section.closest('details')).toBeNull();
+});
