@@ -8,7 +8,7 @@ import {projectKanbanTask,kanbanReference} from '@nestos/kanban/contracts';
 import {editTaskForm} from './forms';
 import {automationForm, analysisView, preparationFields} from './automation';
 import {KanbanSuggestions} from './suggestions';
-import {mountTitleBar as mountSharedTitleBar} from '@nestos/ui-common';
+import {showConfirmDialog,mountTitleBar as mountSharedTitleBar} from '@nestos/ui-common';
 import {KanbanDrawer, drawerMarkup, preserveBoardScroll} from './drawer';
 import {escapeHTML, escapeAttr} from './html';
 import {childrenView, childType} from './children';
@@ -36,6 +36,8 @@ export class KanbanWorkbench {
     private boardId = '';
     private recordKind?: 'log' | 'decision';
     private recordId = '';
+    private recordRevision?:number;
+    private includeArchivedRecords=false;
     private recordPage?: import('@nestos/kanban/contracts').KanbanRecordPage;
     private recordCursor?: string;
     private suggestions!: KanbanSuggestions;
@@ -379,21 +381,21 @@ export class KanbanWorkbench {
     private async showRecords(generation: number): Promise<void> {
         if (!this.recordKind || !this.options.service) return;
         let page: import('@nestos/kanban/contracts').KanbanRecordPage;
-        try {page = await this.options.service.records(this.boardId, {kind: this.recordKind, limit: 50, ...(this.recordCursor ? {cursor: this.recordCursor} : {})});}
+        try {page = await this.options.service.records(this.boardId, {kind: this.recordKind, includeArchived:this.includeArchivedRecords, limit: 50, ...(this.recordCursor ? {cursor: this.recordCursor} : {})});}
         catch (error) {
             if ((error as {code?: string})?.code !== 'CURSOR_STALE' || !this.recordCursor) throw error;
             this.recordCursor = undefined;
-            page = await this.options.service.records(this.boardId, {kind: this.recordKind, limit: 50});
+            page = await this.options.service.records(this.boardId, {kind: this.recordKind, includeArchived:this.includeArchivedRecords, limit: 50});
         }
         if (!this.alive(generation)) return;
-        this.recordPage = page; this.content().innerHTML = this.ui.recordsView(page, this.recordKind, !!this.recordCursor, this.board);
+        this.recordPage = page; this.content().innerHTML = this.ui.recordsView(page, this.recordKind, !!this.recordCursor, this.board,this.includeArchivedRecords);
     }
     private async showRecord(id: string, generation = this.generation): Promise<void> {
         if (!this.options.service) return;
         const record = await this.options.service.record(this.boardId, id);
         const executions = record.kind === 'decision' ? await this.options.service.recordExecutions?.(this.boardId, id) : undefined;
         if (!this.alive(generation)) return;
-        this.recordId = id; this.drawer.show(this.ui.recordDetail(record, this.board!, executions, !!this.options.service.controlRecord), 'record:' + id);
+        this.recordId=id;this.recordRevision=record.revision; this.drawer.show(this.ui.recordDetail(record, this.board!, executions, !!this.options.service.controlRecord), 'record:' + id);
         if(record.kind==='decision' && this.options.service.recordSessions) void this.supplement('ui.record.planning-sessions',generation,()=>this.options.service!.recordSessions!(this.boardId,id),sessions=>{
             if(this.recordId===id)this.setSection('[data-record-sessions]',planningSessionsView(this.options.presentation,sessions,this.options.sessionUrl));
         }, '[data-record-sessions]');
@@ -499,6 +501,7 @@ export class KanbanWorkbench {
             await this.options.service.cancelFix(this.boardId, {fixId: target.dataset.fixId, operationId: target.dataset.operationId});
             this.options.committed?.(); await this.refresh(); return;
         }
+        if(action==='toggle-record-archive'){this.includeArchivedRecords=!this.includeArchivedRecords;this.recordCursor=undefined;await this.showRecords(this.generation);return;}
         if (action === 'delete-record' && this.recordId) {
             await this.execute({type:'delete-record', recordId:this.recordId}); this.recordId=''; this.drawer.close(); await this.refresh(); return;
         }
@@ -506,9 +509,10 @@ export class KanbanWorkbench {
             await this.execute({type:'cancel-record',recordId:this.recordId}); return;
         }
         if (action?.startsWith('record-control-') && this.recordId && this.options.service?.controlRecord) {
-            const control = action.slice('record-control-'.length) as 'pause' | 'resume' | 'cancel';
+            const control=action.slice('record-control-'.length) as 'pause'|'resume'|'cancel'|'archive'|'delete'|'restart';
+            if(['archive','delete','restart'].includes(control)&&!await showConfirmDialog(this.ui.label('recordCleanupHelp'),{title:this.ui.label(control==='restart'?'restartDecision':control==='archive'?'archiveDecision':'deleteRecord'),confirmText:this.ui.label('confirmRecord'),cancelText:this.ui.label('cancel')}))return;
             target.dataset.operationId ??= randomUUID();
-            await this.options.service.controlRecord(this.boardId, {recordId:this.recordId, operationId:target.dataset.operationId, action:control});
+            await this.options.service.controlRecord(this.boardId, {recordId:this.recordId, operationId:target.dataset.operationId, action:control,expectedRevision:this.recordRevision});
             this.options.committed?.(); await this.refresh(); return;
         }
         if (action === 'task-fix' && this.item && this.options.service?.fixTask) {

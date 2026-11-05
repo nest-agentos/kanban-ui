@@ -272,3 +272,16 @@ it('accepts a readable task ID or lets the host allocate it, always retaining a 
     const items = (await service.read('test-board')).items;
     expect(items.map(item=>[item.id,item.number])).toEqual([['my-task',1],['task-002',2]]);
 });
+
+it('confirms decision cleanup and sends its displayed revision through the lifecycle service',async()=>{
+    const f=await fixture();const controlRecord=vi.fn(async()=>{});
+    await f.service.create({id:'cleanup',title:'Cleanup',scope:{kind:'system'},members:[{kind:'human',id:'person',responsibility:'Manage',roles:['coordinator','reviewer']}]});
+    await f.service.execute('cleanup',{operationId:'decision',expectedRevision:1,command:{type:'append-record',record:{id:'decision',kind:'decision',title:'Decision',content:'Work',rationale:'Verify',itemIds:[],sources:[]}}});
+    Object.assign(f.service,{controlRecord,recordExecutions:async()=>[]});
+    await f.view.openResource('/board/cleanup/@record/decision');
+    const action=f.root.querySelector<HTMLButtonElement>('[data-action=record-control-delete]')!;expect(action).not.toBeNull();
+    action.click();await vi.waitFor(()=>expect(document.querySelector('.settings-modal-confirm')).not.toBeNull());
+    expect(controlRecord).not.toHaveBeenCalled();
+    document.querySelector<HTMLButtonElement>('.settings-modal-confirm')!.click();
+    await vi.waitFor(()=>expect(controlRecord).toHaveBeenCalledWith('cleanup',expect.objectContaining({recordId:'decision',action:'delete',expectedRevision:1})));
+});
