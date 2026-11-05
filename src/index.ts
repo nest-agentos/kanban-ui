@@ -1,3 +1,4 @@
+import {cardSessionId,cardSessionView} from './card-session';
 import {planningSessionsView} from './planning-session';
 import {panelHeader} from './panel-header';
 import {updateTaskCountdowns} from './task-state';
@@ -200,9 +201,13 @@ export class KanbanWorkbench {
                 && JSON.stringify(page.items.map(item => item.id)) === JSON.stringify(this.page.items.map(item => item.id));
             this.page = page;
             if (sameItems) {
-                const sessions = new Map(page.items.map(item => [item.id, item.execution]));
+                const sessions = new Map(page.items.map(item => [item.id, item]));
                 for (const slot of this.content().querySelectorAll<HTMLElement>('[data-item-execution]')) {
-                    const html = this.ui.executionBadge(sessions.get(slot.dataset.itemExecution!), this.options.sessionUrl);
+                    const item=sessions.get(slot.dataset.itemExecution!);if(!item)continue;
+                    const html=cardSessionView(this.options.presentation,item,this.options.sessionUrl),session=cardSessionId(item);
+                    const card=slot.closest('[data-item-card]'),open=card?.querySelector<HTMLButtonElement>('.kanban__item-open'),details=card?.querySelector<HTMLButtonElement>('[data-card-details]');
+                    if(open){if(session){open.dataset.session=session;delete open.dataset.item;}else{open.dataset.item=item.id;delete open.dataset.session;}}
+                    if(details)details.hidden=!session;
                     if (slot.innerHTML !== html) slot.innerHTML = html;
                 }
                 return;

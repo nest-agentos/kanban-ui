@@ -62,7 +62,7 @@ it('shows an unfiltered board before activity is available and preserves card DO
     expect(card).not.toBeNull(); expect(f.editor.hasAttribute('aria-busy')).toBe(false);
     gate.resolve({...page, items: page.items.map(item => ({...item, execution: {sessionId: 'original', resourceId: '/native/original', state: 'running', stale: false, recent: true}}))});
     await vi.waitFor(() => expect(f.editor.querySelector('[data-session="/native/original"]')).not.toBeNull());
-    expect(f.editor.querySelector('[data-item=one]')).toBe(card);
+    expect(f.editor.querySelector('.kanban__item-open')).toBe(card);
 });
 it('keeps background refresh nonblocking and discards a late snapshot after editing begins', async () => {
     const f = await fixture(), view = await f.mount('/board/work'), boards = await f.service.catalog(), gate = deferred<typeof boards>();
@@ -234,4 +234,14 @@ it('shows a decision before planning metadata arrives, then links its original c
     expect(f.editor.textContent).toContain('Scope');
     gate.resolve([{itemId:'one',analysisId:'analysis',sessionId:'local',resourceId:'/native/plan',state:'waiting-input',stale:false,recent:false}]);
     await vi.waitFor(()=>expect(f.editor.querySelector('[data-record-sessions] [data-session]')?.getAttribute('data-session')).toBe('/native/plan'));
+});
+
+it('opens the original planning session directly from a waiting task card and retains its details action',async()=>{
+    const f=await fixture(),page=await f.service.query('work',{view:'all',limit:50});
+    f.service.queryActivity=async()=>({...page,items:page.items.map(item=>({...item,planningSession:{itemId:item.id,analysisId:'planning',sessionId:'local',resourceId:'/native/planning',state:'waiting-input',stale:false,recent:false}}))});
+    const view=await f.mount('/board/work');
+    await vi.waitFor(()=>expect(f.editor.querySelector('.kanban__item-open')?.getAttribute('data-session')).toBe('/native/planning'));
+    f.editor.querySelector<HTMLButtonElement>('.kanban__item-open')!.click();
+    await vi.waitFor(()=>expect((view as any).options.openSession).toHaveBeenCalledWith('/native/planning'));
+    expect(f.editor.querySelector<HTMLButtonElement>('[data-card-details]')?.hidden).toBe(false);
 });
