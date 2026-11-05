@@ -299,7 +299,7 @@ export class KanbanWorkbench {
             const resources = this.panel().querySelector<HTMLDetailsElement>('[data-work-resources]');
             if (!resources) this.setSection('[data-work-resource-section]', `<details data-work-resources><summary>${escapeHTML(this.ui.label('workResourceTitle'))}</summary><p>${escapeHTML(this.ui.label('workResourceHelp'))}</p><div class="kanban__actions"><button type="button" data-action="refresh-work-resources">${escapeHTML(this.ui.label('refresh'))}</button><button type="button" data-action="inspect-work-resources">${escapeHTML(this.ui.label('inspectWorkResources'))}</button></div><div data-work-resource-body></div></details>`);
         }
-        if(service.taskFixes&&item.planning?.execution!=='children')void this.supplement('ui.item.fixes', generation, () => service.taskFixes!(boardId, item.id), fixes => {
+        if(service.taskFixes)void this.supplement('ui.item.fixes', generation, () => service.taskFixes!(boardId, item.id), fixes => {
             this.setSection('[data-task-fixes]', fixes.length ? `<h4>${escapeHTML(this.ui.label('fixSessions'))}</h4>${fixes.map(fix => `<p>${escapeHTML(this.ui.label('fixState.' + fix.state))}${fix.code ? ' · ' + escapeHTML(fix.code) : ''} ${service.cancelFix && !['accepted','cancelled'].includes(fix.state) ? `<button type="button" data-action="cancel-fix" data-fix-id="${escapeAttr(fix.id)}">${escapeHTML(this.ui.label('cancelFix'))}</button>` : ''}</p>`).join('')}` : '');
         }, '[data-task-fixes]');
         if(this.panel().querySelector<HTMLDetailsElement>('[data-item-history]')?.open)this.loadItemHistory(generation,item);
@@ -319,6 +319,10 @@ export class KanbanWorkbench {
     }
     private async loadExecutionSections(generation: number, item: KanbanItem, archived: boolean, references = false): Promise<void> {
         const service = this.options.service!, boardId = this.boardId, reads: Promise<void>[] = [];
+        if(service.planningSession&&item.planning?.execution==='children')reads.push(this.supplement('ui.item.coordination',generation,()=>service.planningSession!(boardId,item.id),session=>{
+            const id=session?.resourceId??session?.sessionId;
+            this.setSection('[data-execution-session]',id?`<h4>${escapeHTML(this.ui.label('coordinationSession'))}</h4>${sessionLink(this.options.presentation,id,session!.title,this.options.sessionUrl?.(id))}${session?.coordination?`<p>${escapeHTML(this.ui.label('taskPhase.'+(session.coordination.code==='WORKSPACE_INPUT_REQUIRED'?'waiting-input':session.coordination.state==='succeeded'?'completed':session.coordination.state==='failed'?'error':session.coordination.state)))}</p>`:''}${session?.coordination?.summary?`<p>${escapeHTML(session.coordination.summary)}</p>`:''}${(session?.coordination?.suggestions??[]).map(suggestion=>`<p><button type="button" data-item="${escapeAttr(suggestion.itemId)}">${escapeHTML(this.ui.label('operationAction.'+suggestion.action))}</button> ${escapeHTML(suggestion.reason)}</p>`).join('')}`:'');
+        },'[data-execution-session]'));
         if(service.executionSession&&item.planning?.execution!=='children')reads.push(this.supplement('ui.item.session', generation, () => service.executionSession!(boardId, item.id), execution => {
             this.setSection('[data-execution-session]', this.ui.executionSessionView(execution, !!this.options.executionReference && !archived && !['completed', 'cancelled'].includes(item.status) && item.launch?.admittedAt === undefined, this.options.sessionUrl, !!item.issues?.some(issue=>issue.type==='clarification'&&!issue.resolvedBy)));
             if(execution.current&&item.issues?.some(issue=>issue.type==='clarification'&&!issue.resolvedBy))this.linkClarification(execution.current.resourceId??execution.current.sessionId);

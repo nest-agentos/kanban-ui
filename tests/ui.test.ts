@@ -329,6 +329,8 @@ it('orders task identity, state, execution and work content and gives groups no 
     expect(root.querySelector('[data-planning-session]')).toBeNull();
     root.innerHTML=detailView(presentation('layout'),board,{...item,planning:{...(item as any).planning,execution:'children'}} as never,undefined,false,[]);
     expect(root.querySelector('[data-action=task-run]')).toBeNull();expect(root.querySelector('[data-action=task-fix]')).toBeNull();
+    root.innerHTML=detailView(presentation('layout'),board,{...item,planning:{...(item as any).planning,execution:'children'}} as never,undefined,false,[],false,undefined,false,undefined,true);
+    expect(root.querySelector('[data-action=task-fix]')).not.toBeNull();expect(root.querySelector('[data-action=task-run]')).toBeNull();
 });
 it('links task group attention to the affected task and original execution session',async()=>{
     const {childrenProgressView}=await import('../src/children');
