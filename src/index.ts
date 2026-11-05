@@ -554,7 +554,7 @@ export class KanbanWorkbench {
             await this.refresh(); return;
         }
         if (kind === 'board' && this.actor && this.options.service) {
-            const created = await this.options.service.create(boardInput(data, this.actor, form.dataset.resourceId));
+            const created = await this.options.service.create(boardInput(data, this.actor));
             this.options.committed?.(); this.dirty = false; await this.navigate(created.id); return;
         }
         if (kind === 'automation' && this.automationCatalog) {

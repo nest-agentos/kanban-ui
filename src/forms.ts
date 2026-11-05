@@ -13,6 +13,7 @@ import {meaningfulItemEvents} from './event-history';
 
 export function newBoardForm(ui: KanbanPresentation): string {
     return `${panelHeader(ui, ui.text('newBoard'))}<form data-form="board">${field(ui, 'title', 'boardName')}
+        <label>${escapeHTML(ui.text('boardId'))}<input name="id" required pattern="[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}" maxlength="64" placeholder="development" autocapitalize="none" spellcheck="false"><small>${escapeHTML(ui.text('boardIdHelp'))}</small></label>
         <label><input name="requireEstimate" type="checkbox">${escapeHTML(ui.text('requireEstimate'))}</label>
         ${save(ui)}</form>`;
 }

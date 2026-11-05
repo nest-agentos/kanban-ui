@@ -7,7 +7,9 @@ export function readPlan(data: FormData, previous?: KanbanPlanning): KanbanPlann
         dependencies: [...new Set(data.getAll('dependencies').flatMap(value => String(value).split(',')).map(id => id.trim()).filter(Boolean))],
         ...(area ? {area} : {}), ...(milestone ? {milestone} : {}), ...(parentId ? {parentId} : {}), ...(dueAt ? {dueAt: new Date(dueAt).getTime()} : {})};
 }
-export function boardInput(data: FormData, actor: KanbanPrincipal, id: string) {
+export function boardInput(data: FormData, actor: KanbanPrincipal) {
+    const id = value(data, 'id');
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(id)) throw Object.assign(new Error('Invalid board ID'), {code: 'INVALID_ID'});
     return {id, title: value(data, 'title'), scope: {kind: 'system' as const},
         members: [{...actor, responsibility: 'Manage personal work', roles: ['worker', 'reviewer', 'coordinator'] as Array<'worker' | 'reviewer' | 'coordinator'>}],
         policy: {requireEstimate: data.has('requireEstimate'), review: 'assignee' as const}};

@@ -22,7 +22,7 @@ function fill(root: HTMLElement, name: string, value: string) {
     const field = root.querySelector<HTMLInputElement>(`[name=${name}]`)!;
     field.value = value; field.dispatchEvent(new Event('input', {bubbles: true}));
 }
-async function submit(root: HTMLElement, kind: string) {await click(root, `[data-form=${kind}] button:not([type])`);}
+async function submit(root: HTMLElement, kind: string) {if (kind === 'board') fill(root, 'id', 'test-board'); await click(root, `[data-form=${kind}] button:not([type])`);}
 it('mounts an independent board, completes and restores work entirely through DOM controls', async () => {
     const {root, service} = await fixture();
     await click(root, '[data-action=new-board]'); fill(root, 'title', '<Independent>'); await submit(root, 'board');
