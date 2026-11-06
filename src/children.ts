@@ -2,7 +2,7 @@ import {sessionLink} from './session-links';
 import {itemMetadata} from './item-summary';
 import {cardSessionId,cardSessionView} from './card-session';
 import {taskStatus} from './task-state';
-import {DEFAULT_KANBAN_WORK_TYPES, type KanbanBoardSummary, type KanbanItem, type KanbanSessionItemPage} from '@nestos/kanban/contracts';
+import {kanbanReference, DEFAULT_KANBAN_WORK_TYPES, type KanbanBoardSummary, type KanbanItem, type KanbanSessionItemPage} from '@nestos/kanban/contracts';
 import type {KanbanPresentation} from './ports';
 import {escapeAttr, escapeHTML} from './html';
 import {button} from './view';
@@ -13,10 +13,10 @@ export function childType(board: KanbanBoardSummary, parent: KanbanItem): string
     const candidates = types.filter(type => rank !== undefined && type.rank > rank);
     return (candidates.find(type => type.id === (board.defaultWorkType ?? 'task')) ?? candidates.sort((a, b) => a.rank - b.rank)[0])?.id;
 }
-export function childrenView(ui: KanbanPresentation, page: KanbanSessionItemPage, cursor: string | undefined, canCreate: boolean, sessionUrl?: (id: string) => string): string {
-    return `<h4>${escapeHTML(ui.text('children'))} (${page.total})</h4><div class="kanban__actions">${canCreate ? button(ui, 'new-child', 'newChild') : ''}</div>
-        <div class="kanban__record-list">${page.items.map(item => `<article class="kanban__card"><button type="button" data-item="${escapeAttr(item.id)}"><strong>${escapeHTML(item.title)}</strong></button>${taskStatus(ui,item.task,page.items)}${itemMetadata(ui,item)}${cardSessionView(ui,item,sessionUrl)}</article>`).join('')}</div>
-        <div class="kanban__actions">${cursor ? button(ui, 'children-first', 'first') : ''}${page.nextCursor ? `<button type="button" data-action="children-next" data-cursor="${escapeAttr(page.nextCursor)}">${escapeHTML(ui.text('next'))}</button>` : ''}</div>`;
+export function childrenView(ui: KanbanPresentation, board:KanbanBoardSummary, page: KanbanSessionItemPage, cursor: string | undefined, canCreate: boolean, sessionUrl?: (id: string) => string): string {
+    return `<div data-children-heading><h4>${escapeHTML(ui.text('children'))} (${page.total})</h4><div class="kanban__actions">${canCreate ? button(ui, 'new-child', 'newChild') : ''}</div></div>
+        <div class="kanban__child-list" data-children-list>${page.items.map(item => `<article class="kanban__card" data-child-id="${escapeAttr(item.id)}"><button type="button" class="kanban__item-open" data-item="${escapeAttr(item.id)}" title="${escapeAttr(item.id)}"><small class="kanban__item-reference">${escapeHTML(kanbanReference(board,item))}</small><strong>${escapeHTML(item.title)}</strong></button><div>${taskStatus(ui,item.task,page.items)}</div><div>${itemMetadata(ui,item)}</div><div>${cardSessionView(ui,item,sessionUrl)}</div></article>`).join('')}</div>
+        <div class="kanban__actions" data-children-pager>${cursor ? button(ui, 'children-first', 'first') : ''}${page.nextCursor ? `<button type="button" data-action="children-next" data-cursor="${escapeAttr(page.nextCursor)}">${escapeHTML(ui.text('next'))}</button>` : ''}</div>`;
 }
 
 export function childrenProgressView(ui:KanbanPresentation,page:KanbanSessionItemPage,url?:(id:string)=>string):string {

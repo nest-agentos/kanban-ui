@@ -1,3 +1,4 @@
+import {updateChildrenSection,sameGroupDetails} from './children-render';
 import {decisionContinue} from './decision-actions';
 import {taskStatus} from './task-state';
 import {itemMetadata} from './item-summary';
@@ -277,7 +278,7 @@ export class KanbanWorkbench {
         if(item.purpose==='planning'){const records=await service.records(this.boardId,{kind:'decision',itemId:item.id,limit:1});if(!this.alive(generation))return;if(records.items[0]){this.itemId='';await this.showRecord(records.items[0].id,generation);return;}}
         this.operationStage='ui.item.render';
         const referencesChanged = this.item?.id === item.id && JSON.stringify(this.item.externalRefs) !== JSON.stringify(item.externalRefs);
-        if (!this.drawer.open || this.itemArchived !== !!archive || JSON.stringify(this.item) !== JSON.stringify(item)) this.drawer.show(this.ui.detailView(this.board, item, this.actor, !!archive, [], !!service.executionSession, this.options.reviewGuidance?.(this.board, item), !!service.itemOperations&&item.planning?.execution!=='children' && !archive && (this.options.itemOperationsAvailable?.(this.board, item) ?? true), task ?? projectKanbanTask(item), !!service.fixTask), 'item:' + item.id);
+        if (!this.drawer.open || this.itemArchived !== !!archive || !sameGroupDetails(this.item,item)&&JSON.stringify(this.item) !== JSON.stringify(item)) this.drawer.show(this.ui.detailView(this.board, item, this.actor, !!archive, [], !!service.executionSession, this.options.reviewGuidance?.(this.board, item), !!service.itemOperations&&item.planning?.execution!=='children' && !archive && (this.options.itemOperationsAvailable?.(this.board, item) ?? true), task ?? projectKanbanTask(item), !!service.fixTask), 'item:' + item.id);
         this.item = item; this.itemArchived = !!archive;
         this.loadItemSections(generation, item, !!archive || item.deletedAt !== undefined);
         const resources = this.panel().querySelector<HTMLDetailsElement>('[data-work-resources]');
@@ -396,7 +397,8 @@ export class KanbanWorkbench {
         if(!this.alive(generation)||this.item?.id!==item.id)return;this.childrenTotal=page.total;
         this.setSection('[data-children-progress]',childrenProgressView(this.options.presentation,page,this.options.sessionUrl));
         if(item.planning?.execution==='children'&&page.parentTask){const state=this.panel().querySelector('.kanban__item-overview .kanban__task-state'),html=taskStatus(this.options.presentation,page.parentTask,this.board?.items);if(state&&state.outerHTML!==html)state.outerHTML=html;}
-        this.setSection('[data-children]', childrenView(this.options.presentation, page, cursor, !['completed', 'cancelled'].includes(item.status) && !item.closedAt, this.options.sessionUrl));
+        const slot=this.panel().querySelector<HTMLElement>('[data-children]');
+        if(slot)updateChildrenSection(slot,childrenView(this.options.presentation,board,page,cursor,!['completed','cancelled'].includes(item.status)&&!item.closedAt,this.options.sessionUrl));
     }
     private async showRecords(generation: number): Promise<void> {
         if (!this.recordKind || !this.options.service) return;

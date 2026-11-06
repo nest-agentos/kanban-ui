@@ -230,3 +230,7 @@
 .kanban__group-attention article > button { text-align: start; color: var(--kanban-color-primary, #2563eb); }
 
 .kanban__automatic-badge { color: var(--kanban-color-primary, #5277dd); font-weight: 600; }
+
+/* The inspector owns vertical scrolling; child cards stay in its normal flow. */
+.kanban__child-list { display: flex; flex-direction: column; min-width: 0; overflow: visible; touch-action: pan-y; }
+.kanban__panel { touch-action: pan-y; }

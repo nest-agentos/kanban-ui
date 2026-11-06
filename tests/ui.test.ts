@@ -32,7 +32,8 @@ it('mounts an independent board, completes and restores work entirely through DO
     const board = (await service.list())[0], id = board.items[0].id;
     const header = root.querySelector('[data-panel] .kanban__panel-header')!;
     expect(header.querySelector('.ui-content-titlebar')?.firstElementChild?.getAttribute('data-action')).toBe('close-panel');
-    expect(header.querySelector('h3')?.getAttribute('title')).toBe('First');
+    expect(header.querySelector('h3')?.getAttribute('title')).toContain('First');
+    expect(header.querySelector('h3')?.getAttribute('title')).toContain('KB-1#1');
     expect(header.querySelector('[data-action=copy-link]')?.getAttribute('data-copy')).toBe(`/board/${board.id}/${id}`);
     expect(root.querySelector('[data-panel] .kanban__reference')).toBeNull();
     await click(root, '[data-panel] .kanban__panel-back');
