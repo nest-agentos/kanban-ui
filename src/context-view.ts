@@ -25,13 +25,13 @@ export function recordForm(ui: KanbanPresentation, kind: KanbanProjectRecord['ki
     return `${panelHeader(ui, ui.text(kind === 'log' ? 'newLog' : 'newDecision'))}<form data-form="record">
         <input type="hidden" name="kind" value="${kind}">${field(ui, 'title', 'name')}${textarea(ui, 'content', 'content')}${kind === 'decision' ? textarea(ui, 'rationale', 'rationale') + suggestionField({name: 'supersedes', label: 'supersedes', kind: 'decision'}) : ''}
         ${kind === 'decision' && resources.length ? `<label>${escapeHTML(ui.text('recordResources'))}<select name="recordResources" multiple>${resources.map(resource => `<option value="${escapeAttr(JSON.stringify(resource.reference))}">${escapeHTML(resource.label)}</option>`).join('')}</select></label>` : ''}
-        ${kind==='decision'?`<label><input type="checkbox" name="automaticCompletion">${escapeHTML(ui.text('automaticCompletionConsent'))}</label>`:''}${itemChoices(board, itemId)}<details><summary>${escapeHTML(ui.text('sources'))}</summary>${suggestionField({name: 'sourceSession', label: 'sourceSession', kind: 'session', manual: true})}${field(ui, 'sourceMessage', 'sourceMessage', '', false)}${field(ui, 'sourceRevision', 'sourceRevision', '', false)}</details><button>${escapeHTML(ui.text('save'))}</button></form>`;
+        ${kind==='decision'?decisionOptions(ui)+`<label><input type="checkbox" name="automaticCompletion">${escapeHTML(ui.text('automaticCompletionConsent'))}</label>`:''}${itemChoices(board, itemId)}<details><summary>${escapeHTML(ui.text('sources'))}</summary>${suggestionField({name: 'sourceSession', label: 'sourceSession', kind: 'session', manual: true})}${field(ui, 'sourceMessage', 'sourceMessage', '', false)}${field(ui, 'sourceRevision', 'sourceRevision', '', false)}</details><button>${escapeHTML(ui.text('save'))}</button></form>`;
 }
 export function recordDetail(ui: KanbanPresentation, record: KanbanProjectRecord, board: KanbanBoardSummary, executions?: import('@nestos/kanban/contracts').KanbanRecordExecution[], controls = false): string {
     const menu=controls&&record.kind==='decision'&&record.deletedAt===undefined?`${button(ui,'record-control-archive','archiveDecision')}${button(ui,'record-control-delete','deleteRecord')}<p>${escapeHTML(ui.text('recordCleanupHelp'))}</p>`:'';
     return `${panelHeader(ui, record.title, board, record,menu)}${record.archivedAt!==undefined?`<p>${escapeHTML(ui.text('archive'))}</p>`:''}${record.deletedAt !== undefined ? `<p>${escapeHTML(ui.text('deletedHistory'))}</p>` : ''}
         <p>${escapeHTML(ui.text(record.kind))} · ${escapeHTML(ui.text(record.archivedAt!==undefined?'archive':record.status))} · ${escapeHTML(ui.text(record.origin))}</p>${record.activity ? '' : `<small>${escapeHTML(ui.text('recordId'))}: ${escapeHTML(record.id)}</small>`}<p>${escapeHTML(ui.text('author'))}: ${escapeHTML(record.author.id)} · ${escapeHTML(new Date(record.createdAt).toLocaleString())}</p>
-        ${record.completion==='automatic'?`<p class="kanban__automatic-badge">${escapeHTML(ui.text('automaticCompletion'))}</p>`:''}${decisionActions(ui,record,executions??[],controls)}<section data-record-sessions></section><section data-reference-links></section><section class="kanban__prose"><h4>${escapeHTML(ui.text('content'))}</h4><p>${escapeHTML(record.content)}</p>${record.rationale ? `<h4>${escapeHTML(ui.text('rationale'))}</h4><p>${escapeHTML(record.rationale)}</p>` : ''}</section>
+        ${record.kind==='decision'?decisionOptionsSummary(ui,record):''}${record.completion==='automatic'?`<p class="kanban__automatic-badge">${escapeHTML(ui.text('automaticCompletion'))}</p>`:''}${decisionActions(ui,record,executions??[],controls)}<section data-record-sessions></section><section data-reference-links></section><section class="kanban__prose"><h4>${escapeHTML(ui.text('content'))}</h4><p>${escapeHTML(record.content)}</p>${record.rationale ? `<h4>${escapeHTML(ui.text('rationale'))}</h4><p>${escapeHTML(record.rationale)}</p>` : ''}</section>
         ${record.status === 'draft' ? `<div class="kanban__actions">${button(ui, 'confirm-record', 'confirmRecord')}${button(ui, 'reject-record', 'rejectRecord')}</div>` : ''}
 
         ${record.kind === 'decision' && record.status === 'confirmed' &&record.archivedAt===undefined && executions ? recordExecutionView(ui, board, executions) : ''}
@@ -58,4 +58,12 @@ export function amendmentsView(ui: KanbanPresentation, item: KanbanItem): string
 
 function itemChoices( board: KanbanBoardSummary, itemId: string): string {
     return suggestionField({name: 'itemIds', label: 'itemIds', kind: 'item', multiple: true, selected: selectedItems(board, itemId ? [itemId] : [])});
+}
+
+function decisionOptions(ui: KanbanPresentation): string {
+    return `<label>${escapeHTML(ui.text('verificationLevel'))}<select name="verificationLevel">${['full','quick','none'].map(level=>`<option value="${level}" ${level==='quick'?'selected':''}>${escapeHTML(ui.text('verificationLevel.'+level))}</option>`).join('')}</select></label><p>${escapeHTML(ui.text('verificationLevelHelp'))}</p>
+        <label>${escapeHTML(ui.text('deliveryMode'))}<select name="deliveryMode">${['release','source'].map(mode=>`<option value="${mode}">${escapeHTML(ui.text('deliveryMode.'+mode))}</option>`).join('')}</select></label><p>${escapeHTML(ui.text('deliveryModeHelp'))}</p>`;
+}
+function decisionOptionsSummary(ui: KanbanPresentation, record: KanbanProjectRecord): string {
+    return `<p>${escapeHTML(ui.text('verificationLevel'))} · ${escapeHTML(ui.text('verificationLevel.'+(record.verificationLevel??'full')))} · ${escapeHTML(ui.text('deliveryMode.'+(record.deliveryMode??'release')))}</p>`;
 }

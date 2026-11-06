@@ -1,0 +1,25 @@
+// @vitest-environment jsdom
+import {expect,it} from 'vitest';
+import {recordForm,recordDetail} from '../src/context-view';
+import {formCommand} from '../src/commands';
+import {executionSessionView} from '../src/session-view';
+const ui={text:(key:string)=>key,icons:{refreshView:'',more:'',close:''}};
+const board={id:'development',items:[]} as any;
+it('submits explicit choices from the decision form and displays the saved preferences',()=>{
+ const root=document.createElement('div');root.innerHTML=recordForm(ui,'decision',board);
+ const form=root.querySelector('form')!;
+ expect((form.elements.namedItem('verificationLevel') as HTMLSelectElement).value).toBe('quick');
+ (form.elements.namedItem('verificationLevel') as HTMLSelectElement).value='none';
+ (form.elements.namedItem('deliveryMode') as HTMLSelectElement).value='source';
+ const command=formCommand('record',new FormData(form),board,undefined,'decision') as any;
+ expect(command.record).toMatchObject({verificationLevel:'none',deliveryMode:'source'});
+ root.innerHTML=recordDetail(ui,{...command.record,status:'draft',author:{id:'owner'},createdAt:1,origin:'manual'} as any,board);
+ expect(root.textContent).toContain('verificationLevel.none');expect(root.textContent).toContain('deliveryMode.source');
+ root.innerHTML=recordForm(ui,'log',board);expect(root.querySelector('[name=verificationLevel]')).toBeNull();
+});
+it('offers a single enter-session action in task details with the original resource identity',()=>{
+ const root=document.createElement('div');root.innerHTML=executionSessionView(ui,{current:{sessionId:'node',resourceId:'/native/original',state:'idle',stale:false,recent:false},history:[]} as any,false,id=>'#/workbench/'+encodeURIComponent(id));
+ const links=root.querySelectorAll('[data-session]');expect(links).toHaveLength(1);
+ expect(links[0].textContent).toBe('enterSession');expect(links[0].getAttribute('data-session')).toBe('/native/original');
+ expect(root.textContent).toContain('sessionState.idle');
+});
