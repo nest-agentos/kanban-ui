@@ -139,6 +139,7 @@
 .kanban__filter-fields > label { display: grid; gap: 5px; }
 .kanban__filter-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--kanban-color-primary, #5277dd); }
 .kanban__count { margin: 0 0 8px; font-size: 12px; color: var(--kanban-text-secondary, #666); }
+.kanban__group-counts { display: block; color: var(--kanban-text-secondary, #666); overflow-wrap: anywhere; }
 @media (max-width: 768px) {
     .kanban__page-header { flex-wrap: nowrap; gap: 4px; margin-bottom: 4px; }
     .kanban__board-heading h2 { display: block; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
