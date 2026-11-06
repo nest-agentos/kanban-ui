@@ -3,7 +3,7 @@ import type {KanbanPresentation} from './ports';
 import {escapeAttr, escapeHTML} from './html';
 import {sessionLink} from './session-links';
 export function itemOperationsView(ui: KanbanPresentation, view: KanbanItemOperations, sessionUrl?: (id: string) => string): string {
-    return `${view.automatic?`<p class="kanban__automatic-badge">${escapeHTML(ui.text('automaticCompletion'))} · ${escapeHTML(ui.text('operationAction.'+view.automatic.stage))}${view.automatic.code?` · ${escapeHTML(ui.text('errors.'+view.automatic.code))}`:''}</p>`:''}<button type="button" data-action="refresh-item-operations">${escapeHTML(ui.text('operationRefresh'))}</button><h4>${escapeHTML(ui.text('operationsTitle'))}</h4>
+    return `${view.automatic?`<p class="kanban__automatic-badge">${escapeHTML(ui.text('automaticCompletion'))} · ${escapeHTML(ui.text(view.automatic.waitingForTarget?'automaticWaitingTarget':'operationAction.'+view.automatic.stage))}${view.automatic.code?` · ${escapeHTML(ui.text('errors.'+view.automatic.code))}`:''}</p>`:''}<button type="button" data-action="refresh-item-operations">${escapeHTML(ui.text('operationRefresh'))}</button><h4>${escapeHTML(ui.text('operationsTitle'))}</h4>
         <ol class="kanban__operations">${view.operations.map(operation => operationCard(ui, view, operation, sessionUrl)).join('')}</ol>`;
 }
 function operationCard(ui: KanbanPresentation, view: KanbanItemOperations, operation: KanbanItemOperation, url?: (id: string) => string): string {
