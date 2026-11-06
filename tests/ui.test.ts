@@ -360,6 +360,6 @@ it('offers explicit build-time replacement consent, rebuild and a retry only aft
 });
 it('shows automatic completion consent on decisions and a persistent badge in their list',async()=>{
  const {recordForm,recordLinks}=await import('../src/context-view');const root=document.createElement('div');
- root.innerHTML=recordForm(presentation('auto'),'decision',{id:'b',items:[]} as never);expect(root.querySelector('[name=automaticCompletion]')).not.toBeNull();
+ root.innerHTML=recordForm(presentation('auto'),'decision',{id:'b',items:[]} as never);expect(root.querySelector('[name=automaticCompletion]')).toBeNull();expect(root.querySelector('[name=verificationMode]')).not.toBeNull();
  root.innerHTML=recordLinks(presentation('auto'),{items:[{id:'d',title:'Decision',kind:'decision',completion:'automatic',createdAt:1,status:'confirmed'}]} as never);expect(root.querySelector('.kanban__automatic-badge')?.textContent).toBe('auto:automaticCompletion');
 });

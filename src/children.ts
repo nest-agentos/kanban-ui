@@ -30,6 +30,6 @@ function attentionEvents(ui:KanbanPresentation,page:KanbanSessionItemPage,url?: 
     if(!items.length)return '';
     return `<div class="kanban__group-attention"><strong>${escapeHTML(ui.text('pendingEvents'))}</strong>${items.map(item=>{
         const session=cardSessionId(item);
-        return `<article><button type="button" data-item="${escapeAttr(item.id)}">${item.number?'#'+item.number+' · ':''}${escapeHTML(item.title)}</button>${taskStatus(ui,item.task,page.items)}${session?sessionLink(ui,session,ui.text(item.task?.phase==='waiting-input'?'continueClarification':'executionSession'),url?.(session)):''}</article>`;
+        return `<article><button type="button" data-item="${escapeAttr(item.id)}">${item.number?'#'+item.number+' · ':''}${escapeHTML(item.title)}</button>${taskStatus(ui,item.task,page.items)}${session?sessionLink(ui,session,ui.text(item.task?.phase==='waiting-input'?'continueClarification':'enterSession'),url?.(session)):''}</article>`;
     }).join('')}</div>`;
 }

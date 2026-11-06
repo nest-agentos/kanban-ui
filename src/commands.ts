@@ -1,3 +1,4 @@
+import {kanbanVerificationOptions} from '@nestos/kanban/contracts';
 import type {KanbanBoardSummary, KanbanCommand, KanbanEstimate, KanbanItem, KanbanPlanning, KanbanPrincipal} from '@nestos/kanban/contracts';
 import {randomUUID} from './random';
 export const value = (data: FormData, key: string) => String(data.get(key) ?? '').trim();
@@ -20,11 +21,11 @@ export function formCommand(kind: string, data: FormData, board: KanbanBoardSumm
         const sessionId = value(data, 'sourceSession'), messageId = value(data, 'sourceMessage'), revision = value(data, 'sourceRevision');
         if ([sessionId, messageId, revision].some(Boolean) && ![sessionId, messageId, revision].every(Boolean)) throw Object.assign(new Error('Missing source fields'), {code: 'SOURCE_FIELDS_REQUIRED'});
         return {type: 'append-record', record: {id, kind: value(data, 'kind') as 'log' | 'decision', title: value(data, 'title'), content: value(data, 'content'),
-            ...(value(data,'kind')==='decision'?{verificationLevel:(value(data,'verificationLevel')||'full') as 'full'|'quick'|'none',deliveryMode:(value(data,'deliveryMode')||'release') as 'release'|'source'}:{}),
+            ...(value(data,'kind')==='decision'?kanbanVerificationOptions(value(data,'verificationMode')||'quick'):{}),
             externalRefs: data.getAll('recordResources').map(value => JSON.parse(String(value))),
             itemIds: [...new Set(data.getAll('itemIds').flatMap(value => String(value).split(',')).map(id => id.trim()).filter(Boolean))],
             sources: sessionId ? [{sessionId, messageId, revision, role: 'user'}] : [],
-            ...(value(data,'kind')==='decision'&&data.has('automaticCompletion')?{completion:'automatic' as const}:{}),...(value(data, 'rationale') ? {rationale: value(data, 'rationale')} : {}), ...(value(data, 'supersedes') ? {supersedes: value(data, 'supersedes')} : {})}};
+            ...(value(data,'kind')==='decision'?{completion:'automatic' as const}:{}),...(value(data, 'rationale') ? {rationale: value(data, 'rationale')} : {}), ...(value(data, 'supersedes') ? {supersedes: value(data, 'supersedes')} : {})}};
     }
     if (!item) throw new Error('ITEM_NOT_FOUND');
     const itemId = item.id, token = item.owner?.token ?? '';
