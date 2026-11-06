@@ -6,7 +6,7 @@ import {suggestionField} from './suggestion-field';
 export function executionBadge(ui: KanbanPresentation, session?:KanbanExecutionSession,sessionUrl?: (id:string)=>string):string {
     if(!session) return '';
     const resource=session.resourceId??session.sessionId;
-    return `<span class="kanban__execution" data-execution-state="${escapeAttr(session.state)}" data-stale="${session.stale}"><span>${sessionUrl?sessionLink(ui,resource,ui.text('executionSession'),sessionUrl(resource)):escapeHTML(ui.text('executionSession'))} · ${escapeHTML(ui.text('sessionState.'+session.state))}${session.stale?' · '+escapeHTML(ui.text('activityStale')):''}</span><small>${escapeHTML(activityTime(ui, session))}</small></span>`;
+    return `<span class="kanban__execution" data-execution-state="${escapeAttr(session.state)}" data-stale="${session.stale}"><span>${sessionUrl?sessionLink(ui,resource,ui.text('enterSession'),sessionUrl(resource)):escapeHTML(ui.text('executionSession'))} · ${escapeHTML(ui.text('sessionState.'+session.state))}${session.stale?' · '+escapeHTML(ui.text('activityStale')):''}</span><small>${escapeHTML(activityTime(ui, session))}</small></span>`;
 }
 function activityTime(ui: KanbanPresentation, session:KanbanExecutionSession):string {
     if(session.lastActivityAt===undefined) return ui.text('activityUnknown');

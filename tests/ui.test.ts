@@ -227,7 +227,7 @@ it('opens the card execution link directly without opening task details or nesti
         sessionUrl:id=>'#/workbench/'+id,initialResource:'/board/direct-session'});closes.push(()=>view.destroy());await view.start();
     await vi.waitFor(()=>expect(editor.querySelector('.kanban__card a[data-session]')).not.toBeNull());
     const link=editor.querySelector<HTMLAnchorElement>('.kanban__card a[data-session="/native/execution"]')!;
-    expect(link.textContent).toBe('direct:executionSession');expect(link.closest('button')).toBeNull();
+    expect(link.textContent).toBe('direct:enterSession');expect(link.closest('button')).toBeNull();
     expect(editor.querySelector('.kanban__card button[data-item=task]')).not.toBeNull();
     const title=editor.querySelector<HTMLButtonElement>('.kanban__item-open')!;
     expect(title.dataset.item).toBe('task');expect(title.dataset.session).toBeUndefined();
