@@ -63,7 +63,7 @@ function itemChoices( board: KanbanBoardSummary, itemId: string): string {
 }
 
 function decisionOptions(ui: KanbanPresentation): string {
-    return `<label>${escapeHTML(ui.text('verificationMode'))}<select name="verificationMode">${['full','quick','build','source'].map(mode=>`<option value="${mode}" ${mode==='quick'?'selected':''}>${escapeHTML(ui.text('verificationMode.'+mode))}</option>`).join('')}</select></label>
+    return `<label>${escapeHTML(ui.text('verificationMode'))}<select name="verificationMode">${['full','quick','release','build','source'].map(mode=>`<option value="${mode}" ${mode==='quick'?'selected':''}>${escapeHTML(ui.text('verificationMode.'+mode))}</option>`).join('')}</select></label>
         <p>${escapeHTML(ui.text('verificationModeHelp'))}</p><p>${escapeHTML(ui.text('automaticCompletionHelp'))}</p>`;
 }
 function decisionOptionsSummary(ui: KanbanPresentation, record: KanbanProjectRecord): string {

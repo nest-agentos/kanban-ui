@@ -23,3 +23,12 @@ it('offers a single enter-session action in task details with the original resou
  expect(links[0].textContent).toBe('enterSession');expect(links[0].getAttribute('data-session')).toBe('/native/original');
  expect(root.textContent).toContain('sessionState.idle');
 });
+
+it('offers no-verification replacement and preserves it in decision details',()=>{
+ const root=document.createElement('div');root.innerHTML=recordForm(ui,'decision',board);const form=root.querySelector('form')!;
+ (form.elements.namedItem('verificationMode') as HTMLSelectElement).value='release';
+ const command=formCommand('record',new FormData(form),board,undefined,'decision') as any;
+ expect(command.record).toMatchObject({verificationLevel:'none',deliveryMode:'release',completion:'automatic'});
+ root.innerHTML=recordDetail(ui,{...command.record,status:'draft',author:{id:'owner'},createdAt:1,origin:'manual'} as any,board);
+ expect(root.textContent).toContain('verificationMode.release');expect(root.textContent).not.toContain('verificationMode.build');
+});
