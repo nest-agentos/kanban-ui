@@ -262,3 +262,10 @@
 
 .kanban__comments { margin-block: 16px; }
 .kanban__empty-children { margin-block: 12px; }
+
+.kanban__resource-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.kanban__resource-row { margin-bottom: 12px; padding: 14px; border: 1px solid var(--kanban-border-color, #dce1e8); border-radius: 10px; overflow-wrap: anywhere; }
+.kanban__resource-row > header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+.kanban__resource-tasks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 12px; margin-block: 12px; }
+.kanban__resource-tasks > div { display: flex; flex-direction: column; gap: 5px; }
+.kanban__resource-row small { color: var(--kanban-text-secondary, #666); }

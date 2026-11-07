@@ -9,9 +9,9 @@ import {suggestionField, selectedItems} from './suggestion-field';
 import {escapeHTML, escapeAttr} from './html';
 import type {KanbanBoardSummary, KanbanItem, KanbanProjectRecord, KanbanRecordPage, KanbanSourceRef} from '@nestos/kanban/contracts';
 import {button, field, textarea, contextTabs, boardHeader} from './view';
-export function recordsView(ui: KanbanPresentation, page: KanbanRecordPage, kind: KanbanProjectRecord['kind'], hasPrevious: boolean, board?: KanbanBoardSummary,includeArchived=false): string {
+export function recordsView(ui: KanbanPresentation, page: KanbanRecordPage, kind: KanbanProjectRecord['kind'], hasPrevious: boolean, board?: KanbanBoardSummary,includeArchived=false,resources=false): string {
     return `${board ? boardHeader(ui, board, kind) : `<header class="kanban__toolbar"><h2>${escapeHTML(ui.text(kind))}</h2></header>`}
-        ${contextTabs(ui,kind,board?.attention)}${kind==='decision'?`<button type="button" data-action="toggle-record-archive" aria-pressed="${includeArchived}">${escapeHTML(ui.text('includeArchivedRecords'))}</button>`:''}<p>${escapeHTML(ui.text('recordHelp'))}</p><div class="kanban__record-list" tabindex="0" aria-label="${escapeAttr(ui.text(kind))}"><div data-decision-conversations></div>${recordLinks(ui, page, board)}${!page.total ? `<p>${escapeHTML(ui.text('emptyRecords'))}</p>` : ''}</div>
+        ${contextTabs(ui,kind,board?.attention,resources)}${kind==='decision'?`<button type="button" data-action="toggle-record-archive" aria-pressed="${includeArchived}">${escapeHTML(ui.text('includeArchivedRecords'))}</button>`:''}<p>${escapeHTML(ui.text('recordHelp'))}</p><div class="kanban__record-list" tabindex="0" aria-label="${escapeAttr(ui.text(kind))}"><div data-decision-conversations></div>${recordLinks(ui, page, board)}${!page.total ? `<p>${escapeHTML(ui.text('emptyRecords'))}</p>` : ''}</div>
         <footer class="kanban__toolbar">${hasPrevious ? button(ui, 'records-first', 'first') : ''}${page.nextCursor ? button(ui, 'records-next', 'next') : ''}</footer>`;
 }
 function executionRun(ui:KanbanPresentation,board:KanbanBoardSummary,run:import('@nestos/kanban/contracts').KanbanRecordExecution):string {
