@@ -157,13 +157,18 @@ export class KanbanWorkbench {
         this.recordKind = ['@log', '@decision'].includes(parts[3] ?? '') ? parts[3].slice(1) as 'log' | 'decision' : undefined;
         if (this.recordKind) this.itemId = '';
         this.recordCursor = undefined;
-        this.query = {view:'all',excludeArchived:true,excludePlanning:true,limit:50}; await this.run(() => this.refresh());
+        this.query = {view:'all',excludeArchived:true,excludePlanning:true,limit:50}; await this.run(() => this.refresh(true));
     }
     createBoard(): Promise<void> {return this.run(async () => {
         if (this.dirty) throw new Error(this.ui.label('unsaved'));
-        this.showBoardForm();
+        await this.showBoardForm();
     });}
-    private showBoardForm(): void {this.itemId = ''; this.drawer.show(this.ui.newBoardForm(), 'new-board'); this.dirty = true;}
+    private async showBoardForm(): Promise<void> {
+        this.operationStage = 'ui.principal';
+        if (!this.actor && this.options.service) this.actor = await this.options.service.currentPrincipal();
+        if (this.abort.signal.aborted) return;
+        this.itemId = ''; this.drawer.show(this.ui.newBoardForm(), 'new-board'); this.dirty = true;
+    }
     getActiveResourceId(): string {return this.boardId ? `/board/${encodeURIComponent(this.boardId)}${this.worktreeView?'/@worktrees':this.recordId ? '/@record/' + encodeURIComponent(this.recordId) : this.itemId ? '/' + encodeURIComponent(this.itemId) : this.recordKind ? '/@' + this.recordKind : ''}` : '/';}
     getViewState() {
         return {title: this.drawer?.open ? this.panel().querySelector('h3')?.textContent ?? this.board?.title : this.board?.title ?? this.ui.label('title'),
@@ -255,13 +260,11 @@ export class KanbanWorkbench {
         });
         if(changed&&!this.dirty&&this.alive(generation)){if(this.recordId)await this.showRecord(this.recordId,generation);else if(this.recordKind)await this.showRecords(generation);}
     }
-    private async refresh(): Promise<void> {
+    private async refresh(fromNavigation = false): Promise<void> {
         const service = this.options.service, generation = ++this.generation, events = this.eventGeneration;
         if (!service) {this.content().innerHTML = `<p>${escapeHTML(this.ui.label('unavailable'))}</p>`; return;}
         this.operationStage = 'ui.snapshot';
-        const pageRequest = this.boardId&&!this.worktreeView&&!this.recordKind ? this.queryPage() : undefined;
-        const itemRequest = this.boardId && this.itemId ? service.item(this.boardId, this.itemId) : undefined;
-        const [boards, actor, initialPage, initialItem] = await Promise.all([service.catalog?.() ?? service.list(), service.currentPrincipal(), pageRequest, itemRequest]);
+        const [boards, actor, initialPage, initialItem, records, resources] = await this.readSnapshot(fromNavigation);
         if (!this.alive(generation)) return;
         this.actor = actor;
         if (!this.boardId && this.options.initialResource === undefined) this.boardId = boards[0]?.id ?? '';
@@ -274,8 +277,8 @@ export class KanbanWorkbench {
         if (this.options.sidebar) this.options.sidebar.innerHTML = this.ui.navigation(boards, this.boardId);
         this.operationStage = 'ui.render';
         preserveBoardScroll(this.content(), () => {this.content().innerHTML = this.board && page ? this.ui.boardView(this.board, page, this.query, !!service.queryActivity, !!service.automationCatalog, this.options.sessionUrl, !!service.cancelBoard,!!service.boardWorkResources) : this.ui.catalogView(boards);});
-        if(this.worktreeView)await this.showWorktrees(generation);
-        else if (this.recordKind) await this.showRecords(generation);
+        if(this.worktreeView)await this.showWorktrees(generation, resources);
+        else if (this.recordKind) await this.showRecords(generation, records);
         if (!this.alive(generation)) return;
         this.releaseNavigation?.(); this.releaseNavigation = undefined;
         const navigation = this.content().querySelector<HTMLElement>('[data-navigation]');
@@ -285,6 +288,22 @@ export class KanbanWorkbench {
         else if (!this.recordKind&&!this.worktreeView) void this.refreshActivity(generation);
         this.mountHeaderActions();
         this.operationStage = 'ui.selection'; this.options.selected(this.getActiveResourceId());
+    }
+    private readSnapshot(fromNavigation: boolean) {
+        const service = this.options.service!;
+        const catalogRequest = this.readCatalog(fromNavigation), context = this.worktreeView || this.recordKind;
+        const pageRequest = this.boardId && !context ? this.queryPage() : undefined;
+        const itemRequest = this.boardId && this.itemId ? service.item(this.boardId, this.itemId) : undefined;
+        const actorRequest = this.itemId || this.options.initialResource === undefined ? service.currentPrincipal() : undefined;
+        const recordsRequest = this.recordKind ? this.readRecords() : undefined;
+        const resourcesRequest = this.worktreeView ? this.readWorktrees() : undefined;
+        return Promise.all([catalogRequest, actorRequest, pageRequest, itemRequest, recordsRequest, resourcesRequest]);
+    }
+    private readCatalog(fromNavigation: boolean) {
+        const service = this.options.service!, context = this.worktreeView || this.recordKind;
+        const projected = fromNavigation && !this.invalid && context ? this.options.getBoardSnapshot?.(this.boardId) : undefined;
+        if (projected?.id === this.boardId) return Promise.resolve([structuredClone(projected)]);
+        return service.catalog?.() ?? service.list();
     }
     private async showItem(generation = this.generation, loaded?: Awaited<ReturnType<NonNullable<KanbanUIOptions['service']>['item']>>): Promise<void> {
         const service = this.options.service;
@@ -431,12 +450,15 @@ export class KanbanWorkbench {
         const slot=this.panel().querySelector<HTMLElement>('[data-children]');
         if(slot)updateChildrenSection(slot,childrenView(this.options.presentation,board,page,cursor,!['completed','cancelled'].includes(item.status)&&!item.closedAt,this.options.sessionUrl));
     }
-    private async showWorktrees(generation=this.generation):Promise<void>{
+    private async readWorktrees(): Promise<import('@nestos/kanban/contracts').KanbanBoardWorkResourcePage> {
         const read=this.options.service?.boardWorkResources;
-        if(!read||!this.board)throw Object.assign(new Error('Resource catalog unavailable'),{code:'WORK_RESOURCE_CATALOG_UNAVAILABLE'});
-        const page=await read(this.boardId,{limit:30,cursor:this.worktreeCursor,includeCleaned:this.includeCleanedWorktrees});
+        if(!read)throw Object.assign(new Error('Resource catalog unavailable'),{code:'WORK_RESOURCE_CATALOG_UNAVAILABLE'});
+        return read(this.boardId,{limit:30,cursor:this.worktreeCursor,includeCleaned:this.includeCleanedWorktrees});
+    }
+    private async showWorktrees(generation=this.generation, loaded?: import('@nestos/kanban/contracts').KanbanBoardWorkResourcePage):Promise<void>{
+        const page=loaded ?? await this.readWorktrees();
         if(!this.alive(generation))return;this.worktreePage=page;
-        this.content().innerHTML=boardWorkResourcesView(this.options.presentation,this.board,page,this.includeCleanedWorktrees,!!this.worktreeCursor);
+        if(this.board)this.content().innerHTML=boardWorkResourcesView(this.options.presentation,this.board,page,this.includeCleanedWorktrees,!!this.worktreeCursor);
     }
     private async inspectBoardResource(target:HTMLElement):Promise<void>{
         const row=this.worktreePage?.items.find(row=>row.id===target.dataset.resource),read=this.options.service?.workResources;
@@ -446,15 +468,18 @@ export class KanbanWorkbench {
         Object.assign(row,resource);const node=[...this.content().querySelectorAll<HTMLElement>('[data-board-work-resource]')].find(node=>node.dataset.boardWorkResource===row.id);
         if(node)node.outerHTML=boardResourceRow(this.options.presentation,this.board,row);
     }
-    private async showRecords(generation: number): Promise<void> {
-        if (!this.recordKind || !this.options.service) return;
-        let page: import('@nestos/kanban/contracts').KanbanRecordPage;
-        try {page = await this.options.service.records(this.boardId, {kind: this.recordKind, includeArchived:this.includeArchivedRecords, limit: 50, ...(this.recordCursor ? {cursor: this.recordCursor} : {})});}
+    private async readRecords(): Promise<import('@nestos/kanban/contracts').KanbanRecordPage> {
+        const boardId = this.boardId, kind = this.recordKind!, cursor = this.recordCursor, includeArchived = this.includeArchivedRecords;
+        try {return await this.options.service!.records(boardId, {kind, includeArchived, limit:50, ...(cursor ? {cursor} : {})});}
         catch (error) {
-            if ((error as {code?: string})?.code !== 'CURSOR_STALE' || !this.recordCursor) throw error;
-            this.recordCursor = undefined;
-            page = await this.options.service.records(this.boardId, {kind: this.recordKind, includeArchived:this.includeArchivedRecords, limit: 50});
+            if ((error as {code?: string})?.code !== 'CURSOR_STALE' || !cursor) throw error;
+            if (boardId === this.boardId && kind === this.recordKind && cursor === this.recordCursor) this.recordCursor = undefined;
+            return this.options.service!.records(boardId, {kind, includeArchived, limit:50});
         }
+    }
+    private async showRecords(generation: number, loaded?: import('@nestos/kanban/contracts').KanbanRecordPage): Promise<void> {
+        if (!this.recordKind || !this.options.service) return;
+        const page = loaded ?? await this.readRecords();
         if (!this.alive(generation)) return;
         this.recordPage = page; this.content().innerHTML = this.ui.recordsView(page, this.recordKind, !!this.recordCursor, this.board,this.includeArchivedRecords,!!this.options.service.boardWorkResources);
         if(this.recordKind==='decision'&&this.options.service.recordConversations)void this.supplement('ui.record.conversations',generation,()=>this.options.service!.recordConversations!(this.boardId),rows=>{
@@ -559,7 +584,7 @@ export class KanbanWorkbench {
         const path = this.navigationTarget(target);
         if (path && this.options.navigate) {await this.options.navigate(path); return;}
         if (target.dataset.board) {await this.navigate(target.dataset.board); return;}
-        if (target.dataset.context) {this.worktreeView=target.dataset.context==='worktrees';this.worktreeCursor=undefined;this.recordKind = ['board','worktrees'].includes(target.dataset.context)?undefined:target.dataset.context as 'log'|'decision'; this.recordCursor = undefined; this.closePanel(); await this.refresh(); return;}
+        if (target.dataset.context) {this.worktreeView=target.dataset.context==='worktrees';this.worktreeCursor=undefined;this.recordKind = ['board','worktrees'].includes(target.dataset.context)?undefined:target.dataset.context as 'log'|'decision'; this.recordCursor = undefined; this.closePanel(); await this.refresh(true); return;}
         if (target.dataset.record) {this.worktreeView=false;this.itemId = ''; this.item = undefined; await this.showRecord(target.dataset.record); return;}
         if (target.dataset.item) {this.worktreeView=false;this.recordId = ''; this.itemId = target.dataset.item; await this.showItem(); return;}
         const action = target.dataset.action;
@@ -658,7 +683,7 @@ export class KanbanWorkbench {
             await this.options.service.cancelBoard(this.boardId,{operationId:target.dataset.operationId,expectedRevision:this.board.revision});
             this.drawer.close();this.options.committed?.();await this.refresh();return;
         }
-        if (action === 'new-board') {this.showBoardForm(); return;}
+        if (action === 'new-board') {await this.showBoardForm(); return;}
         if (action === 'children-next' || action === 'children-first') {await this.showChildren(this.generation, action === 'children-next' ? target.dataset.cursor : undefined); return;}
         if (action === 'new-child' && this.board && this.item && childType(this.board, this.item)) {
             await this.showItemForm(this.item);return;

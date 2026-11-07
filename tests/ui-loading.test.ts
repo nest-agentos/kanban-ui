@@ -15,12 +15,43 @@ async function fixture() {
     await service.create({id: 'work', title: 'Work', scope: {kind: 'system'}, members: [{kind: 'human', id: 'owner', responsibility: 'Manage'}]});
     await service.execute('work', {operationId: 'create', expectedRevision: 1, command: {type: 'create-item', item: {id: 'one', title: 'Primary task', responsibility: 'Work', acceptance: 'Reviewed'}}});
     const editor = document.createElement('main'); document.body.append(editor); const log = vi.fn();
-    const mount = async (path = '/board/work/one') => {
-        const view = new KanbanWorkbench({editor, service, presentation: {text: key => key, icons: {refreshView: '', more: '', close: ''}, log}, selected: vi.fn(), openSession: vi.fn(), sessionUrl: id => '#/workbench/' + encodeURIComponent(id), initialResource: path});
+    const mount = async (path = '/board/work/one', getBoardSnapshot?: import('../src/ports').KanbanUIOptions['getBoardSnapshot']) => {
+        const view = new KanbanWorkbench({editor, service, presentation: {text: key => key, icons: {refreshView: '', more: '', close: ''}, log}, selected: vi.fn(), openSession: vi.fn(), sessionUrl: id => '#/workbench/' + encodeURIComponent(id), initialResource: path, getBoardSnapshot});
         closes.push(() => view.destroy()); await view.start(); return view;
     };
     return {service, editor, mount, log};
 }
+it('reads a context tab in parallel with its catalog without a principal lookup', async () => {
+    const f = await fixture(), summaries = await f.service.catalog(), gate = deferred<typeof summaries>();
+    const catalog = vi.spyOn(f.service,'catalog').mockReturnValue(gate.promise), records = vi.spyOn(f.service,'records');
+    const principal = vi.spyOn(f.service,'currentPrincipal');
+    const opening = f.mount('/board/work/@log');
+    try {await vi.waitFor(() => expect(records).toHaveBeenCalledOnce()); expect(principal).not.toHaveBeenCalled();}
+    finally {gate.resolve(summaries);}
+    await opening; expect(catalog).toHaveBeenCalledOnce(); expect(records).toHaveBeenCalledOnce();
+});
+it('reuses a host board projection for navigation and revalidates it after invalidation', async () => {
+    const f = await fixture(), board = (await f.service.catalog())[0];
+    const catalog = vi.spyOn(f.service,'catalog'), principal = vi.spyOn(f.service,'currentPrincipal'), records = vi.spyOn(f.service,'records');
+    const view = await f.mount('/board/work/@decision', () => Object.freeze(board));
+    expect(catalog).not.toHaveBeenCalled(); expect(principal).not.toHaveBeenCalled(); expect(records).toHaveBeenCalledOnce();
+    const attention = board.attention;
+    const overview = await f.service.overview('work');
+    vi.spyOn(f.service,'overview').mockResolvedValue({...overview,attention:{board:1,decision:2,log:3}});
+    await (view as any).refreshActivity((view as any).generation);
+    expect(board.attention).toBe(attention);
+    expect(f.log).not.toHaveBeenCalledWith(expect.objectContaining({stage:'ui.attention',result:'failure'}));
+    view.setVisible(false); view.invalidateFromEvents(); await view.openResource('/board/work/@log');
+    expect(catalog).toHaveBeenCalledOnce(); expect(records).toHaveBeenCalledTimes(2);
+});
+it('keeps server permission failures visible when using a host board projection', async () => {
+    const f = await fixture(), board = (await f.service.catalog())[0];
+    vi.spyOn(f.service,'records').mockRejectedValue(Object.assign(new Error('PRIVATE_BODY'),{code:'EACCES'}));
+    await f.mount('/board/work/@log', () => board);
+    expect(f.editor.querySelector('[data-error]')?.textContent).toContain('EACCES');
+    expect(f.log).toHaveBeenCalledWith(expect.objectContaining({result:'failure',code:'EACCES'}));
+    expect(JSON.stringify(f.log.mock.calls)).not.toContain('PRIVATE_BODY');
+});
 it('shows and unlocks the primary task while supplementary reads remain pending', async () => {
     const f = await fixture(), gate = deferred<never>();
     f.service.executionSession = vi.fn(() => gate.promise);
@@ -31,6 +62,27 @@ it('shows and unlocks the primary task while supplementary reads remain pending'
     expect(f.editor.hasAttribute('aria-busy')).toBe(false); expect(f.editor.inert).not.toBe(true);
     expect(vi.mocked(f.service.queryActivity!).mock.calls.every(([, query]) => query?.parentId === 'one')).toBe(true);
     await view.openResource('/'); expect(view.getActiveResourceId()).toBe('/');
+});
+it('opens the catalog without a principal read and loads it when creating a board', async () => {
+    const f = await fixture(), principal = await f.service.currentPrincipal();
+    const gate = deferred<typeof principal>(), read = vi.spyOn(f.service, 'currentPrincipal').mockReturnValue(gate.promise);
+    const view = await f.mount('/');
+    expect(read).not.toHaveBeenCalled(); expect(f.editor.hasAttribute('aria-busy')).toBe(false);
+    const creating = view.createBoard();
+    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+    expect(f.editor.querySelector('[data-form=board]')).toBeNull();
+    gate.resolve(principal); await creating;
+    expect(f.editor.querySelector('[data-form=board]')).not.toBeNull();
+    expect(f.editor.hasAttribute('aria-busy')).toBe(false);
+});
+it('reports a deferred principal failure without opening a board form or blocking the catalog', async () => {
+    const f = await fixture();
+    vi.spyOn(f.service, 'currentPrincipal').mockRejectedValue(Object.assign(new Error('PRIVATE_BODY'), {code:'FORBIDDEN'}));
+    const view = await f.mount('/'); await view.createBoard();
+    expect(f.editor.querySelector('[data-form=board]')).toBeNull();
+    expect(f.editor.hasAttribute('aria-busy')).toBe(false);
+    expect(f.log).toHaveBeenCalledWith(expect.objectContaining({stage:'ui.principal',result:'failure'}));
+    expect(JSON.stringify(f.log.mock.calls)).not.toContain('PRIVATE_BODY');
 });
 it('loads the related Session list only on expansion, links the native Session, and preserves it across activity polling', async () => {
     const f = await fixture(), state = {sessionId:'original',resourceId:'/native/original',title:'Original <Session>',state:'running' as const,stale:false,recent:true};

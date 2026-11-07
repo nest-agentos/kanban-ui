@@ -39,6 +39,8 @@ await view.dispose();
 - 唯一运行时界面入口为包根；样式通过 `@nestos/kanban-ui/style.css` 显式加载。
 - 只从 `@nestos/kanban/contracts` 引入 DTO 与无 I/O 的纯函数，不导入后台根入口、storage、runtime 或 integration。
 - ui-common 提供通用标题栏；窗口、主题、翻译、会话导航及应用通知按实例注入。
+- Markdown 渲染器仅在详情需要时加载；显式目录路由不预读当前身份，创建看板时再读取，事项详情按需加载身份用于操作展示。
+- `getBoardSnapshot` 可注入宿主已有的只读看板摘要，用于工作区、决策和日志页签导航；UI 复制后使用，目标列表仍由服务端授权读取。事件失效或手动刷新不复用该投影；没有投影时，目录与目标列表并行读取。身份仅在事项详情和创建看板时按需读取，兼容无 initialResource 的独立自动选择入口。
 - KanbanClient 可以是本地服务，也可以是 HTTP/RPC 客户端；UI 不解释网络地址、认证凭据或宿主执行器。
 - 远程失败保留具体安全错误码和草稿；只在权威目录确认资源失效后调用 setResourceUnavailable。
 - 销毁释放监听、轮询及宿主插槽；只隐藏的视图保留草稿并暂停活动补读。

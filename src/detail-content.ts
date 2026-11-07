@@ -1,4 +1,3 @@
-import {MDxRenderer} from '@nestos/mdxeditor';
 import type {KanbanPresentation} from './ports';
 import type {KanbanEvent} from '@nestos/kanban/contracts';
 import {escapeHTML,escapeAttr} from './html';
@@ -19,6 +18,8 @@ export function commentsView(ui:KanbanPresentation,events:KanbanEvent[]):string 
 }
 
 export async function renderDetailMarkdown(panel:HTMLElement,signal:AbortSignal):Promise<void> {
+    const {MDxRenderer} = await import('@nestos/mdxeditor');
+    if (signal.aborted) return;
     const jobs=[...panel.querySelectorAll<HTMLElement>('[data-text-body]')].map(async element=>{
         const renderer=new MDxRenderer({htmlPolicy:'literal',signal});
         try{await renderer.render(element,element.textContent??'');}finally{renderer.destroy();element.classList.add('mdx-editor-renderer');}

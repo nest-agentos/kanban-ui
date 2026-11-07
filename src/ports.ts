@@ -24,6 +24,8 @@ export interface KanbanUIOptions {
     mountWindowList?(container: HTMLElement): () => void;
     mountTitleBar?(container: HTMLElement, parts: ContentTitleBarParts): () => void;
     initialResource?: string;
+    /** Read-only host projection for sibling navigation; commands retain server authorization. */
+    getBoardSnapshot?(id: string): KanbanBoardSummary | undefined;
     navigate?(path: string): Promise<void>;
     changed?(): void;
     committed?(): void;
