@@ -243,3 +243,22 @@
 
 .kanban__menu-icon { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 20px; width: 20px; height: 20px; }
 .kanban__menu-icon svg { width: 20px; height: 20px; }
+
+.kanban__detail-text button { margin-block: 0 8px; }
+.kanban__review-help { display: flex; align-items: baseline; gap: 6px; margin-block: 12px; }
+.kanban__review-help > details { margin: 0; min-width: 0; }
+.kanban__review-help summary { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 32px; padding: 0; border: 1px solid var(--kanban-border-color, #dce1e8); border-radius: 50%; list-style: none; }
+.kanban__review-help summary::-webkit-details-marker { display: none; }
+.kanban__review-help details[open] { flex: 1; }
+.kanban__comment { padding-block: 10px; border-bottom: 1px solid var(--kanban-border-color, #dce1e8); }
+.kanban__comment header { display: flex; flex-wrap: wrap; gap: 8px; }
+.kanban__comment time { color: var(--kanban-text-secondary, #666); font-size: 12px; }
+.kanban button:disabled { opacity: .5; cursor: not-allowed; }
+
+.kanban__detail-text [data-text-body] { display: block; max-height: 17em; overflow: hidden; line-height: 1.7; white-space: normal; }
+.kanban__detail-text [data-expanded=true] [data-text-body] { max-height: none; }
+.kanban__detail-text [data-text-body] > :first-child { margin-top: 0; }
+.kanban__detail-text [data-text-body] > :last-child { margin-bottom: 0; }
+
+.kanban__comments { margin-block: 16px; }
+.kanban__empty-children { margin-block: 12px; }

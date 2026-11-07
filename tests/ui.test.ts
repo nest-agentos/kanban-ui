@@ -34,7 +34,7 @@ it('mounts an independent board, completes and restores work entirely through DO
     const header = root.querySelector('[data-panel] .kanban__panel-header')!;
     expect(header.querySelector('.ui-content-titlebar')?.firstElementChild?.getAttribute('data-action')).toBe('close-panel');
     expect(header.querySelector('h3')?.getAttribute('title')).toContain('First');
-    expect(header.querySelector('h3')?.getAttribute('title')).toContain('KB-1#1');
+    expect(header.querySelector('h3')?.getAttribute('title')).toContain('KBT-1-1');
     expect(header.querySelector('[data-action=copy-link]')?.getAttribute('data-copy')).toBe(`/board/${board.id}/${id}`);
     expect(root.querySelector('[data-panel] .kanban__reference')).toBeNull();
     await click(root, '[data-panel] .kanban__panel-back');
@@ -42,7 +42,7 @@ it('mounts an independent board, completes and restores work entirely through DO
     await click(root, `[data-item="${id}"]`);
     await click(root, '[data-action=ready]'); await submit(root, 'claim'); fill(root, 'resultRef', 'record:result'); await submit(root, 'submit');
     expect((await service.item(board.id, id)).item.status).toBe('completed');
-    await click(root, '[data-action=archive]'); expect((await service.item(board.id, id)).archive).toBeDefined();
+    root.querySelector<HTMLButtonElement>('[data-action=archive]')!.click();await vi.waitFor(()=>expect(document.querySelector('.settings-modal-confirm')).not.toBeNull());document.querySelector<HTMLButtonElement>('.settings-modal-confirm')!.click();await idle(root); expect((await service.item(board.id, id)).archive).toBeDefined();
     await click(root, '[data-action=restore]'); expect((await service.item(board.id, id)).archive).toBeUndefined();
 });
 it('keeps reference and secondary actions in the menu and preserves filters and host navigation across refreshes', async () => {
@@ -262,7 +262,8 @@ it('exposes cancellation and deletion through DOM controls and keeps deleted ite
     expect(root.querySelector('[data-task-phase=cancelling]')).not.toBeNull();
     await service.execute(board.id,{operationId:'stopped',expectedRevision:(await service.read(board.id)).revision,command:{type:'control-receipt',itemId:id,controlId:pending.control!.id,state:'cancelled'}});
     await click(root,'[data-action=refresh]');
-    await click(root,'[data-action=task-delete]');
+    root.querySelector<HTMLButtonElement>('[data-action=task-delete]')!.click();
+    await vi.waitFor(()=>expect(document.querySelector('.settings-modal-confirm')).not.toBeNull());document.querySelector<HTMLButtonElement>('.settings-modal-confirm')!.click();await idle(root);
     expect((await service.query(board.id,{view:'all'})).items).toEqual([]);
     expect((await service.item(board.id,id)).item.deletedAt).toBeTypeOf('number');
 });
@@ -296,7 +297,7 @@ it('shows subtask ownership as a parent link and marks composite parents as summ
     const parent={id:'parent',planning:{priority:2,execution:'children'},progress:{completed:1,total:3}} as never;
     const child={id:'child',planning:{priority:2,parentId:'parent'},createdAt:1} as never;
     const root=document.createElement('div');root.innerHTML=itemMetadata(presentation('hierarchy'),child,board);
-    expect(root.querySelector('[data-item=parent]')?.textContent).toContain('KB-2#12');
+    expect(root.querySelector('[data-item=parent]')?.textContent).toContain('KBT-2-12');
     expect(root.querySelector('.kanban__lineage')?.textContent).toContain('Parent task');
     root.innerHTML=itemMetadata(presentation('hierarchy'),parent,board);
     expect(root.querySelector('.kanban__aggregate')?.textContent).toContain('1/3');
@@ -327,7 +328,7 @@ it('orders task identity, state, execution and work content and gives groups no 
     const board={id:'board',number:2,title:'Board',items:[],policy:{}} as never;
     const item={id:'task',number:17,title:'Task name',status:'backlog',createdAt:1,updatedAt:1,responsibility:'Work content',acceptance:'Verify',participants:[],planning:{kind:'task',priority:2,dependencies:[],references:[]}} as never;
     const root=document.createElement('div');root.innerHTML=detailView(presentation('layout'),board,item,undefined,false,[]);
-    expect(root.querySelector('[data-titlebar-title] .kanban__panel-reference')?.textContent).toBe('KB-2#17');
+    expect(root.querySelector('[data-titlebar-title] .kanban__panel-reference')?.textContent).toBe('KBT-2-17');
     const state=root.querySelector('.kanban__item-overview')!,session=root.querySelector('[data-execution-session]')!,content=root.querySelector('.kanban__description')!;
     expect(state.compareDocumentPosition(session)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(session.compareDocumentPosition(content)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

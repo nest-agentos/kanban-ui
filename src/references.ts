@@ -26,3 +26,8 @@ export async function copyReference(ui: KanbanPresentation, button: HTMLElement)
 export function menuButton(ui: KanbanPresentation, action: string, label: string, icon = ui.icons.more, copy?: string): string {
     return `<button type="button" data-action="${escapeAttr(action)}"${copy===undefined?'':` data-copy="${escapeAttr(copy)}"`}><span class="kanban__menu-icon" aria-hidden="true">${icon}</span><span data-action-label>${escapeHTML(ui.text(label))}</span></button>`;
 }
+
+export function itemReferenceLink(ui:KanbanPresentation,board:KanbanBoardSummary,item:{id:string},label:string):string {
+    const path=`/board/${encodeURIComponent(board.id)}/${encodeURIComponent(item.id)}`;
+    return `<a data-item="${escapeAttr(item.id)}" href="${escapeAttr(ui.referenceUrl?.(path)??'#'+path)}">${escapeHTML(label)}</a>`;
+}

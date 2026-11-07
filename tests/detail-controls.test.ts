@@ -17,3 +17,16 @@ it('keeps primary controls with the header while preserving complete detail text
     panel.scrollTop=700;drawer.show(html,'task');expect(panel.scrollTop).toBe(700);
     drawer.show(html,'other');expect(panel.scrollTop).toBe(0);drawer.close();expect(panel.hidden).toBe(true);
 });
+
+it('renders Markdown read-only and only offers expansion for overflowing text',async()=>{
+    const {detailText,measureDetailText,renderDetailMarkdown,commentsView}=await import('../src/detail-content');
+    const ui={text:(key:string)=>key,icons:{more:'',close:'',refreshView:''}},panel=document.createElement('div');
+    panel.innerHTML=detailText(ui,'responsibility','# Scope\n\n- One\n- Two\n\n<script>unsafe()</script>');
+    await renderDetailMarkdown(panel,new AbortController().signal);
+    expect(panel.querySelector('[data-text-body] h1')?.textContent).toBe('Scope');expect(panel.querySelectorAll('li')).toHaveLength(2);expect(panel.querySelector('script')).toBeNull();
+    const text=panel.querySelector<HTMLElement>('[data-text-body]')!,button=panel.querySelector<HTMLButtonElement>('button')!;
+    Object.defineProperties(text,{clientHeight:{configurable:true,value:170},scrollHeight:{configurable:true,value:340}});measureDetailText(panel);expect(button.hidden).toBe(false);
+    Object.defineProperty(text,'scrollHeight',{value:170});measureDetailText(panel);expect(button.hidden).toBe(true);
+    panel.innerHTML=commentsView(ui,[{kind:'message',actor:{id:'Alice'},at:1,data:{message:'Useful comment'}},{kind:'scan',actor:{id:'worker'},at:2,data:{message:'System event'}}] as any);
+    expect(panel.textContent).toContain('Useful comment');expect(panel.textContent).not.toContain('System event');
+});

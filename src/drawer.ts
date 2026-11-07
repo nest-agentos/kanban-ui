@@ -1,15 +1,19 @@
+import {randomUUID} from './random';
+import {measureDetailText,renderDetailMarkdown} from './detail-content';
 import {escapeAttr} from './html';
 import type {KanbanPresentation} from './ports';
 
 /** A bounded modal inspector preserves the board's independent scroll positions. */
 export class KanbanDrawer {
     private key = '';
+    private resizeObserver?: ResizeObserver;
+    private textRendering?:AbortController;
     private focusRequested = false;
     private restoreTarget?: HTMLElement;
     private restoreItem?: string;
     private restoreRecord?: string;
     private restoreRequested = false;
-    constructor(private readonly editor: HTMLElement, private readonly sidebar?: HTMLElement) {}
+    constructor(private readonly editor: HTMLElement, private readonly sidebar?: HTMLElement,private readonly ui?:KanbanPresentation) {}
     get element(): HTMLElement {return this.editor.querySelector('[data-panel]')!;}
     get open(): boolean {return !this.element.hidden;}
     show(html: string, key: string): void {
@@ -20,7 +24,10 @@ export class KanbanDrawer {
         }
         this.focusRequested ||= same && panel.contains(document.activeElement);
         const retained = same ? ['[data-work-resource-section]', '[data-related-sessions-section]'].map(selector => ({selector, node: panel.querySelector(selector)})) : [];
+        const expanded=same?[...panel.querySelectorAll<HTMLElement>('[data-detail-text]')].filter(node=>node.querySelector('button')?.getAttribute('aria-expanded')==='true').map(node=>node.dataset.detailText):[];
+        this.textRendering?.abort();
         panel.innerHTML = html;
+        for(const region of panel.querySelectorAll<HTMLElement>('[data-detail-text]'))if(expanded.includes(region.dataset.detailText)){region.dataset.expanded='true';const button=region.querySelector('button')!;button.setAttribute('aria-expanded','true');button.textContent=this.ui?.text('collapseText')??'…';button.setAttribute('aria-label',this.ui?.text('collapseText')??'…');}
         const header = panel.querySelector('.kanban__panel-header');
         if (header) {
             const chrome = document.createElement('div'); chrome.className = 'kanban__detail-chrome';
@@ -32,12 +39,20 @@ export class KanbanDrawer {
         const error = document.createElement('p'); error.dataset.panelError = ''; error.setAttribute('role', 'alert');
         if (header) header.after(error); else panel.prepend(error);
         panel.hidden = false; panel.scrollTop = top;
+        measureDetailText(panel);
+        const controller=this.textRendering=new AbortController(),renderStarted=Date.now();
+        void renderDetailMarkdown(panel,controller.signal).catch(error=>{if(!controller.signal.aborted)this.ui?.log?.({operationId:randomUUID(),stage:'ui.detail.markdown',result:'failure',code:'MARKDOWN_RENDER_FAILED',errorName:error instanceof Error?error.name:undefined,durationMs:Date.now()-renderStarted});});
+        if(typeof ResizeObserver!=='undefined'){
+            this.resizeObserver??=new ResizeObserver(()=>measureDetailText(panel));
+            this.resizeObserver.observe(panel);
+        }
         this.key = key; this.focusRequested ||= !same;
         this.editor.querySelector<HTMLElement>('[data-content]')!.inert = true; if (this.sidebar) this.sidebar.inert = true;
         this.editor.querySelector<HTMLElement>('[data-backdrop]')!.hidden = false;
         this.editor.classList.add('kanban--detail');
     }
     close(): void {
+        this.textRendering?.abort();this.resizeObserver?.disconnect();
         this.element.hidden = true; this.element.replaceChildren(); this.key = ''; this.focusRequested = false; this.restoreRequested = true;
         this.editor.querySelector<HTMLElement>('[data-content]')!.inert = false; if (this.sidebar) this.sidebar.inert = false;
         this.editor.querySelector<HTMLElement>('[data-backdrop]')!.hidden = true; this.editor.classList.remove('kanban--detail');
@@ -61,7 +76,7 @@ export class KanbanDrawer {
         if (event.shiftKey && (active === first || active === this.element)) {event.preventDefault(); last.focus();}
         else if (!event.shiftKey && (active === last || !this.element.contains(active))) {event.preventDefault(); first.focus();}
     }
-    destroy(): void {if (this.sidebar) this.sidebar.inert = false; this.editor.classList.remove('kanban--detail');}
+    destroy(): void {this.textRendering?.abort();this.resizeObserver?.disconnect();if (this.sidebar) this.sidebar.inert = false; this.editor.classList.remove('kanban--detail');}
 }
 export function drawerMarkup(ui: KanbanPresentation): string {
     return `<button type="button" class="kanban__backdrop" data-backdrop data-action="dismiss-panel" aria-label="${escapeAttr(ui.text('closeDetail'))}" tabindex="-1" hidden></button>

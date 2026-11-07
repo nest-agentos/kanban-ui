@@ -8,7 +8,7 @@ const item=(id:string,number:number,title:string)=>({id,number,title,status:'bac
 const render=(items:any[])=>childrenView(ui,board,{revision:1,total:items.length,items} as any,undefined,false);
 it('shows the same stable board/item reference used by the board cards',()=>{
  const root=document.createElement('section');root.innerHTML=render([item('internal-long-id',87,'Child')]);
- expect(root.querySelector('.kanban__item-reference')?.textContent).toBe('KB-2#87');
+ expect(root.querySelector('.kanban__item-reference')?.textContent).toBe('KBT-2-87');
  expect(root.querySelector('[data-item]')?.getAttribute('title')).toBe('internal-long-id');
  expect(root.querySelector('.kanban__record-list')).toBeNull();
 });

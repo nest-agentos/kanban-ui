@@ -20,10 +20,11 @@
     "dist"
   ],
   "peerDependencies": {
-    "@nestos/kanban": "^0.5.2"
+    "@nestos/kanban": "^0.5.4"
   },
   "dependencies": {
-    "@nestos/ui-common": "^0.5.1"
+    "@nestos/ui-common": "^0.5.1",
+    "@nestos/mdxeditor": "^0.5.1"
   },
   "devDependencies": {
     "@nestos/vfs-core": "^0.5.1",

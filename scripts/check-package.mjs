@@ -27,7 +27,7 @@ function sources(directory) {
         const file=resolve(directory,entry.name);return entry.isDirectory()?sources(file):file.endsWith('.ts')?[file]:[];
     });
 }
-const sourceRoot=resolve(root,'src'),allowed=new Set(['@nestos/kanban/contracts','@nestos/ui-common']);
+const sourceRoot=resolve(root,'src'),allowed=new Set(['@nestos/kanban/contracts','@nestos/ui-common','@nestos/mdxeditor']);
 let sourceCount=0;
 for(const file of sources(sourceRoot)) {
     const ast=ts.createSourceFile(file,readFileSync(file,'utf8'),ts.ScriptTarget.Latest,true);

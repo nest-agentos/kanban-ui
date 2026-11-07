@@ -31,9 +31,10 @@ export function updateTaskCountdowns(editor:HTMLElement,ui:KanbanPresentation):v
 }
 
 function taskReason(ui: KanbanPresentation, reason: string, items: Array<{id: string; title: string}>): string {
-    if(reason.startsWith('DEPENDENCY_UNFINISHED:')) {
-        const title=items.find(item=>item.id===reason.slice(22))?.title;
-        return ui.text('taskReason.DEPENDENCY_UNFINISHED')+(title ? ' · '+title : '');
+    const dependency=/^(DEPENDENCY_UNFINISHED|DEPENDENCY_FAILED|DEPENDENCY_CANCELLED|DEPENDENCY_MISSING):(.+)$/.exec(reason);
+    if(dependency){
+        const title=items.find(item=>item.id===dependency[2])?.title;
+        return ui.text('taskReason.'+dependency[1])+' · '+(title??dependency[2]);
     }
     const key = 'taskReason.' + reason, value = ui.text(key);
     return value === key || value === 'kanban.' + key ? ui.text('taskReason.DIAGNOSTIC_REQUIRED')+' · '+reason : value;
