@@ -1,7 +1,7 @@
 import type {KanbanPresentation} from './ports';
 import {boardView, catalogView, navigation, button} from './view';
 import {detailView, itemEventsView, newBoardForm, newItemForm} from './forms';
-import {recordLinks, recordsView, recordDetail, recordForm} from './context-view';
+import {recordLinks, recordsView, recordDetail, logForm} from './context-view';
 import {executionSessionView, executionBadge} from './session-view';
 import {copyReference} from './references';
 
@@ -19,7 +19,7 @@ export function createRenderer(ui: KanbanPresentation) {
         recordLinks: bind(recordLinks),
         recordsView: bind(recordsView),
         recordDetail: bind(recordDetail),
-        recordForm: bind(recordForm),
+        logForm: bind(logForm),
         executionSessionView: bind(executionSessionView),
         executionBadge: bind(executionBadge),
         copyReference: bind(copyReference)

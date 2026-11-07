@@ -1,4 +1,3 @@
-import {kanbanVerificationOptions} from '@nestos/kanban/contracts';
 import type {KanbanBoardSummary, KanbanCommand, KanbanEstimate, KanbanItem, KanbanPlanning, KanbanPrincipal} from '@nestos/kanban/contracts';
 import {randomUUID} from './random';
 export const value = (data: FormData, key: string) => String(data.get(key) ?? '').trim();
@@ -18,14 +17,13 @@ export function boardInput(data: FormData, actor: KanbanPrincipal) {
 export function formCommand(kind: string, data: FormData, board: KanbanBoardSummary, item?: KanbanItem, id = randomUUID()): KanbanCommand {
     if (kind === 'item') return {type: 'create-item', ...(value(data, 'launchMode') ? {launch: {mode: value(data, 'launchMode') as 'automatic' | 'manual'}} : {}), item: {id:value(data,'id')||undefined, title: value(data, 'title'), responsibility: value(data, 'responsibility'), acceptance: value(data, 'acceptance'),...(value(data,'itemResource')?{externalRefs:[JSON.parse(value(data,'itemResource'))]}:{})}, planning: readPlan(data)};
     if (kind === 'record') {
+        if(value(data,'kind')!=='log')throw Object.assign(new Error('Decisions require a conversation'),{code:'DECISION_SESSION_REQUIRED'});
         const sessionId = value(data, 'sourceSession'), messageId = value(data, 'sourceMessage'), revision = value(data, 'sourceRevision');
         if ([sessionId, messageId, revision].some(Boolean) && ![sessionId, messageId, revision].every(Boolean)) throw Object.assign(new Error('Missing source fields'), {code: 'SOURCE_FIELDS_REQUIRED'});
-        return {type: 'append-record', record: {id, kind: value(data, 'kind') as 'log' | 'decision', title: value(data, 'title'), content: value(data, 'content'),
-            ...(value(data,'kind')==='decision'?kanbanVerificationOptions(value(data,'verificationMode')||'quick'):{}),
+        return {type: 'append-record', record: {id, kind: 'log', title: value(data, 'title'), content: value(data, 'content'),
             externalRefs: data.getAll('recordResources').map(value => JSON.parse(String(value))),
             itemIds: [...new Set(data.getAll('itemIds').flatMap(value => String(value).split(',')).map(id => id.trim()).filter(Boolean))],
-            sources: sessionId ? [{sessionId, messageId, revision, role: 'user'}] : [],
-            ...(value(data,'kind')==='decision'?{completion:'automatic' as const}:{}),...(value(data, 'rationale') ? {rationale: value(data, 'rationale')} : {}), ...(value(data, 'supersedes') ? {supersedes: value(data, 'supersedes')} : {})}};
+            sources: sessionId ? [{sessionId, messageId, revision, role: 'user'}] : []}};
     }
     if (!item) throw new Error('ITEM_NOT_FOUND');
     const itemId = item.id, token = item.owner?.token ?? '';

@@ -42,6 +42,7 @@ export class KanbanWorkbench {
     private decisionOperation?:{boardId:string;id:string};
     private recordKind?: 'log' | 'decision';
     private recordId = '';
+    private recordDetailKind?:'log'|'decision';
     private recordRevision?:number;
     private childPageCursor?:string;
     private childPageItemId?:string;
@@ -426,6 +427,10 @@ export class KanbanWorkbench {
         const record = await this.options.service.record(this.boardId, id);
         const executions = record.kind === 'decision' ? await this.options.service.recordExecutions?.(this.boardId, id) : undefined;
         if (!this.alive(generation)) return;
+        this.recordDetailKind=record.kind;
+        for(const button of this.content().querySelectorAll<HTMLButtonElement>('[data-action=new-item]')){
+            button.dataset.action=record.kind==='decision'?'new-decision':'new-log';button.textContent=this.ui.label(record.kind==='decision'?'newDecision':'newLog');
+        }
         this.attentionRevision??=this.board?.revision;
         this.recordId=id;this.recordRevision=record.revision; this.drawer.show(this.ui.recordDetail(record, this.board!, executions, !!this.options.service.controlRecord), 'record:' + id);
         if(record.kind==='decision' && this.options.service.recordSessions) void this.supplement('ui.record.planning-sessions',generation,()=>this.options.service!.recordSessions!(this.boardId,id),sessions=>{
@@ -436,6 +441,16 @@ export class KanbanWorkbench {
             this.setSection('[data-decision-continue]',decisionContinue(this.options.presentation,visible,this.options.sessionUrl));
         }, '[data-record-sessions]');
         await this.showReferenceLinks(record.externalRefs ?? [], generation); this.options.selected(this.getActiveResourceId());
+    }
+    private async startDecisionConversation(target:HTMLElement):Promise<void> {
+        this.operationStage='ui.decision.create';
+        const service=this.options.service;
+        if(!service?.startRecordConversation)throw Object.assign(new Error('Decision conversation unavailable'),{code:'DECISION_SESSION_UNAVAILABLE'});
+        if(target.dataset.conversationId)this.decisionOperation={boardId:this.boardId,id:target.dataset.conversationId};
+        if(this.decisionOperation?.boardId!==this.boardId)this.decisionOperation={boardId:this.boardId,id:randomUUID()};
+        const created=await service.startRecordConversation(this.boardId,{operationId:this.decisionOperation.id});
+        if(!created.resourceId)throw Object.assign(new Error('Decision session unavailable'),{code:created.code??'DECISION_SESSION_OUTCOME_UNKNOWN'});
+        this.options.committed?.();await this.options.openSession(created.resourceId);this.decisionOperation=undefined;
     }
     private async showReferenceLinks(references: import('@nestos/kanban/contracts').KanbanExternalReference[], generation: number, skip = new Set<string>()): Promise<void> {
         if (!this.options.referenceLink) return;
@@ -587,17 +602,13 @@ export class KanbanWorkbench {
         if (action === 'new-child' && this.board && this.item && childType(this.board, this.item)) {
             await this.showItemForm(this.item);return;
         }
-        if (action === 'new-item' && this.board) {await this.showItemForm();return;}
-        if(action==='new-decision'&&this.options.service?.startRecordConversation) {
-            if(target.dataset.conversationId)this.decisionOperation={boardId:this.boardId,id:target.dataset.conversationId};
-            if(this.decisionOperation?.boardId!==this.boardId)this.decisionOperation={boardId:this.boardId,id:randomUUID()};
-            const created=await this.options.service.startRecordConversation(this.boardId,{operationId:this.decisionOperation.id});
-            if(!created.resourceId)throw Object.assign(new Error('Decision session unavailable'),{code:created.code??'DECISION_SESSION_OUTCOME_UNKNOWN'});
-            this.decisionOperation=undefined;await this.options.openSession(created.resourceId);this.options.committed?.();return;
+        if (action === 'new-item' && this.board) {
+            if(this.recordKind==='decision'||this.recordDetailKind==='decision')await this.startDecisionConversation(target);
+            else await this.showItemForm();return;
         }
-        if (action === 'new-log' || action === 'new-decision') {
-            const resources = action === 'new-decision' ? await this.options.service?.recordResources?.() : [];
-            this.recordId = ''; this.drawer.show(this.ui.recordForm(action === 'new-log' ? 'log' : 'decision', this.board!, this.itemId, resources), action); this.dirty = true; return;
+        if(action==='new-decision'){await this.startDecisionConversation(target);return;}
+        if (action === 'new-log') {
+            this.recordId = ''; this.drawer.show(this.ui.logForm(this.board!, this.itemId), action); this.dirty = true; return;
         }
         if ((action === 'run-record' || action === 'run-record-separate') && this.options.service?.runRecord) {
             const record = await this.options.service.record(this.boardId, this.recordId);
@@ -781,7 +792,7 @@ export class KanbanWorkbench {
         const result=await service.restartTask(saved.boardId,saved.request);if(result.state==='restarted')this.restartRequest=undefined;
         this.options.committed?.();await this.refresh();
     }
-    private closePanel(): void {this.dirty = false; this.itemId = ''; this.recordId = ''; this.item = undefined; this.drawer.close();}
+    private closePanel(): void {this.recordDetailKind=undefined;this.dirty = false; this.itemId = ''; this.recordId = ''; this.item = undefined; this.drawer.close();}
     private async requestClose(explicit: boolean): Promise<void> {
         if (this.unavailable) {
             if (this.dirty && !explicit) throw new Error(this.ui.label('unsaved'));

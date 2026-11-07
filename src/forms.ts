@@ -1,3 +1,4 @@
+import {menuButton} from './references';
 import {itemLineage} from './item-summary';
 import {itemOverview} from './item-overview';
 import {projectKanbanTask,kanbanReference} from '@nestos/kanban/contracts';
@@ -39,8 +40,8 @@ function dateInput(at?: number): string {
 const save = (ui: KanbanPresentation) => `<div class="kanban__actions"><button>${escapeHTML(ui.text('save'))}</button>${button(ui, 'close-panel', 'close')}</div>`;
 export function detailView(ui: KanbanPresentation, board: KanbanBoardSummary, item: KanbanItem, actor: KanbanPrincipal | undefined, archived: boolean, events: KanbanEvent[], relatedSessions = false, guidance?: KanbanReviewGuidance, interactive = false, task = projectKanbanTask(item), fixAvailable = false): string {
     if(item.purpose==='planning')return `${panelHeader(ui,item.title,board,item)}<p>${escapeHTML(ui.text('planningItemHelp'))}</p>`;
-    const menu = item.deletedAt !== undefined ? '' : controls(ui,board,item,actor,archived,interactive) + (archived ? '' : taskControls(ui,{...task,actions:task.actions.filter(action=>['cancel','delete'].includes(action))})+(item.planning?.execution!=='children'&&['error','unknown','completed','cancelled'].includes(task.phase)?button(ui,'task-restart','restartTask'):''));
-    return `${panelHeader(ui, item.title, board, item, menu)}${item.deletedAt !== undefined ? `<p>${escapeHTML(ui.text('deletedHistory'))}</p>` : ''}${itemLineage(ui,{planning:item.planning??{kind:'task',priority:2,dependencies:[],references:[]}},board)}${itemOverview(ui,item,task,board.items)}${archived || item.deletedAt !== undefined ? '' : `<div class="kanban__actions">${taskControls(ui,{...task,actions:task.actions.filter(action=>!['cancel','delete'].includes(action))},fixAvailable)}</div>`}
+    const menu = item.deletedAt !== undefined ? '' : controls(ui,board,item,actor,archived,interactive) + (archived ? '' : taskControls(ui,{...task,actions:task.actions.filter(action=>['cancel','delete'].includes(action))},false,true)+(item.planning?.execution!=='children'&&['error','unknown','completed','cancelled'].includes(task.phase)?menuButton(ui,'task-restart','restartTask',ui.icons.resume):''));
+    return `${panelHeader(ui, item.title, board, item, menu)}${item.deletedAt !== undefined ? `<p>${escapeHTML(ui.text('deletedHistory'))}</p>` : ''}${itemLineage(ui,{planning:item.planning??{kind:'task',priority:2,dependencies:[],references:[]}},board)}${itemOverview(ui,item,task,board.items)}${archived || item.deletedAt !== undefined ? '' : `<div class="kanban__actions" data-detail-actions>${taskControls(ui,{...task,actions:task.actions.filter(action=>!['cancel','delete'].includes(action))},fixAvailable)}</div>`}
 
         ${item.restartedFrom ? `<p>${escapeHTML(ui.text('restartedFrom'))}: <button type="button" data-item="${escapeAttr(item.restartedFrom)}">${escapeHTML(board.items?.find(row => row.id === item.restartedFrom)?.title ?? item.restartedFrom)}</button></p>` : ''}
         <section data-task-recovery></section><section data-restarted-items></section><section data-children-progress></section><section class="kanban__detail-section"><div data-execution-session></div></section><section class="kanban__detail-section"><h4>${escapeHTML(ui.text('responsibility'))}</h4><p class="kanban__description">${escapeHTML(item.responsibility)}</p><h4>${escapeHTML(ui.text('acceptance'))}</h4><p class="kanban__description">${escapeHTML(item.acceptance)}</p></section>
@@ -68,14 +69,13 @@ export function itemEventsView(ui: KanbanPresentation, events: KanbanEvent[]): s
 }
 function controls(ui: KanbanPresentation, board: KanbanBoardSummary, item: KanbanItem, actor: KanbanPrincipal | undefined, archived: boolean, interactive = false): string {
     if (item.deletedAt !== undefined) return '';
-    if (archived) return button(ui, 'restore', 'restore');
-    if (['completed', 'cancelled'].includes(item.status)) return button(ui, 'archive', 'archiveItem');
+    if (archived) return menuButton(ui, 'restore', 'restore');
+    if (['completed', 'cancelled'].includes(item.status)) return menuButton(ui, 'archive', 'archiveItem');
     const executable = executableWorkItem(board,item);
-    let result = item.status === 'proposed' ? button(ui, 'publish', 'publish') : item.status === 'backlog' && executable ? button(ui, 'ready', 'ready') : item.status === 'open' ? button(ui, 'defer', 'defer') : '';
-    if (owns(item, actor) && item.status === 'claimed') result += button(ui, 'renew', 'renew');
-    if (item.status === 'review' && !owns(item, actor)) result += interactive ? '' : button(ui, 'accept', 'accept') + button(ui, 'reject', 'reject');
-    if (item.blocked && (item.status !== 'claimed' || owns(item, actor))) result += button(ui, 'unblock', 'unblock');
-    if (item.status === 'review' && owns(item, actor) && board.policy.review !== 'assignee') result += `<p>${escapeHTML(ui.text('noReview'))}</p>`;
+    let result = item.status === 'proposed' ? menuButton(ui, 'publish', 'publish') : item.status === 'backlog' && executable ? menuButton(ui, 'ready', 'ready') : item.status === 'open' ? menuButton(ui, 'defer', 'defer') : '';
+    if (owns(item, actor) && item.status === 'claimed') result += menuButton(ui, 'renew', 'renew');
+    if (item.status === 'review' && !owns(item, actor)) result += interactive ? '' : menuButton(ui, 'accept', 'accept') + menuButton(ui, 'reject', 'reject');
+    if (item.blocked && (item.status !== 'claimed' || owns(item, actor))) result += menuButton(ui, 'unblock', 'unblock');
     return result;
 }
 function detailForms(ui: KanbanPresentation, board: KanbanBoardSummary, item: KanbanItem, actor?: KanbanPrincipal): string {

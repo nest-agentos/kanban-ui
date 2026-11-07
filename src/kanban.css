@@ -118,8 +118,6 @@
 .kanban__board-heading code { flex-shrink: 0; max-width: 90px; padding: 3px 6px; font-size: 11px; color: var(--kanban-text-secondary, #666); border: 1px solid var(--kanban-border-color, #dce1e8); border-radius: 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kanban__header-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .kanban__navigation, .kanban__mobile-create { display: none; }
-.kanban__menu-reference { display: block; padding: 8px 12px; color: var(--kanban-text-secondary, #666); overflow-wrap: anywhere; font-size: 12px; }
-.kanban__menu-title { max-width: min(260px, calc(100vw - 90px)); margin: 0; padding: 4px 12px 8px; font-size: 14px; overflow-wrap: anywhere; white-space: normal; }
 .kanban button.kanban__primary { background: var(--kanban-color-primary, #5277dd); border-color: transparent; color: #fff; }
 .kanban button.kanban__primary:hover { filter: brightness(0.95); }
 .kanban .kanban__icon-button, .kanban__menu > summary { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 8px; box-sizing: border-box; border: 1px solid transparent; border-radius: 8px; background: transparent; color: inherit; cursor: pointer; list-style: none; }
@@ -129,7 +127,7 @@
 .kanban__panel .kanban__menu { margin: 0; }
 .kanban__menu-content { position: absolute; top: calc(100% + 5px); right: 0; z-index: 9; min-width: 160px; padding: 5px; border: 1px solid var(--kanban-border-color, #dce1e8); border-radius: 10px; background: var(--kanban-bg-primary, #fff); box-shadow: 0 8px 24px #0002; }
 .kanban__menu:not([open]) > .kanban__menu-content { display: none; }
-.kanban__menu-content button { display: block; width: 100%; text-align: start; border-color: transparent; background: transparent; }
+.kanban__menu-content button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: start; border-color: transparent; background: transparent; }
 .kanban__context-tabs { flex-wrap: nowrap; gap: 18px; border-bottom: 1px solid var(--kanban-border-color, #dce1e8); margin-bottom: 14px; padding: 0; }
 .kanban__context-tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 8px 2px; background: transparent; color: var(--kanban-text-secondary, #666); white-space: nowrap; }
 .kanban__context-tabs [aria-current] { border-bottom-color: var(--kanban-color-primary, #5277dd); color: var(--kanban-color-primary, #5277dd); font-weight: 600; }
@@ -234,3 +232,14 @@
 /* The inspector owns vertical scrolling; child cards stay in its normal flow. */
 .kanban__child-list { display: flex; flex-direction: column; min-width: 0; overflow: visible; touch-action: pan-y; }
 .kanban__panel { touch-action: pan-y; }
+
+/* Keep detail controls reachable while the complete document scrolls below. */
+.kanban__detail-chrome { position: sticky; top: 0; z-index: 3; padding-bottom: 4px; background: var(--kanban-bg-primary, #fff); border-bottom: 1px solid var(--kanban-border-color, #dce1e8); }
+.kanban__detail-chrome .kanban__panel-header { position: static; margin-bottom: 4px; }
+.kanban__detail-chrome > [data-detail-actions] { margin: 0; padding: 6px 0; border: 0; gap: 8px; }
+.kanban__detail-chrome > [data-detail-actions] button { min-height: 44px; }
+.kanban__detail-chrome > [data-detail-actions] button svg { width: 20px; height: 20px; vertical-align: middle; }
+.kanban__detail-chrome > [data-detail-actions]:empty { display: none; }
+
+.kanban__menu-icon { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 20px; width: 20px; height: 20px; }
+.kanban__menu-icon svg { width: 20px; height: 20px; }

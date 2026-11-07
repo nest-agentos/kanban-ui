@@ -2,7 +2,7 @@ import type {KanbanClient, KanbanExternalReference, KanbanBoardSummary, KanbanIt
 import type {ContentTitleBarParts} from '@nestos/ui-common';
 export interface KanbanPresentation {
     text(key: string, values?: Record<string, string | number>): string;
-    icons: {refreshView: string; more: string; close: string; back?: string; copy?: string; run?: string; pause?: string; resume?: string; fix?: string; edit?: string};
+    icons: {refreshView: string; more: string; close: string; back?: string; copy?: string; link?: string; archive?: string; delete?: string; run?: string; pause?: string; resume?: string; fix?: string; edit?: string};
     log?(event: {operationId: string; stage: string; result: 'success' | 'failure'; code?: string; count?: number; errorName?: string; source?: string; durationMs: number}): void;
     referenceUrl?(path: string): string;
 }

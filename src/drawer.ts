@@ -21,9 +21,16 @@ export class KanbanDrawer {
         this.focusRequested ||= same && panel.contains(document.activeElement);
         const retained = same ? ['[data-work-resource-section]', '[data-related-sessions-section]'].map(selector => ({selector, node: panel.querySelector(selector)})) : [];
         panel.innerHTML = html;
+        const header = panel.querySelector('.kanban__panel-header');
+        if (header) {
+            const chrome = document.createElement('div'); chrome.className = 'kanban__detail-chrome';
+            header.before(chrome); chrome.append(header);
+            const actions = panel.querySelector(':scope > [data-detail-actions]');
+            if (actions) chrome.append(actions);
+        }
         for (const {selector, node} of retained) if (node?.hasChildNodes()) panel.querySelector(selector)?.replaceWith(node);
         const error = document.createElement('p'); error.dataset.panelError = ''; error.setAttribute('role', 'alert');
-        const header = panel.querySelector('.kanban__panel-header'); if (header) header.after(error); else panel.prepend(error);
+        if (header) header.after(error); else panel.prepend(error);
         panel.hidden = false; panel.scrollTop = top;
         this.key = key; this.focusRequested ||= !same;
         this.editor.querySelector<HTMLElement>('[data-content]')!.inert = true; if (this.sidebar) this.sidebar.inert = true;

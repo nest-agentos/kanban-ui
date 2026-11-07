@@ -1,3 +1,4 @@
+import {menuButton} from './references';
 import {sessionLink} from './session-links';
 import type {KanbanTaskProjection} from '@nestos/kanban/contracts';
 import type {KanbanPresentation} from './ports';
@@ -7,9 +8,10 @@ export function taskStatus(ui: KanbanPresentation, task?: KanbanTaskProjection, 
     if (!task) return '';
     return `<span class="kanban__task-state" data-task-phase="${escapeAttr(task.phase)}"><span data-task-label>${task.phase==='waiting-input'&&session?sessionLink(ui,session.id,ui.text('taskPhase.'+task.phase),session.href):escapeHTML(ui.text('taskPhase.'+task.phase))}</span>${task.reason ? `<small title="${escapeAttr(task.reason)}">${escapeHTML(task.phase==='waiting-input'&&!/^[A-Z][A-Z0-9_:.-]*$/.test(task.reason)?task.reason:taskReason(ui, task.reason, items))}</small>` : ''}${task.phase === 'waiting-start' && task.reason !== 'MANUAL_START_REQUIRED' && task.startAt !== undefined ? `<time data-task-start-at="${task.startAt}" datetime="${new Date(task.startAt).toISOString()}">${escapeHTML(startTimeText(ui,task.startAt))}</time>` : ''}</span>`;
 }
-export function taskControls(ui: KanbanPresentation, task: KanbanTaskProjection, fixAvailable = false): string {
+export function taskControls(ui: KanbanPresentation, task: KanbanTaskProjection, fixAvailable = false, menu = false): string {
     return task.actions.filter(action => ['run', 'pause', 'resume', 'edit', 'cancel', 'delete'].includes(action) || action === 'fix' && fixAvailable).map(action => {
-        const label = ui.text('taskAction.' + action), icon = action==='cancel'?ui.icons.close:ui.icons[action as 'run' | 'pause' | 'resume' | 'fix' | 'edit'];
+        const label = ui.text('taskAction.' + action), icon = action==='cancel'?ui.icons.close:action==='delete'?ui.icons.delete:ui.icons[action as 'run' | 'pause' | 'resume' | 'fix' | 'edit'];
+        if (menu) return menuButton(ui,'task-'+action,'taskAction.'+action,icon);
         return `<button type="button" data-action="task-${action}" title="${escapeAttr(label)}" aria-label="${escapeAttr(label)}">${icon ?? escapeHTML(label)}</button>`;
     }).join('');
 }

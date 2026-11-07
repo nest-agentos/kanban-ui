@@ -12,9 +12,10 @@ async function fixture(prefix = 'one', mountNavigation?: (container: HTMLElement
     const store = await SeqKanbanStore.open(await manager.openFileSystem('/'));
     const service = createKanbanModule({store, actor: {kind: 'human', id: 'person'}, authorize: async () => {}, log: vi.fn()});
     const root = document.createElement('section'); document.body.append(root);
-    const view = await mountKanban(root, {service, presentation: presentation(prefix), selected: vi.fn(), openSession: vi.fn(), mountNavigation});
+    const openSession=vi.fn();
+    const view = await mountKanban(root, {service, presentation: presentation(prefix), selected: vi.fn(), openSession, mountNavigation});
     closes.push(() => view.destroy());
-    return {root, service, view};
+    return {root, service, view,openSession};
 }
 async function idle(root: HTMLElement) {await vi.waitFor(() => expect(root.querySelector('main')!.hasAttribute('aria-busy')).toBe(false));}
 async function click(root: HTMLElement, selector: string) {await vi.waitFor(() => expect(root.querySelector(selector)).not.toBeNull()); root.querySelector<HTMLButtonElement>(selector)!.click(); await idle(root);}
@@ -52,7 +53,7 @@ it('keeps reference and secondary actions in the menu and preserves filters and 
     await click(root, '[data-action=new-board]'); fill(root, 'title', 'Mobile board'); await submit(root, 'board');
     const header = root.querySelector('main .kanban__page-header')!;
     expect(header.querySelector('.kanban__board-heading code')).toBeNull();
-    expect(header.querySelector('.kanban__menu-reference')).not.toBeNull();
+    expect(header.querySelector('.kanban__menu-reference')).toBeNull();
     expect(header.querySelector('.kanban__menu [data-action=refresh]')).toBeNull();
     expect(header.querySelector('[data-titlebar-action][data-action=refresh]')).not.toBeNull();
     expect(root.querySelector('[data-host-navigation]')).not.toBeNull();
@@ -209,8 +210,11 @@ it('uses a single locked resource for a task child and keeps decision resource s
     fill(f.root,'title','Child');fill(f.root,'responsibility','Only child work');fill(f.root,'acceptance','Checked');await submit(f.root,'item');
     const child=(await f.service.read(board.id)).items.find(item=>item.title==='Child')!;
     expect(child.externalRefs).toEqual([reference]);expect(child.planning?.parentId).toBe('parent');
+    const start=vi.fn(async()=>({id:'discussion',boardId:board.id,state:'clarifying',resourceId:'/native/decision',createdAt:1}));
+    Object.assign(f.service,{startRecordConversation:start});
     await f.view.openResource('/board/resource-work/@decision');await click(f.root,'[data-action=new-decision]');
-    expect(f.root.querySelector<HTMLSelectElement>('[name=recordResources]')?.multiple).toBe(true);
+    expect(start).toHaveBeenCalledWith(board.id,{operationId:expect.any(String)});expect(f.openSession).toHaveBeenCalledWith('/native/decision');
+    expect(f.root.querySelector('[data-form=record]')).toBeNull();
 });
 
 it('opens the card execution link directly without opening task details or nesting interactive controls',async()=>{
@@ -359,7 +363,32 @@ it('offers explicit build-time replacement consent, rebuild and a retry only aft
     expect(root.querySelector('[data-operation="deploy"] [name="confirmed"]')).not.toBeNull();
 });
 it('shows automatic completion consent on decisions and a persistent badge in their list',async()=>{
- const {recordForm,recordLinks}=await import('../src/context-view');const root=document.createElement('div');
- root.innerHTML=recordForm(presentation('auto'),'decision',{id:'b',items:[]} as never);expect(root.querySelector('[name=automaticCompletion]')).toBeNull();expect(root.querySelector('[name=verificationMode]')).not.toBeNull();
+ const {recordLinks}=await import('../src/context-view');const root=document.createElement('div');
  root.innerHTML=recordLinks(presentation('auto'),{items:[{id:'d',title:'Decision',kind:'decision',completion:'automatic',createdAt:1,status:'confirmed'}]} as never);expect(root.querySelector('.kanban__automatic-badge')?.textContent).toBe('auto:automaticCompletion');
+});
+it('opens a conversation from a decision detail creation action without creating a record itself',async()=>{
+ const f=await fixture(),board=await f.service.create({id:'decision-entry',title:'Board',scope:{kind:'system'},members:[{kind:'human',id:'person',responsibility:'Manage'}]});
+ await f.service.execute(board.id,{operationId:'seed-decision',expectedRevision:board.revision,command:{type:'append-record',record:{id:'original',kind:'decision',title:'Original',content:'Scope',rationale:'Reason',itemIds:[],sources:[],externalRefs:[]}}});
+ const start=vi.fn(async()=>({id:'discussion',boardId:board.id,state:'clarifying',resourceId:'/native/decision',createdAt:1}));Object.assign(f.service,{startRecordConversation:start});
+ await f.view.openResource('/board/decision-entry/@record/original');
+ expect(f.root.querySelector('[data-action=new-item]')).toBeNull();await click(f.root,'[data-action=new-decision]');
+ expect(start).toHaveBeenCalledWith(board.id,{operationId:expect.any(String)});expect(f.openSession).toHaveBeenCalledWith('/native/decision');
+ expect((await f.service.records(board.id,{kind:'decision'})).total).toBe(1);expect(f.root.querySelector('[data-form=record]')).toBeNull();
+});
+it('keeps one decision creation identity across unknown admission and failed session navigation',async()=>{
+ const f=await fixture();await f.service.create({id:'decision-retry',title:'Board',scope:{kind:'system'},members:[{kind:'human',id:'person',responsibility:'Manage'}]});
+ let attempt=0;const start=vi.fn(async(boardId:string,request:{operationId:string})=>{
+  if(++attempt===1)throw Object.assign(Error('unknown'),{code:'EIO'});
+  return {id:request.operationId,boardId,state:'clarifying',resourceId:'/native/decision',createdAt:1};
+ });Object.assign(f.service,{startRecordConversation:start});f.openSession.mockRejectedValueOnce(Error('open failed'));
+ await f.view.openResource('/board/decision-retry/@decision');
+ for(let n=0;n<3;n++)await click(f.root,'[data-action=new-decision]');
+ expect(new Set(start.mock.calls.map(call=>call[1].operationId)).size).toBe(1);expect(f.openSession).toHaveBeenCalledTimes(2);
+ await click(f.root,'[data-action=new-decision]');expect(start.mock.calls[3][1].operationId).not.toBe(start.mock.calls[0][1].operationId);
+});
+it('reports an unavailable conversation capability instead of falling back to manual decision creation',async()=>{
+ const f=await fixture();await f.service.create({id:'decision-unavailable',title:'Board',scope:{kind:'system'},members:[{kind:'human',id:'person',responsibility:'Manage'}]});
+ await f.view.openResource('/board/decision-unavailable/@decision');await click(f.root,'[data-action=new-decision]');
+ expect(f.root.textContent).toContain('DECISION_SESSION_UNAVAILABLE');expect(f.root.querySelector('[data-form=record]')).toBeNull();
+ expect(f.openSession).not.toHaveBeenCalled();expect((await f.service.records('decision-unavailable',{kind:'decision'})).total).toBe(0);
 });

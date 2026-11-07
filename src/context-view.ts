@@ -1,3 +1,4 @@
+import {menuButton} from './references';
 import {sessionLink} from './session-links';
 import {kanbanVerificationMode} from '@nestos/kanban/contracts';
 import {decisionActions} from './decision-actions';
@@ -23,18 +24,17 @@ export function recordLinks(ui: KanbanPresentation, page: KanbanRecordPage, boar
 export function sourcesView(ui: KanbanPresentation, sources: KanbanSourceRef[]): string {
     return sources.length ? `<ul>${sources.map(source => `<li><button type="button" data-session="${escapeAttr(source.sessionId)}">${escapeHTML(source.sessionId)}</button><small>${escapeHTML(source.messageId)} · ${escapeHTML(source.revision)} · ${escapeHTML(source.role)}</small></li>`).join('')}</ul>` : `<p>${escapeHTML(ui.text('noSources'))}</p>`;
 }
-export function recordForm(ui: KanbanPresentation, kind: KanbanProjectRecord['kind'], board: KanbanBoardSummary, itemId = '', resources: import('@nestos/kanban/contracts').KanbanRecordResource[] = []): string {
-    return `${panelHeader(ui, ui.text(kind === 'log' ? 'newLog' : 'newDecision'))}<form data-form="record">
-        <input type="hidden" name="kind" value="${kind}">${field(ui, 'title', 'name')}${textarea(ui, 'content', 'content')}${kind === 'decision' ? textarea(ui, 'rationale', 'rationale') + suggestionField({name: 'supersedes', label: 'supersedes', kind: 'decision'}) : ''}
-        ${kind === 'decision' && resources.length ? `<label>${escapeHTML(ui.text('recordResources'))}<select name="recordResources" multiple>${resources.map(resource => `<option value="${escapeAttr(JSON.stringify(resource.reference))}">${escapeHTML(resource.label)}</option>`).join('')}</select></label>` : ''}
-        ${kind==='decision'?decisionOptions(ui):''}${itemChoices(board, itemId)}<details><summary>${escapeHTML(ui.text('sources'))}</summary>${suggestionField({name: 'sourceSession', label: 'sourceSession', kind: 'session', manual: true})}${field(ui, 'sourceMessage', 'sourceMessage', '', false)}${field(ui, 'sourceRevision', 'sourceRevision', '', false)}</details><button>${escapeHTML(ui.text('save'))}</button></form>`;
+export function logForm(ui: KanbanPresentation, board: KanbanBoardSummary, itemId = ''): string {
+    return `${panelHeader(ui, ui.text('newLog'))}<form data-form="record">
+        <input type="hidden" name="kind" value="log">${field(ui, 'title', 'name')}${textarea(ui, 'content', 'content')}
+        ${itemChoices(board, itemId)}<details><summary>${escapeHTML(ui.text('sources'))}</summary>${suggestionField({name: 'sourceSession', label: 'sourceSession', kind: 'session', manual: true})}${field(ui, 'sourceMessage', 'sourceMessage', '', false)}${field(ui, 'sourceRevision', 'sourceRevision', '', false)}</details><button>${escapeHTML(ui.text('save'))}</button></form>`;
 }
 export function recordDetail(ui: KanbanPresentation, record: KanbanProjectRecord, board: KanbanBoardSummary, executions?: import('@nestos/kanban/contracts').KanbanRecordExecution[], controls = false): string {
-    const menu=controls&&record.kind==='decision'&&record.deletedAt===undefined?`${button(ui,'record-control-archive','archiveDecision')}${button(ui,'record-control-delete','deleteRecord')}<p>${escapeHTML(ui.text('recordCleanupHelp'))}</p>`:'';
+    const menu=controls&&record.kind==='decision'&&record.deletedAt===undefined?`${menuButton(ui,'record-control-archive','archiveDecision',ui.icons.archive)}${menuButton(ui,'record-control-delete','deleteRecord',ui.icons.delete)}`:'';
     return `${panelHeader(ui, record.title, board, record,menu)}${record.archivedAt!==undefined?`<p>${escapeHTML(ui.text('archive'))}</p>`:''}${record.deletedAt !== undefined ? `<p>${escapeHTML(ui.text('deletedHistory'))}</p>` : ''}
         <p>${escapeHTML(ui.text(record.kind))} · ${escapeHTML(ui.text(record.archivedAt!==undefined?'archive':record.status))} · ${escapeHTML(ui.text(record.origin))}</p>${record.activity ? '' : `<small>${escapeHTML(ui.text('recordId'))}: ${escapeHTML(record.id)}</small>`}<p>${escapeHTML(ui.text('author'))}: ${escapeHTML(record.author.id)} · ${escapeHTML(new Date(record.createdAt).toLocaleString())}</p>
-        ${record.discussionSessionId?sessionLink(ui,record.discussionSessionId,ui.text('enterDecisionSession')):''}${record.kind==='decision'?decisionOptionsSummary(ui,record):''}${record.completion==='automatic'?`<p class="kanban__automatic-badge">${escapeHTML(ui.text('automaticCompletion'))}</p>`:''}${decisionActions(ui,record,executions??[],controls)}<section data-record-sessions></section><section data-reference-links></section><section class="kanban__prose"><h4>${escapeHTML(ui.text('content'))}</h4><p>${escapeHTML(record.content)}</p>${record.rationale ? `<h4>${escapeHTML(ui.text('rationale'))}</h4><p>${escapeHTML(record.rationale)}</p>` : ''}</section>
-        ${record.status === 'draft' && !record.discussionSessionId ? `<div class="kanban__actions">${button(ui, 'confirm-record', 'confirmRecord')}${button(ui, 'reject-record', 'rejectRecord')}</div>` : ''}
+        ${record.discussionSessionId?sessionLink(ui,record.discussionSessionId,ui.text('enterDecisionSession')):''}${record.kind==='decision'?decisionOptionsSummary(ui,record):''}${record.completion==='automatic'?`<p class="kanban__automatic-badge">${escapeHTML(ui.text('automaticCompletion'))}</p>`:''}${decisionActions(ui,record,executions??[],controls)}${record.status === 'draft' && !record.discussionSessionId ? `<div class="kanban__actions" data-detail-actions>${button(ui, 'confirm-record', 'confirmRecord')}${button(ui, 'reject-record', 'rejectRecord')}</div>` : ''}<section data-record-sessions></section><section data-reference-links></section><section class="kanban__prose"><h4>${escapeHTML(ui.text('content'))}</h4><p>${escapeHTML(record.content)}</p>${record.rationale ? `<h4>${escapeHTML(ui.text('rationale'))}</h4><p>${escapeHTML(record.rationale)}</p>` : ''}</section>
+
 
         ${record.kind === 'decision' && record.status === 'confirmed' &&record.archivedAt===undefined && executions ? recordExecutionView(ui, board, executions) : ''}
         ${(record.externalRefs ?? []).map(ref => `<p>${escapeHTML(ref.system)}: ${escapeHTML(ref.id)}</p>`).join('')}
@@ -62,10 +62,6 @@ function itemChoices( board: KanbanBoardSummary, itemId: string): string {
     return suggestionField({name: 'itemIds', label: 'itemIds', kind: 'item', multiple: true, selected: selectedItems(board, itemId ? [itemId] : [])});
 }
 
-function decisionOptions(ui: KanbanPresentation): string {
-    return `<label>${escapeHTML(ui.text('verificationMode'))}<select name="verificationMode">${['full','quick','release','build','source'].map(mode=>`<option value="${mode}" ${mode==='quick'?'selected':''}>${escapeHTML(ui.text('verificationMode.'+mode))}</option>`).join('')}</select></label>
-        <p>${escapeHTML(ui.text('verificationModeHelp'))}</p><p>${escapeHTML(ui.text('automaticCompletionHelp'))}</p>`;
-}
 function decisionOptionsSummary(ui: KanbanPresentation, record: KanbanProjectRecord): string {
     return `<p>${escapeHTML(ui.text('verificationMode'))} · ${escapeHTML(ui.text('verificationMode.'+kanbanVerificationMode(record)))}</p>`;
 }
