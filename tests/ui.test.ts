@@ -393,3 +393,10 @@ it('reports an unavailable conversation capability instead of falling back to ma
  expect(f.root.textContent).toContain('DECISION_SESSION_UNAVAILABLE');expect(f.root.querySelector('[data-form=record]')).toBeNull();
  expect(f.openSession).not.toHaveBeenCalled();expect((await f.service.records('decision-unavailable',{kind:'decision'})).total).toBe(0);
 });
+it('shows the safe remote channel error instead of misclassifying it as storage failure',async()=>{
+ const f=await fixture();await f.service.create({id:'decision-path-error',title:'Board',scope:{kind:'system'},members:[{kind:'human',id:'person',responsibility:'Manage'}]});
+ Object.assign(f.service,{startRecordConversation:vi.fn(async()=>{throw Object.assign(Error('private native response'),{code:'EIO',remoteCode:'CHANNEL_WORKSPACE_INVALID',outcome:'not-committed'});})});
+ await f.view.openResource('/board/decision-path-error/@decision');await click(f.root,'[data-action=new-decision]');
+ expect(f.root.textContent).toContain('CHANNEL_WORKSPACE_INVALID');expect(f.root.textContent).not.toContain('(EIO)');
+ expect(f.root.textContent).not.toContain('private native response');expect(f.openSession).not.toHaveBeenCalled();
+});

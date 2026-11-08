@@ -924,7 +924,8 @@ export class KanbanWorkbench {
     }
 }
 function errorText(error: unknown, label: (key: string) => string, stage: string): string {
-    const code = (error as {outcome?: string})?.outcome === 'unknown' ? 'WRITE_OUTCOME_UNKNOWN' : (error as {code?: unknown})?.code;
+    const value = error as {outcome?: string; remoteCode?: unknown; code?: unknown};
+    const code = value?.outcome === 'unknown' ? 'WRITE_OUTCOME_UNKNOWN' : value?.remoteCode ?? value?.code;
     if (code === 'REVISION_CONFLICT' || code === 'CURSOR_STALE') return label('conflict');
     if (error instanceof Error && error.message === label('unsaved')) return error.message;
     const safe = typeof code === 'string' && /^[A-Z_]{1,80}$/.test(code) ? code : 'KANBAN_OPERATION_FAILED';
