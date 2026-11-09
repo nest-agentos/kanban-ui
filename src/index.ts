@@ -88,7 +88,7 @@ export class KanbanWorkbench {
     private readonly ui;
     private releaseNavigation?: () => void;
     private readonly windowMounts = new Map<HTMLElement, () => void>();
-    constructor(private readonly options: KanbanUIOptions, private readonly container?: HTMLElement) {this.ui = createRenderer({...options.presentation,settingsAvailable:!!options.service?.boardSettings});}
+    constructor(private readonly options: KanbanUIOptions, private readonly container?: HTMLElement) {this.ui = createRenderer({...options.presentation,settingsAvailable:!!options.openSettings||!!options.service?.boardSettings});}
     async start(): Promise<void> {
         const {sidebar, editor} = this.options, signal = this.abort.signal;
         sidebar?.classList.add('kanban__sidebar'); editor.classList.add('kanban');
@@ -712,8 +712,9 @@ export class KanbanWorkbench {
         }
         if (action === 'close-panel' || action === 'dismiss-panel') {await this.requestClose(action === 'close-panel'); return;}
         if (action === 'copy-reference' || action === 'copy-link' || action === 'copy-resource') {await this.ui.copyReference(target.closest<HTMLElement>('[data-action]')!); return;}
-        if(action==='board-settings' && this.board && this.options.service?.boardSettings){
-            const board=this.board,catalog=await this.options.service.boardSettings(board.id);
+        if(action==='board-settings' && this.board && (this.options.openSettings||this.options.service?.boardSettings)){
+            if(this.options.openSettings){await this.options.openSettings(this.board.id);return;}
+            const board=this.board,catalog=await this.options.service!.boardSettings!(board.id);
             if(this.abort.signal.aborted || this.boardId!==board.id)return;
             this.settingsEditor={boardId:board.id,revision:board.revision,values:structuredClone(board.settings??{}),catalog};
             this.itemId='';this.drawer.show(boardSettingsForm(this.options.presentation,board,catalog),'board-settings');this.dirty=true;return;
@@ -1056,3 +1057,5 @@ export {KanbanSuggestionPicker} from './suggestion-picker';
 export {decisionListPath} from './decision-navigation';
 export type {SuggestionField} from './suggestion-field';
 export type {KanbanUIOptions, KanbanPresentation, KanbanReviewGuidance} from './ports';
+
+export {boardSettingsFields} from './settings';

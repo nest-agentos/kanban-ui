@@ -289,3 +289,20 @@
 .kanban__decision-table-actions { display: flex; flex-direction: column; align-items: start; gap: 6px; }
 
 .kanban__operation-progress { padding: 8px 12px; border-inline-start: 3px solid var(--accent-color, #5272d0); background: var(--surface-secondary, #5272d00d); overflow-wrap: anywhere; }
+
+/* Shared board navigation and settings surfaces. */
+.kanban-sidebar { display: flex; flex-direction: column; min-height: 0; }
+.kanban-sidebar__list { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+
+.kanban-sidebar-controls { width: min(560px, calc(100vw - 24px)); max-width: none; max-height: calc(100dvh - 24px); box-sizing: border-box; overflow: auto; padding: 16px; border: 1px solid var(--kanban-border-color, #ddd); border-radius: 8px; color: var(--kanban-text-primary, #222); background: var(--kanban-bg-primary, #fff); }
+.kanban-sidebar-controls header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.kanban-sidebar-controls button, .kanban-sidebar-controls select { min-height: 44px; min-width: 44px; }
+.kanban-sidebar-controls select { width: 100%; }
+.kanban-sidebar-controls [role="status"] { white-space: pre-line; }
+.kanban-sidebar-controls__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.kanban-sidebar-controls__actions button { display: inline-flex; align-items: center; gap: 6px; }
+
+.kanban-sidebar-controls form { display: grid; gap: 12px; }
+.kanban-sidebar-controls form label { display: grid; gap: 4px; }
+
+.kanban-sidebar-controls [role="status"]:empty { display: none; }

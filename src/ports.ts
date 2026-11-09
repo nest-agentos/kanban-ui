@@ -14,6 +14,7 @@ export interface KanbanUIOptions {
     itemOperationsAvailable?(board: KanbanBoardSummary, item: KanbanItem): boolean;
     reviewGuidance?(board: KanbanBoardSummary, item: KanbanItem): KanbanReviewGuidance | undefined;
     service?: KanbanClient;
+    openSettings?(boardId:string):Promise<void>;
     /** Omit when the host owns shared workspace navigation. */
     sidebar?: HTMLElement;
     editor: HTMLElement;
