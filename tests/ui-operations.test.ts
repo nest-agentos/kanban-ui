@@ -103,3 +103,17 @@ it('confirms cancellation for the exact run and shows cancelling without cancell
  await vi.waitFor(()=>expect(f.editor.querySelector('[data-operation-progress=cancelling]')).not.toBeNull());expect(f.openSession).not.toHaveBeenCalled();
  expect(f.editor.querySelector<HTMLButtonElement>('[data-form=item-operation-cancel] button')!.disabled).toBe(true);
 });
+
+it('groups dependency chains separately and expands only actionable or unsettled steps',async()=>{
+ const f=await fixture();f.setState({revision:'steps',operations:[
+ {id:'accept',label:'Accept',state:'unavailable',enabled:false,dependsOn:['deploy']},
+ {id:'merge',label:'Merge',state:'unavailable',enabled:false,dependsOn:['analyze']},
+ {id:'build',label:'Build',state:'succeeded',enabled:true,dependsOn:[]},
+ {id:'deploy',label:'Replace',state:'ready',enabled:true,dependsOn:['build']},
+ {id:'analyze',label:'Analyze',state:'ready',enabled:true,dependsOn:[]}]});
+ f.editor.querySelector<HTMLButtonElement>('[data-action=refresh-item-operations]')!.click();
+ await vi.waitFor(()=>expect(f.editor.querySelector('[data-operation-group="build,deploy,accept"]')).not.toBeNull());
+ expect(f.editor.querySelector('[data-operation-group="analyze,merge"]')).not.toBeNull();
+ const details=(id:string)=>f.editor.querySelector<HTMLDetailsElement>('[data-operation-id='+id+'] > details')!;
+ expect(details('build').open).toBe(false);expect(details('accept').open).toBe(false);expect(details('deploy').open).toBe(true);expect(details('analyze').open).toBe(true);
+});

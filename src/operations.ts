@@ -4,19 +4,42 @@ import {escapeAttr, escapeHTML} from './html';
 import {sessionLink} from './session-links';
 export function itemOperationsView(ui: KanbanPresentation, view: KanbanItemOperations, sessionUrl?: (id: string) => string): string {
     return `${view.automatic?`<p class="kanban__automatic-badge">${escapeHTML(ui.text('automaticCompletion'))} · ${escapeHTML(ui.text(view.automatic.waitingForUser?'automaticWaitingReview':view.automatic.waitingForTarget?'automaticWaitingTarget':'operationAction.'+view.automatic.stage))}${view.automatic.code?` · ${escapeHTML(ui.text('errors.'+view.automatic.code))}`:''}</p>`:''}<button type="button" data-action="refresh-item-operations">${escapeHTML(ui.text('operationRefresh'))}</button><h4>${escapeHTML(ui.text('operationsTitle'))}</h4>
-        <ol class="kanban__operations">${view.operations.map(operation => operationCard(ui, view, operation, sessionUrl)).join('')}</ol>${waiverHistory(ui,view)}`;
+        ${operationGroups(view.operations).map(group=>`<section data-operation-group="${escapeAttr(group.map(row=>row.id).join(','))}"><p>${escapeHTML(group.map(row=>row.label).join(' → '))}</p><ol class="kanban__operations">${group.map(operation=>operationCard(ui,view,operation,sessionUrl)).join('')}</ol></section>`).join('')}${waiverHistory(ui,view)}`;
 }
+
+/** Group connected operations using the host's dependency projection. */
+function operationGroups(operations:KanbanItemOperation[]):KanbanItemOperation[][] {
+    const remaining=new Set(operations.map(row=>row.id)),groups:KanbanItemOperation[][]=[];
+    while(remaining.size){
+        const ids=connectedOperations(operations,remaining),pending=operations.filter(row=>ids.has(row.id)),ordered:KanbanItemOperation[]=[];
+        while(pending.length){const index=pending.findIndex(row=>!row.dependsOn?.some(id=>pending.some(candidate=>candidate.id===id)));
+            ordered.push(...pending.splice(index<0?0:index,1));}
+        groups.push(ordered);for(const id of ids)remaining.delete(id);
+    }
+    return groups;
+}
+
+function connectedOperations(operations:KanbanItemOperation[],remaining:Set<string>):Set<string> {
+    const ids=new Set([remaining.values().next().value!]);let count=0;
+    while(count!==ids.size){count=ids.size;for(const row of operations){
+        if(ids.has(row.id))for(const dependency of row.dependsOn??[])if(remaining.has(dependency))ids.add(dependency);
+        if(row.dependsOn?.some(id=>ids.has(id)))ids.add(row.id);
+    }}
+    return ids;
+}
+
 function operationCard(ui: KanbanPresentation, view: KanbanItemOperations, operation: KanbanItemOperation, url?: (id: string) => string): string {
     const historical=!!operation.waiver||operation.state==='cancelled';
     const reason = operation.code ? ui.text('errors.' + operation.code) : '';
-    return `<li data-operation-id="${escapeAttr(operation.id)}"><strong>${escapeHTML(operation.label)}</strong> · ${escapeHTML(ui.text('operationState.' + operation.state))}
+    const expanded=(operation.enabled&&operation.state!=='succeeded')||['running','unknown','cancelling','failed','cancelled'].includes(operation.state);
+    return `<li data-operation-id="${escapeAttr(operation.id)}"><details${expanded?' open':''}><summary><strong>${escapeHTML(operation.label)}</strong> · ${escapeHTML(ui.text('operationState.' + operation.state))}${operation.waiver?' · '+escapeHTML(ui.text(operation.waiver.cause==='direct'?'operationSkipDirect':'operationSkipDependency')):''}</summary>
         ${operation.waiver?`<p>${escapeHTML(ui.text(operation.waiver.cause==='direct'?'operationSkipDirect':'operationSkipDependency'))} · ${operation.waiver.cause==='dependency'?escapeHTML(ui.text('operationAction.'+operation.waiver.action))+' · ':''}${escapeHTML(operation.waiver.reason)}</p>`:''}${operation.reason ? `<p>${escapeHTML(operation.reason)}</p>` : ''}${operation.code ? `<p${historical?'':' role="alert"'}>${historical?escapeHTML(ui.text('operationPreviousFailure'))+' · ':''}${escapeHTML(reason.endsWith('errors.' + operation.code) ? operation.code : reason)}</p>` : ''}
         ${operation.progress?`<p class="kanban__operation-progress" role="status" aria-live="polite" data-operation-progress="${escapeAttr(operation.progress.stage)}">${escapeHTML(operation.progress.label)}${operation.progress.requestedAt?`<br>${escapeHTML(ui.text('operationRequestedAt'))} · <time datetime="${new Date(operation.progress.requestedAt).toISOString()}">${escapeHTML(new Date(operation.progress.requestedAt).toLocaleString())}</time>`:''}</p>`:''}
         ${operation.summary ? `<pre class="kanban__operation-summary">${escapeHTML(operation.summary)}</pre>` : ''}
         ${operation.sessionId ? sessionLink(ui, operation.sessionId, ui.text('operationSession'), url?.(operation.sessionId)) : ''}
         ${operation.hideRun?'':`<form data-form="item-operation" data-operation="${escapeAttr(operation.id)}" data-revision="${escapeAttr(view.revision)}">
         ${choices(ui,operation)}${operation.followUp?`<label><input type="checkbox" name="follow-up" value="${escapeAttr(operation.followUp.action)}">${escapeHTML(operation.followUp.label)} · ${escapeHTML(operation.followUp.confirmation)}</label>`:''}${operation.confirmation ? `<label><input type="checkbox" name="confirmed" required>${escapeHTML(operation.confirmation)}</label>` : ''}
-        <button type="submit"${operation.enabled ? '' : ' disabled'}>${escapeHTML(operation.runLabel??operation.label)}</button></form>`}${configuration(ui, view, operation)}${skipForm(ui,view,operation)}${cancelForm(ui,view,operation)}</li>`;
+        <button type="submit"${operation.enabled ? '' : ' disabled'}>${escapeHTML(operation.runLabel??operation.label)}</button></form>`}${configuration(ui, view, operation)}${skipForm(ui,view,operation)}${cancelForm(ui,view,operation)}</details></li>`;
 }
 function choices(ui: KanbanPresentation, operation: KanbanItemOperation): string {
     return (operation.fields ?? []).map(field => `<label>${escapeHTML(field.label)}<select name="choice-${escapeAttr(field.id)}" required>
