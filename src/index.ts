@@ -239,7 +239,7 @@ export class KanbanWorkbench {
     private async refreshActivity(generation: number): Promise<void> {
         if (this.unavailable) return;
         if(this.board&&(this.recordKind||this.recordId))await this.refreshAttention(generation);
-        if (this.item && this.itemId) {await Promise.all([this.loadExecutionSections(generation,this.item,this.itemArchived),this.childrenTotal?this.supplement('ui.item.children',generation,()=>this.showChildren(generation,this.childPageCursor),()=>{},'[data-children]'):undefined,(this.operations?.automatic?.state==='running'||this.operations?.operations.some(operation => ["running", "unknown"].includes(operation.state))) ? this.loadOperations(generation) : undefined]); return;}
+        if (this.item && this.itemId) {await Promise.all([this.loadExecutionSections(generation,this.item,this.itemArchived),this.childrenTotal?this.supplement('ui.item.children',generation,()=>this.showChildren(generation,this.childPageCursor),()=>{},'[data-children]'):undefined,(this.operations?.automatic?.state==='running'||this.operations?.operations.some(operation => ["running", "unknown","cancelling"].includes(operation.state))) ? this.loadOperations(generation) : undefined]); return;}
         if (!this.board || this.worktreeView || this.recordId || this.recordKind || !this.options.service?.queryActivity) return;
         await this.supplement('ui.activity', generation, () => this.options.service!.queryActivity!(this.boardId, this.query), page => {
             if (page.revision !== this.page?.revision) {this.invalid = true; this.refreshInBackground(); return;}
@@ -427,16 +427,16 @@ export class KanbanWorkbench {
             this.setSection('[data-item-operations]', itemOperationsView(this.options.presentation, view, this.options.sessionUrl));
         }, '[data-item-operations]');
     }
-    private async submitOperation(form: HTMLFormElement, data: FormData, binding: boolean, skip=false): Promise<void> {
+    private async submitOperation(form: HTMLFormElement, data: FormData, binding: boolean, skip=false, cancel=false): Promise<void> {
         const service = this.options.service!, action = form.dataset.operation!, itemId = this.item!.id;
         const request = {operationId: form.dataset.resourceId!, itemId, action, expectedRevision: form.dataset.revision!};
         const entry = this.operations?.operations.find(operation => operation.id === action);
-        this.operationStage = binding ? 'ui.operation.bind' : skip?'ui.operation.skip':'ui.operation.start';
-        const feedback=operationFeedback(form,this.options.presentation,entry?.label??this.ui.label(binding?'operationConfigure':skip?'operationSkip':'operationsTitle'));
+        this.operationStage = binding ? 'ui.operation.bind' : cancel?'ui.operation.cancel':skip?'ui.operation.skip':'ui.operation.start';
+        const feedback=operationFeedback(form,this.options.presentation,cancel||skip?this.ui.label(cancel?'operationCancel':'operationSkip')+' · '+(entry?.label??action):entry?.label??this.ui.label(binding?'operationConfigure':'operationsTitle'));
         let view:KanbanItemOperations;
         try {
             view = binding ? await service.bindItemOperation!(this.boardId, {...request, target: JSON.parse(value(data, 'target'))})
-            : await service.runItemOperation!(this.boardId, {...request,confirmed:data.has('confirmed'),...(skip?{action:'skip',skip:{action,reason:value(data,'skip-reason'),affected:JSON.parse(form.dataset.affected!)}}:{}),...(data.has('follow-up')?{followUp:value(data,'follow-up')} : {}),
+            : await service.runItemOperation!(this.boardId, {...request,confirmed:data.has('confirmed'),...(cancel?{action:'cancel',cancel:{runId:form.dataset.runId!}}:{}),...(skip?{action:'skip',skip:{action,reason:value(data,'skip-reason'),affected:JSON.parse(form.dataset.affected!)}}:{}),...(data.has('follow-up')?{followUp:value(data,'follow-up')} : {}),
                 selections: Object.fromEntries((entry?.fields ?? []).map(field => [field.id, value(data, 'choice-' + field.id)]))});
         } catch(error){feedback.fail(errorText(error,this.ui.label,this.operationStage));throw error;}
         finally{feedback.finish();}
@@ -444,8 +444,8 @@ export class KanbanWorkbench {
         this.setSection('[data-item-operations]', itemOperationsView(this.options.presentation, view, this.options.sessionUrl));
         this.options.changed?.();
         const result = view.operations.find(operation => operation.id === action);
-        if (!binding && (result?.state === 'succeeded'||result?.state==='skipped')) await this.refresh();
-        if (!binding && !skip && entry?.openSessionOnRun && result?.sessionId) await this.options.openSession(result.sessionId);
+        if (!binding && (result?.state === 'succeeded'||result?.state==='skipped'||result?.state==='cancelled')) await this.refresh();
+        if (!binding && !skip && !cancel && entry?.openSessionOnRun && result?.sessionId) await this.options.openSession(result.sessionId);
     }
     private loadReferenceSection(generation: number, item: KanbanItem, skip?: Set<string>): void {
         void this.supplement('ui.item.references', generation, () => this.showReferenceLinks(item.externalRefs ?? [], generation, skip), () => {}, '[data-reference-links]');
@@ -848,7 +848,7 @@ export class KanbanWorkbench {
             if(JSON.stringify(this.decisionOperation.resources)!==JSON.stringify(resources)||JSON.stringify(this.decisionOperation.primaryResource)!==JSON.stringify(primaryResource))throw Object.assign(new Error('Frozen selection changed'),{code:'DECISION_PROJECT_SELECTION_FROZEN'});
             await this.createDecisionConversation();return;
         }
-        if (kind === 'item-operation' || kind === 'operation-binding'||kind==='item-operation-skip') {await this.submitOperation(form, data, kind === 'operation-binding',kind==='item-operation-skip'); return;}
+        if (kind === 'item-operation' || kind === 'operation-binding'||kind==='item-operation-skip'||kind==='item-operation-cancel') {await this.submitOperation(form, data, kind === 'operation-binding',kind==='item-operation-skip',kind==='item-operation-cancel'); return;}
         if (kind === 'reference') {await this.openReference(value(data, 'reference')); return;}
         if (kind === 'filter') {
             if (this.dirty) throw new Error(this.ui.label('unsaved'));

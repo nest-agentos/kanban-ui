@@ -7,15 +7,16 @@ export function itemOperationsView(ui: KanbanPresentation, view: KanbanItemOpera
         <ol class="kanban__operations">${view.operations.map(operation => operationCard(ui, view, operation, sessionUrl)).join('')}</ol>${waiverHistory(ui,view)}`;
 }
 function operationCard(ui: KanbanPresentation, view: KanbanItemOperations, operation: KanbanItemOperation, url?: (id: string) => string): string {
+    const historical=!!operation.waiver||operation.state==='cancelled';
     const reason = operation.code ? ui.text('errors.' + operation.code) : '';
     return `<li data-operation-id="${escapeAttr(operation.id)}"><strong>${escapeHTML(operation.label)}</strong> · ${escapeHTML(ui.text('operationState.' + operation.state))}
-        ${operation.waiver?`<p>${escapeHTML(ui.text(operation.waiver.cause==='direct'?'operationSkipDirect':'operationSkipDependency'))} · ${operation.waiver.cause==='dependency'?escapeHTML(ui.text('operationAction.'+operation.waiver.action))+' · ':''}${escapeHTML(operation.waiver.reason)}</p>`:''}${operation.reason ? `<p>${escapeHTML(operation.reason)}</p>` : ''}${operation.code ? `<p${operation.waiver?'':' role="alert"'}>${operation.waiver?escapeHTML(ui.text('operationPreviousFailure'))+' · ':''}${escapeHTML(reason.endsWith('errors.' + operation.code) ? operation.code : reason)}</p>` : ''}
+        ${operation.waiver?`<p>${escapeHTML(ui.text(operation.waiver.cause==='direct'?'operationSkipDirect':'operationSkipDependency'))} · ${operation.waiver.cause==='dependency'?escapeHTML(ui.text('operationAction.'+operation.waiver.action))+' · ':''}${escapeHTML(operation.waiver.reason)}</p>`:''}${operation.reason ? `<p>${escapeHTML(operation.reason)}</p>` : ''}${operation.code ? `<p${historical?'':' role="alert"'}>${historical?escapeHTML(ui.text('operationPreviousFailure'))+' · ':''}${escapeHTML(reason.endsWith('errors.' + operation.code) ? operation.code : reason)}</p>` : ''}
         ${operation.progress?`<p class="kanban__operation-progress" role="status" aria-live="polite" data-operation-progress="${escapeAttr(operation.progress.stage)}">${escapeHTML(operation.progress.label)}${operation.progress.requestedAt?`<br>${escapeHTML(ui.text('operationRequestedAt'))} · <time datetime="${new Date(operation.progress.requestedAt).toISOString()}">${escapeHTML(new Date(operation.progress.requestedAt).toLocaleString())}</time>`:''}</p>`:''}
         ${operation.summary ? `<pre class="kanban__operation-summary">${escapeHTML(operation.summary)}</pre>` : ''}
         ${operation.sessionId ? sessionLink(ui, operation.sessionId, ui.text('operationSession'), url?.(operation.sessionId)) : ''}
         ${operation.hideRun?'':`<form data-form="item-operation" data-operation="${escapeAttr(operation.id)}" data-revision="${escapeAttr(view.revision)}">
         ${choices(ui,operation)}${operation.followUp?`<label><input type="checkbox" name="follow-up" value="${escapeAttr(operation.followUp.action)}">${escapeHTML(operation.followUp.label)} · ${escapeHTML(operation.followUp.confirmation)}</label>`:''}${operation.confirmation ? `<label><input type="checkbox" name="confirmed" required>${escapeHTML(operation.confirmation)}</label>` : ''}
-        <button type="submit"${operation.enabled ? '' : ' disabled'}>${escapeHTML(operation.runLabel??operation.label)}</button></form>`}${configuration(ui, view, operation)}${skipForm(ui,view,operation)}</li>`;
+        <button type="submit"${operation.enabled ? '' : ' disabled'}>${escapeHTML(operation.runLabel??operation.label)}</button></form>`}${configuration(ui, view, operation)}${skipForm(ui,view,operation)}${cancelForm(ui,view,operation)}</li>`;
 }
 function choices(ui: KanbanPresentation, operation: KanbanItemOperation): string {
     return (operation.fields ?? []).map(field => `<label>${escapeHTML(field.label)}<select name="choice-${escapeAttr(field.id)}" required>
@@ -38,4 +39,13 @@ function skipForm(ui:KanbanPresentation,view:KanbanItemOperations,operation:Kanb
 function waiverHistory(ui:KanbanPresentation,view:KanbanItemOperations):string {
     const history=view.waiverHistory??view.waivers;if(!history?.length)return '';
     return `${view.waivers?.length?`<p role="status">${escapeHTML(ui.text(view.acceptance?.outcome==='waived'?'operationAcceptanceWaived':'operationHasWaivers'))}</p>`:''}<details><summary>${escapeHTML(ui.text('operationWaiverHistory'))}</summary>${history.map(row=>`<section><strong>${escapeHTML(ui.text('operationAction.'+row.action))}</strong><p>${escapeHTML(row.reason)}</p><p>${escapeHTML(row.actor.id??row.actor.agentId??'')} · <time datetime="${new Date(row.at).toISOString()}">${escapeHTML(new Date(row.at).toLocaleString())}</time></p><code>${escapeHTML(row.id)} · ${escapeHTML(row.dispatchId)}</code><ul>${row.operations.map(op=>`<li>${escapeHTML(ui.text('operationAction.'+op.id))} · ${escapeHTML(ui.text(op.cause==='direct'?'operationSkipDirect':'operationSkipDependency'))} · ${escapeHTML(ui.text('operationState.'+op.previousState))}${op.previousRunId?` · <code>${escapeHTML(op.previousRunId)}</code>`:''}</li>`).join('')}</ul></section>`).join('')}</details>`;
+}
+
+function cancelForm(ui:KanbanPresentation,view:KanbanItemOperations,operation:KanbanItemOperation):string {
+    const cancel=operation.cancel;if(!cancel||['cancelled','not-required'].includes(cancel.state??''))return '';
+    const pending=['requested','accepted','unknown'].includes(cancel.state??'');
+    return `<form data-form="item-operation-cancel" data-operation="${escapeAttr(operation.id)}" data-run-id="${escapeAttr(cancel.runId)}" data-revision="${escapeAttr(view.revision)}"${cancel.operationId&&cancel.state!=='failed'?` data-resource-id="${escapeAttr(cancel.operationId)}"`:''}>
+        ${pending?'':`<label><input type="checkbox" name="confirmed" required${cancel.enabled?'':' disabled'}>${escapeHTML(ui.text('operationCancelConfirm'))}</label>`}
+        <button type="submit"${cancel.enabled?'':' disabled'}>${escapeHTML(ui.text(pending?'operationState.cancelling':'operationCancel'))}</button>
+        ${cancel.reason?`<p>${escapeHTML(cancel.reason)}</p>`:''}${cancel.code?`<p role="alert">${escapeHTML(ui.text('errors.'+cancel.code))}</p>`:''}</form>`;
 }

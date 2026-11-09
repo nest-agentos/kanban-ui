@@ -92,3 +92,14 @@ it('retains an actionable local error, restores buttons and retries with the ori
  button.click();await vi.waitFor(()=>expect(f.service.runItemOperation).toHaveBeenCalledTimes(2));
  expect(vi.mocked(f.service.runItemOperation!).mock.calls[1][1].operationId).toBe(original);
 });
+it('confirms cancellation for the exact run and shows cancelling without cancelling the task',async()=>{
+ const f=await fixture();f.setState({revision:'cancel-revision',operations:[{id:'build',label:'Build',state:'running',enabled:false,runId:'original-build',cancel:{runId:'original-build',enabled:true}}]});
+ f.editor.querySelector<HTMLButtonElement>('[data-action=refresh-item-operations]')!.click();await vi.waitFor(()=>expect(f.editor.querySelector('[data-form=item-operation-cancel]')).not.toBeNull());
+ vi.mocked(f.service.runItemOperation!).mockResolvedValueOnce({revision:'cancel-pending',operations:[{id:'build',label:'Build',state:'cancelling',enabled:false,cancel:{runId:'original-build',operationId:'cancel-request',enabled:false,state:'accepted'},progress:{stage:'cancelling',label:'Waiting for stop evidence'}}]});
+ const form=f.editor.querySelector<HTMLFormElement>('[data-form=item-operation-cancel]')!;
+ expect(form.querySelector<HTMLInputElement>('[name=confirmed]')!.required).toBe(true);form.querySelector<HTMLInputElement>('[name=confirmed]')!.checked=true;form.requestSubmit();
+ await vi.waitFor(()=>expect(f.service.runItemOperation).toHaveBeenCalledOnce());
+ expect(f.service.runItemOperation).toHaveBeenCalledWith('work',expect.objectContaining({action:'cancel',cancel:{runId:'original-build'},expectedRevision:'cancel-revision',confirmed:true}));
+ await vi.waitFor(()=>expect(f.editor.querySelector('[data-operation-progress=cancelling]')).not.toBeNull());expect(f.openSession).not.toHaveBeenCalled();
+ expect(f.editor.querySelector<HTMLButtonElement>('[data-form=item-operation-cancel] button')!.disabled).toBe(true);
+});
