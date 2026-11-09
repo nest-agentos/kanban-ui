@@ -12,7 +12,7 @@ import {executionFilter} from './session-view';
 export const states: KanbanItem['status'][] = ['proposed', 'backlog', 'open', 'claimed', 'review', 'completed', 'cancelled'];
 export const button = (ui: KanbanPresentation, action: string, key: string, primary = false) => `<button type="button"${primary ? ' class="kanban__primary"' : ''} data-action="${escapeAttr(action)}">${escapeHTML(ui.text(key))}</button>`;
 export function contextTabs(ui: KanbanPresentation, active = 'board',attention?:KanbanBoardSummary['attention'],resources=false): string {
-    return `<nav class="kanban__context-tabs" aria-label="${escapeAttr(ui.text('recordContext'))}">${[['board', 'tabBoard'], ['log', 'tabLog'], ['decision', 'tabDecision'],...(resources?[['worktrees','worktrees']]:[])].map(([value, key]) =>
+    return `<nav class="kanban__context-tabs" aria-label="${escapeAttr(ui.text('recordContext'))}">${[['decision', 'tabDecision'], ['board', 'tabBoard'], ['log', 'tabLog'],...(resources?[['worktrees','worktrees']]:[])].map(([value, key]) =>
         `<button type="button" data-context="${value}" ${active === value ? 'aria-current="page"' : ''}>${escapeHTML(ui.text(key))}<span class="kanban__attention" data-context-count="${value}" ${(attention?.[value as 'board'|'decision'|'log']??0)>0?'':'hidden'} title="${escapeAttr(ui.text('needsAttention'))}">${attention?.[value as 'board'|'decision'|'log']??0}</span></button>`).join('')}</nav>`;
 }
 export function field(ui: KanbanPresentation, name: string, key: string, value = '', required = true, type = 'text'): string {
@@ -36,7 +36,7 @@ export function referenceLookup(ui: KanbanPresentation): string {
 }
 export function boardHeader(ui: KanbanPresentation, board: KanbanBoardSummary, active = 'board', automation = false, stopAvailable = false): string {
     const [action, key] = active === 'log' ? ['new-log', 'newLog'] : active === 'decision' ? ['new-decision', 'newDecision'] : ['new-item', 'newItem'];
-    const actions = `${board.lifecycle||active==='worktrees' ? '' : `<div class="kanban__mobile-create">${button(ui, action, key)}</div>`}${stopAvailable && !board.lifecycle ? button(ui,'cancel-board','cancelBoard') : ''}${automation && !board.lifecycle ? button(ui, 'automation', 'automationTitle') : ''}`;
+    const actions = `${board.lifecycle||active==='worktrees' ? '' : `<div class="kanban__mobile-create">${button(ui, action, key)}</div>`}${stopAvailable && !board.lifecycle ? button(ui,'cancel-board','cancelBoard') : ''}${automation && !board.lifecycle ? button(ui, 'automation', 'automationTitle') : ''}${ui.settingsAvailable&&!board.lifecycle?button(ui,'board-settings','settingsTitle'):''}`;
     return `<header class="kanban__page-header" data-titlebar><span class="kanban__navigation" data-navigation></span><div class="kanban__board-heading"><h2 data-titlebar-title title="${escapeAttr(board.title)}">${escapeHTML(board.title)}</h2></div>
         <div class="kanban__header-actions"><span class="kanban__desktop-create">${board.lifecycle||active==='worktrees' ? '' : button(ui, action, key, true)}</span><span class="kanban__window-navigation" data-window-navigation></span><button type="button" class="kanban__icon-button" data-action="refresh" data-titlebar-action title="${escapeAttr(ui.text('refresh'))}" aria-label="${escapeAttr(ui.text('refresh'))}">${ui.icons.refreshView}</button>${referenceMenu(ui, board, undefined, actions)}</div></header>`;
 }

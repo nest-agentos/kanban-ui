@@ -1,3 +1,4 @@
+import {decisionFailure} from './decision-conversations';
 import {menuButton} from './references';
 import {sessionLink} from './session-links';
 import type {KanbanTaskProjection} from '@nestos/kanban/contracts';
@@ -37,5 +38,7 @@ function taskReason(ui: KanbanPresentation, reason: string, items: Array<{id: st
         return ui.text('taskReason.'+dependency[1])+' · '+(title??dependency[2]);
     }
     const key = 'taskReason.' + reason, value = ui.text(key);
-    return value === key || value === 'kanban.' + key ? ui.text('taskReason.DIAGNOSTIC_REQUIRED')+' · '+reason : value;
+    if(value!==key&&value!=='kanban.'+key)return value;
+    const specific=decisionFailure(ui,reason);
+    return specific===reason?ui.text('taskReason.DIAGNOSTIC_REQUIRED')+' · '+reason:specific;
 }

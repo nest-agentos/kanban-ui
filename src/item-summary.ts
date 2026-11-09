@@ -1,11 +1,12 @@
 import {kanbanReference,type KanbanBoardSummary,type KanbanItemSummary} from '@nestos/kanban/contracts';
 import type {KanbanPresentation} from './ports';
 import {escapeHTML,escapeAttr} from './html';
+import {resourceSummary} from './decision-resources';
 
 export function itemMetadata(ui:KanbanPresentation,item:KanbanItemSummary,board?:KanbanBoardSummary):string {
     const fields=[...(item.planning.execution==='children'?[]:[['owner',item.assignee?.id??ui.text('unassigned')]]),['itemCreatedAt',date(item.createdAt)]];
     const plan=[`P${item.planning.priority}`,item.planning.area,item.planning.milestone].filter(Boolean).join(' · ');
-    return `${itemLineage(ui,item,board)}${groupStatusCounts(ui,item)}<div class="kanban__card-meta"><small>${escapeHTML(plan)}${item.progress&&item.planning.execution!=='children'?' · '+item.progress.completed+'/'+item.progress.total:''}</small>${fields.map(([key,value])=>`<small>${escapeHTML(ui.text(key))} · ${escapeHTML(value)}</small>`).join('')}</div>`;
+    return `${itemLineage(ui,item,board)}${resourceSummary(ui,item.externalRefs)}${groupStatusCounts(ui,item)}<div class="kanban__card-meta"><small>${escapeHTML(plan)}${item.progress&&item.planning.execution!=='children'?' · '+item.progress.completed+'/'+item.progress.total:''}</small>${fields.map(([key,value])=>`<small>${escapeHTML(ui.text(key))} · ${escapeHTML(value)}</small>`).join('')}</div>`;
 }
 export function date(value?:number):string {return value===undefined?'—':new Date(value).toLocaleString();}
 
