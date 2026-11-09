@@ -124,3 +124,32 @@ it('explains a proven workspace admission rejection as not started and permits e
  form.querySelector<HTMLButtonElement>('button')!.click();await vi.waitFor(()=>expect(form.querySelector('[data-operation-submit-status]')?.textContent).toContain('operationNotStarted'));
  expect(form.textContent).not.toContain('operationSubmitFailed');expect(form.querySelector<HTMLButtonElement>('button')!.disabled).toBe(false);
 });
+
+it('shows four stages and keeps an uncertain submission linked to its exact original Session',async()=>{
+ const f=await fixture();f.setState({revision:'four',operations:[
+ {id:'build',label:'Build',state:'succeeded',enabled:false,group:{id:'build',label:'构建'}},
+ {id:'deploy',label:'Replace',state:'succeeded',enabled:false,group:{id:'deploy',label:'替换'}},
+ {id:'accept',label:'Accept',state:'succeeded',enabled:false,group:{id:'accept',label:'验收'}},
+ {id:'analyze',label:'Analyze plan',state:'unknown',enabled:false,sessionId:'/native/original',progress:{stage:'reconciling',label:'核对原执行'},group:{id:'merge',label:'提交'},cancel:{runId:'analysis-run',enabled:true,affected:[{id:'analyze',label:'Analyze',group:{id:'merge',label:'提交'}},{id:'merge',label:'Merge',group:{id:'merge',label:'提交'}},{id:'cleanup',label:'Cleanup',group:{id:'merge',label:'提交'}}]}},
+ {id:'merge',label:'Confirm Git merge',state:'unavailable',enabled:false,group:{id:'merge',label:'提交'}}]});
+ f.editor.querySelector<HTMLButtonElement>('[data-action=refresh-item-operations]')!.click();
+ await vi.waitFor(()=>expect(f.editor.querySelector('[data-operation-progress=reconciling]')).not.toBeNull());
+ expect(f.editor.querySelectorAll('[data-operation-group]')).toHaveLength(4);
+ expect(f.editor.querySelector('[data-operation-id=merge]')).toBeNull();
+ const section=f.editor.querySelector('[data-operation-group="analyze,merge"]')!;
+ expect(section.textContent).toContain('提交');expect(section.querySelectorAll('[data-form=item-operation-cancel] li')).toHaveLength(1);
+ section.querySelector<HTMLButtonElement>('[data-session="/native/original"]')!.click();
+ await vi.waitFor(()=>{expect(f.openSession).toHaveBeenCalledWith('/native/original');expect(f.editor.hasAttribute('aria-busy')).toBe(false);});
+ const cancel=f.editor.querySelector<HTMLFormElement>('[data-form=item-operation-cancel]')!;
+ cancel.querySelector<HTMLInputElement>('[name=confirmed]')!.checked=true;cancel.requestSubmit();
+ await vi.waitFor(()=>expect(f.service.runItemOperation).toHaveBeenCalledWith('work',expect.objectContaining({action:'cancel',cancel:{runId:'analysis-run'}})));
+});
+it('routes a submission cleanup retry to cleanup instead of repeating Git merge',async()=>{
+ const f=await fixture();f.setState({revision:'cleanup',operations:[
+ {id:'analyze',label:'Analyze',state:'succeeded',enabled:false,group:{id:'merge',label:'提交'}},
+ {id:'merge',label:'Cleanup',state:'failed',enabled:true,runAction:'cleanup',runLabel:'Retry cleanup',group:{id:'merge',label:'提交'}}]});
+ f.editor.querySelector<HTMLButtonElement>('[data-action=refresh-item-operations]')!.click();
+ await vi.waitFor(()=>expect(f.editor.querySelector('[data-operation=cleanup]')).not.toBeNull());
+ f.editor.querySelector<HTMLButtonElement>('[data-operation=cleanup] button')!.click();
+ await vi.waitFor(()=>expect(f.service.runItemOperation).toHaveBeenCalledWith('work',expect.objectContaining({action:'cleanup'})));
+});
