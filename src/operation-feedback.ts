@@ -9,7 +9,7 @@ export function operationFeedback(form:HTMLFormElement,ui:KanbanPresentation,lab
     status.textContent=label+' · '+ui.text('operationSubmitting');form.append(status);form.setAttribute('aria-busy','true');
     for(const {button} of buttons)button.disabled=true;
     return {
-        fail(message:string){status.setAttribute('role','alert');status.textContent=ui.text('operationSubmitFailed')+' · '+message;},
+        fail(message:string,notStarted=false){status.setAttribute('role','alert');status.textContent=ui.text(notStarted?'operationNotStarted':'operationSubmitFailed')+' · '+message;},
         finish(){form.removeAttribute('aria-busy');for(const {button,disabled} of buttons)button.disabled=disabled;},
     };
 }

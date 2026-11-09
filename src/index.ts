@@ -438,7 +438,7 @@ export class KanbanWorkbench {
             view = binding ? await service.bindItemOperation!(this.boardId, {...request, target: JSON.parse(value(data, 'target'))})
             : await service.runItemOperation!(this.boardId, {...request,confirmed:data.has('confirmed'),...(cancel?{action:'cancel',cancel:{runId:form.dataset.runId!}}:{}),...(skip?{action:'skip',skip:{action,reason:value(data,'skip-reason'),affected:JSON.parse(form.dataset.affected!)}}:{}),...(data.has('follow-up')?{followUp:value(data,'follow-up')} : {}),
                 selections: Object.fromEntries((entry?.fields ?? []).map(field => [field.id, value(data, 'choice-' + field.id)]))});
-        } catch(error){feedback.fail(errorText(error,this.ui.label,this.operationStage));throw error;}
+        } catch(error){feedback.fail(errorText(error,this.ui.label,this.operationStage),(error as {code?:string})?.code==='OPERATION_WORKSPACE_BUSY');throw error;}
         finally{feedback.finish();}
         this.dirty = false; this.operations = view; this.options.committed?.();
         this.setSection('[data-item-operations]', itemOperationsView(this.options.presentation, view, this.options.sessionUrl));

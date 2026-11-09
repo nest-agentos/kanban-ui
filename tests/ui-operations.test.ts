@@ -117,3 +117,10 @@ it('groups dependency chains separately and expands only actionable or unsettled
  const details=(id:string)=>f.editor.querySelector<HTMLDetailsElement>('[data-operation-id='+id+'] > details')!;
  expect(details('build').open).toBe(false);expect(details('accept').open).toBe(false);expect(details('deploy').open).toBe(true);expect(details('analyze').open).toBe(true);
 });
+
+it('explains a proven workspace admission rejection as not started and permits explicit retry',async()=>{
+ const f=await fixture();vi.mocked(f.service.runItemOperation!).mockRejectedValueOnce(Object.assign(new Error('busy'),{code:'OPERATION_WORKSPACE_BUSY'}));
+ const form=f.editor.querySelector<HTMLFormElement>('[data-form=item-operation][data-operation=analyze]')!;
+ form.querySelector<HTMLButtonElement>('button')!.click();await vi.waitFor(()=>expect(form.querySelector('[data-operation-submit-status]')?.textContent).toContain('operationNotStarted'));
+ expect(form.textContent).not.toContain('operationSubmitFailed');expect(form.querySelector<HTMLButtonElement>('button')!.disabled).toBe(false);
+});
