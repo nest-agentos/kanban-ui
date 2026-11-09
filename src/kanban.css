@@ -287,3 +287,5 @@
 .kanban__decision-status { display: inline-block; font-weight: 600; }
 .kanban__decision-table tr[data-decision-state=error] .kanban__decision-status, .kanban__decision-table tr[data-decision-state="conversation.error"] .kanban__decision-status { color: var(--kanban-color-danger, #b91c1c); }
 .kanban__decision-table-actions { display: flex; flex-direction: column; align-items: start; gap: 6px; }
+
+.kanban__operation-progress { padding: 8px 12px; border-inline-start: 3px solid var(--accent-color, #5272d0); background: var(--surface-secondary, #5272d00d); overflow-wrap: anywhere; }

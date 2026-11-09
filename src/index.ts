@@ -1,3 +1,4 @@
+import {operationFeedback} from './operation-feedback';
 import {boardSettingsForm} from './settings';
 import {decisionFailure} from './decision-conversations';
 import {readDecisionTablePage} from './decision-table-data';
@@ -426,20 +427,25 @@ export class KanbanWorkbench {
             this.setSection('[data-item-operations]', itemOperationsView(this.options.presentation, view, this.options.sessionUrl));
         }, '[data-item-operations]');
     }
-    private async submitOperation(form: HTMLFormElement, data: FormData, binding: boolean): Promise<void> {
+    private async submitOperation(form: HTMLFormElement, data: FormData, binding: boolean, skip=false): Promise<void> {
         const service = this.options.service!, action = form.dataset.operation!, itemId = this.item!.id;
         const request = {operationId: form.dataset.resourceId!, itemId, action, expectedRevision: form.dataset.revision!};
         const entry = this.operations?.operations.find(operation => operation.id === action);
-        this.operationStage = binding ? 'ui.operation.bind' : 'ui.operation.start';
-        const view = binding ? await service.bindItemOperation!(this.boardId, {...request, target: JSON.parse(value(data, 'target'))})
-            : await service.runItemOperation!(this.boardId, {...request,confirmed:data.has('confirmed'),...(data.has('follow-up')?{followUp:value(data,'follow-up')} : {}),
+        this.operationStage = binding ? 'ui.operation.bind' : skip?'ui.operation.skip':'ui.operation.start';
+        const feedback=operationFeedback(form,this.options.presentation,entry?.label??this.ui.label(binding?'operationConfigure':skip?'operationSkip':'operationsTitle'));
+        let view:KanbanItemOperations;
+        try {
+            view = binding ? await service.bindItemOperation!(this.boardId, {...request, target: JSON.parse(value(data, 'target'))})
+            : await service.runItemOperation!(this.boardId, {...request,confirmed:data.has('confirmed'),...(skip?{action:'skip',skip:{action,reason:value(data,'skip-reason'),affected:JSON.parse(form.dataset.affected!)}}:{}),...(data.has('follow-up')?{followUp:value(data,'follow-up')} : {}),
                 selections: Object.fromEntries((entry?.fields ?? []).map(field => [field.id, value(data, 'choice-' + field.id)]))});
+        } catch(error){feedback.fail(errorText(error,this.ui.label,this.operationStage));throw error;}
+        finally{feedback.finish();}
         this.dirty = false; this.operations = view; this.options.committed?.();
         this.setSection('[data-item-operations]', itemOperationsView(this.options.presentation, view, this.options.sessionUrl));
         this.options.changed?.();
         const result = view.operations.find(operation => operation.id === action);
-        if (!binding && result?.state === 'succeeded') await this.refresh();
-        if (!binding && entry?.openSessionOnRun && result?.sessionId) await this.options.openSession(result.sessionId);
+        if (!binding && (result?.state === 'succeeded'||result?.state==='skipped')) await this.refresh();
+        if (!binding && !skip && entry?.openSessionOnRun && result?.sessionId) await this.options.openSession(result.sessionId);
     }
     private loadReferenceSection(generation: number, item: KanbanItem, skip?: Set<string>): void {
         void this.supplement('ui.item.references', generation, () => this.showReferenceLinks(item.externalRefs ?? [], generation, skip), () => {}, '[data-reference-links]');
@@ -842,7 +848,7 @@ export class KanbanWorkbench {
             if(JSON.stringify(this.decisionOperation.resources)!==JSON.stringify(resources)||JSON.stringify(this.decisionOperation.primaryResource)!==JSON.stringify(primaryResource))throw Object.assign(new Error('Frozen selection changed'),{code:'DECISION_PROJECT_SELECTION_FROZEN'});
             await this.createDecisionConversation();return;
         }
-        if (kind === 'item-operation' || kind === 'operation-binding') {await this.submitOperation(form, data, kind === 'operation-binding'); return;}
+        if (kind === 'item-operation' || kind === 'operation-binding'||kind==='item-operation-skip') {await this.submitOperation(form, data, kind === 'operation-binding',kind==='item-operation-skip'); return;}
         if (kind === 'reference') {await this.openReference(value(data, 'reference')); return;}
         if (kind === 'filter') {
             if (this.dirty) throw new Error(this.ui.label('unsaved'));

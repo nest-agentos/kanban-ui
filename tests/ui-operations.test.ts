@@ -57,3 +57,38 @@ it('binds a published Flow through the configuration form without starting it', 
     await vi.waitFor(() => expect(f.service.bindItemOperation).toHaveBeenCalledWith('work', expect.objectContaining({action: 'deploy', itemId: 'one', expectedRevision: 'configure', target: reference})));
     expect(f.service.runItemOperation).not.toHaveBeenCalled();
 });
+it('previews every dependent skip, requires a reason and confirmation, and sends the frozen impact list',async()=>{
+    const f=await fixture();
+    f.setState({revision:'skip-version',operations:[{id:'deploy',label:'Deploy',state:'failed',enabled:false,skip:{affected:[{id:'deploy',label:'Deploy'},{id:'accept',label:'Acceptance'},{id:'merge',label:'Merge'},{id:'cleanup',label:'Cleanup'}]}}]});
+    f.editor.querySelector<HTMLButtonElement>('[data-action=refresh-item-operations]')!.click();
+    await vi.waitFor(()=>expect(f.editor.querySelector('[data-form=item-operation-skip]')).not.toBeNull());
+    const form=f.editor.querySelector<HTMLFormElement>('[data-form=item-operation-skip]')!;
+    expect(form.textContent).toContain('Acceptance');expect(form.textContent).toContain('Cleanup');
+    expect(form.querySelector<HTMLTextAreaElement>('textarea')!.required).toBe(true);
+    expect(form.querySelector<HTMLInputElement>('[name=confirmed]')!.required).toBe(true);
+    form.querySelector<HTMLTextAreaElement>('textarea')!.value='Human waiver';form.querySelector<HTMLInputElement>('[name=confirmed]')!.checked=true;
+    form.requestSubmit();await vi.waitFor(()=>expect(f.service.runItemOperation).toHaveBeenCalledOnce());
+    expect(f.service.runItemOperation).toHaveBeenCalledWith('work',expect.objectContaining({action:'skip',confirmed:true,expectedRevision:'skip-version',skip:{action:'deploy',reason:'Human waiver',affected:['deploy','accept','merge','cleanup']}}));
+});
+it('shows immediate feedback during a suspended submission and prevents duplicate requests',async()=>{
+ const f=await fixture();let release!:(value:KanbanItemOperations)=>void;
+ vi.mocked(f.service.runItemOperation!).mockImplementationOnce(()=>new Promise(resolve=>{release=resolve;}));
+ const form=f.editor.querySelector<HTMLFormElement>('[data-form=item-operation][data-operation=analyze]')!,button=form.querySelector<HTMLButtonElement>('button')!;
+ button.click();
+ expect(form.querySelector('[data-operation-submit-status]')!.textContent).toContain('operationSubmitting');
+ expect(form.getAttribute('aria-busy')).toBe('true');expect(button.disabled).toBe(true);
+ button.click();expect(f.service.runItemOperation).toHaveBeenCalledOnce();
+ release({revision:'running',operations:[{id:'analyze',label:'Analyze',state:'running',enabled:false,sessionId:'/native/original',progress:{stage:'running',label:'Execution started; waiting for result',requestedAt:1000}}]});
+ await vi.waitFor(()=>expect(f.editor.querySelector('[data-operation-progress=running]')).not.toBeNull());
+ expect(f.editor.textContent).toContain('Execution started; waiting for result');
+ expect(f.editor.querySelector('[data-operation-submit-status]')).toBeNull();
+});
+it('retains an actionable local error, restores buttons and retries with the original operation identity',async()=>{
+ const f=await fixture();vi.mocked(f.service.runItemOperation!).mockRejectedValueOnce(Object.assign(new Error('OPERATION_FLOW_REQUIRED'),{code:'OPERATION_FLOW_REQUIRED'}));
+ const form=f.editor.querySelector<HTMLFormElement>('[data-form=item-operation][data-operation=analyze]')!,button=form.querySelector<HTMLButtonElement>('button')!;
+ button.click();await vi.waitFor(()=>expect(form.querySelector('[data-operation-submit-status]')!.getAttribute('role')).toBe('alert'));
+ expect(form.textContent).toContain('OPERATION_FLOW_REQUIRED');expect(button.disabled).toBe(false);expect(form.hasAttribute('aria-busy')).toBe(false);
+ const original=vi.mocked(f.service.runItemOperation!).mock.calls[0][1].operationId;
+ button.click();await vi.waitFor(()=>expect(f.service.runItemOperation).toHaveBeenCalledTimes(2));
+ expect(vi.mocked(f.service.runItemOperation!).mock.calls[1][1].operationId).toBe(original);
+});
