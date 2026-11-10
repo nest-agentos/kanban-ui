@@ -3,7 +3,7 @@ import type {KanbanPresentation} from './ports';
 import {escapeAttr, escapeHTML} from './html';
 import {sessionLink} from './session-links';
 export function itemOperationsView(ui: KanbanPresentation, view: KanbanItemOperations, sessionUrl?: (id: string) => string): string {
-    return `${view.automatic?`<p class="kanban__automatic-badge">${escapeHTML(ui.text('automaticCompletion'))} · ${escapeHTML(ui.text(view.automatic.waitingForUser?'automaticWaitingReview':view.automatic.waitingForTarget?'automaticWaitingTarget':'operationAction.'+view.automatic.stage))}${view.automatic.code?` · ${escapeHTML(ui.text('errors.'+view.automatic.code))}`:''}</p>`:''}<button type="button" data-action="refresh-item-operations">${escapeHTML(ui.text('operationRefresh'))}</button><h4>${escapeHTML(ui.text('operationsTitle'))}</h4>
+    return `${view.automatic?`<p class="kanban__automatic-badge">${escapeHTML(ui.text('automaticCompletion'))} · ${escapeHTML(ui.text(automaticStatus(view)))}${view.automatic.code?` · ${escapeHTML(ui.text('errors.'+view.automatic.code))}`:''}</p>`:''}<button type="button" data-action="refresh-item-operations">${escapeHTML(ui.text('operationRefresh'))}</button><h4>${escapeHTML(ui.text('operationsTitle'))}</h4>
         ${operationGroups(view.operations).map((group,index)=>operationGroupView(ui,view,group,sessionUrl,index)).join('')}${waiverHistory(ui,view)}`;
 }
 
@@ -88,4 +88,13 @@ function cancelForm(ui:KanbanPresentation,view:KanbanItemOperations,operation:Ka
         ${pending?'':`<label><input type="checkbox" name="confirmed" required${cancel.enabled?'':' disabled'}>${escapeHTML(ui.text('operationCancelConfirm'))}</label>${cancel.affected?.length?`<ul>${impactList(ui,cancel.affected,operation.id)}</ul>`:''}`}
         <button type="submit"${cancel.enabled?'':' disabled'}>${escapeHTML(ui.text(pending?'operationState.cancelling':'operationCancel'))}</button>
         ${cancel.reason?`<p>${escapeHTML(cancel.reason)}</p>`:''}${cancel.code?`<p role="alert">${escapeHTML(ui.text('errors.'+cancel.code))}</p>`:''}</form>`;
+}
+
+function automaticStatus(view: KanbanItemOperations): string {
+    const state = view.automatic!;
+    if (state.code || state.state === 'blocked' || view.operations.some(row => ['failed', 'unknown', 'cancelling'].includes(row.state))) return 'automaticBlocked';
+    if (state.state === 'completed') return 'automaticFinished';
+    if (state.waitingForTarget) return 'automaticWaitingTarget';
+    if (state.waitingForUser || state.state === 'waiting-confirmation') return 'automaticWaitingReview';
+    return 'operationAction.' + state.stage;
 }

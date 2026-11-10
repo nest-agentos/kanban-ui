@@ -455,6 +455,8 @@ export class KanbanWorkbench {
         try {
             const value = await read();
             if (!this.alive(generation) || this.dirty) return;
+            const slot = selector ? this.panel().querySelector(selector) : undefined;
+            for (const notice of slot?.querySelectorAll<HTMLElement>('[data-read-error]') ?? []) if (notice.dataset.readStage === stage) notice.remove();
             apply(value);
             try {this.options.presentation.log?.({operationId, stage, result: 'success', durationMs: Date.now() - started});} catch { /* Diagnostics cannot change a read result. */ }
         } catch (error) {
@@ -462,8 +464,8 @@ export class KanbanWorkbench {
             this.reportRead(stage, error, operationId, started);
             const slot = selector ? this.panel().querySelector(selector) : undefined;
             if (slot) {
-                const notice = slot.querySelector('[data-read-error]') ?? document.createElement('p'); notice.setAttribute('role', 'alert'); notice.setAttribute('data-read-error', '');
-                notice.textContent = errorText(error, this.ui.label, stage); if (!notice.parentElement) slot.append(notice);
+                const notice = slot.querySelector<HTMLElement>('[data-read-error]') ?? document.createElement('div'); notice.setAttribute('role', 'alert'); notice.setAttribute('data-read-error', ''); notice.dataset.readStage = stage;
+                notice.innerHTML = `<p>${escapeHTML(this.ui.label(readFailureLabel(stage)))} · ${escapeHTML(errorText(error, this.ui.label, stage))}</p><button type="button" data-action="retry-read-section" data-read-stage="${escapeAttr(stage)}">${escapeHTML(this.ui.label('retryRead'))}</button>`; if (!notice.parentElement) slot.append(notice);
             }
             else this.error(errorText(error, this.ui.label, stage));
         }
@@ -670,6 +672,14 @@ export class KanbanWorkbench {
         if (target.dataset.record) {this.worktreeView=false;this.itemId = ''; this.item = undefined; await this.showRecord(target.dataset.record); return;}
         if (target.dataset.item) {this.worktreeView=false;this.recordId = ''; this.itemId = target.dataset.item; await this.showItem(); return;}
         const action = target.dataset.action;
+        if (action === 'retry-read-section') {
+            if (this.recordId) await this.showRecord(this.recordId);
+            else if (target.dataset.readStage === 'ui.item.operations') await this.loadOperations(this.generation);
+            else if (target.dataset.readStage === 'ui.item.related-sessions') await this.loadRelatedSessions(true);
+            else if (this.item && ['ui.item.coordination','ui.item.session','ui.item.recovery'].includes(target.dataset.readStage ?? '')) await this.loadExecutionSections(this.generation, this.item, this.itemArchived);
+            else await this.refresh();
+            return;
+        }
         if(action==='open-task-communication'){this.operationStage='ui.task.communication';target.dataset.operationId??=randomUUID();const conversation=await this.options.service?.openTaskCommunication?.(this.boardId,{itemId:target.dataset.communicationItem!,operationId:target.dataset.operationId});if(!conversation?.resourceId)throw Object.assign(new Error('Session unavailable'),{code:'COORDINATION_SESSION_UNAVAILABLE'});await this.options.openSession?.(conversation.resourceId);return;}
         if(action==='open-record-coordination'||action==='open-task-coordination'){
             this.operationStage='ui.coordination.open';
@@ -1033,6 +1043,13 @@ export class KanbanWorkbench {
         }
         this.options.editor.querySelector<HTMLElement>('[data-retry]')!.hidden = !message || (this.drawer?.open ?? false);
     }
+}
+function readFailureLabel(stage: string): string {
+    if (stage === 'ui.record.planning-sessions') return 'readError.recordSessions';
+    if (stage === 'ui.item.coordination') return 'readError.coordination';
+    if (stage === 'ui.item.session' || stage === 'ui.item.related-sessions') return 'readError.execution';
+    if (stage === 'ui.item.operations') return 'readError.operations';
+    return 'readError.section';
 }
 function errorText(error: unknown, label: (key: string) => string, stage: string): string {
     const value = error as {outcome?: string; remoteCode?: unknown; code?: unknown};

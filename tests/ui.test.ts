@@ -402,3 +402,28 @@ it('shows the safe remote channel error instead of misclassifying it as storage 
  expect(f.root.textContent).toContain('CHANNEL_WORKSPACE_INVALID');expect(f.root.textContent).not.toContain('(EIO)');
  expect(f.root.textContent).not.toContain('private native response');expect(f.openSession).not.toHaveBeenCalled();
 });
+
+it('keeps confirmed task state while a related session read fails and retries only reads', async () => {
+    const f = await fixture(), board = await f.service.create({id: 'read-failure', title: 'Board', scope: {kind: 'system'}, members: [{kind: 'human', id: 'person', roles: ['coordinator', 'reviewer'], responsibility: 'Manage'}]});
+    await f.service.execute(board.id, {operationId: 'seed', expectedRevision: board.revision, command: {type: 'append-record', record: {id: 'decision', kind: 'decision', title: 'Original decision', content: 'Scope', rationale: 'Why', itemIds: [], sources: []}}});
+    await f.service.execute(board.id, {operationId: 'confirm', expectedRevision: (await f.service.read(board.id)).revision, command: {type: 'review-record', recordId: 'decision', accept: true}});
+    const read = vi.fn().mockRejectedValueOnce(Object.assign(new Error('Receipt mismatch'), {code: 'CONFLICT'})).mockResolvedValue([]);
+    Object.assign(f.service, {recordSessions: read, recordExecutions: async () => [{id: 'run', recordId: 'decision', recordRevision: 1, boardId: board.id, rootItemId: 'done', itemIds: ['done'], state: 'completed', stage: 'execution', createdAt: 1, updatedAt: 1}]});
+    const execute = vi.spyOn(f.service, 'execute'); await f.view.openResource('/board/read-failure/@record/decision');
+    await vi.waitFor(() => expect(f.root.querySelector('[data-read-error]')?.textContent).toContain('one:readError.recordSessions'));
+    expect(f.root.querySelector('[data-read-error]')?.textContent).toContain('CONFLICT');
+    expect(f.root.querySelector('[data-item=done]')?.parentElement?.textContent).toContain('one:completed');
+    await click(f.root, '[data-action=retry-read-section]');
+    await vi.waitFor(() => expect(f.root.querySelector('[data-read-error]')).toBeNull());
+    expect(read).toHaveBeenCalledTimes(2); expect(execute).not.toHaveBeenCalled();
+});
+
+it('shows waived settlement and blocks the automatic summary when a step is unknown', async () => {
+    const {taskStatus} = await import('../src/task-state'), {itemOperationsView} = await import('../src/operations');
+    const ui = presentation('state'), root = document.createElement('div');
+    root.innerHTML = taskStatus(ui, {phase: 'completed', completion: 'waived', actions: []});
+    expect(root.textContent).toContain('state:completionOutcome.waived');
+    root.innerHTML = itemOperationsView(ui, {automatic: {state: 'completed', stage: 'completed'}, operations: [{id: 'merge', label: 'Merge', state: 'unknown', enabled: false}], waiverHistory: []} as never);
+    expect(root.querySelector('.kanban__automatic-badge')?.textContent).toContain('state:automaticBlocked');
+    expect(root.querySelector('.kanban__automatic-badge')?.textContent).not.toContain('state:automaticFinished');
+});
