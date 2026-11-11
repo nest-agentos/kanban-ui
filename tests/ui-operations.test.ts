@@ -186,3 +186,18 @@ it('routes a submission cleanup retry to cleanup instead of repeating Git merge'
  f.editor.querySelector<HTMLButtonElement>('[data-operation=cleanup] button')!.click();
  await vi.waitFor(()=>expect(f.service.runItemOperation).toHaveBeenCalledWith('work',expect.objectContaining({action:'cleanup'})));
 });
+
+it('keeps each repository action, revision and related Session on its own management scope',async()=>{
+ const f=await fixture(),scopes=['repo-a','repo-b'].map(id=>({id,label:id,contributors:[{itemId:id+'-source',title:id+' source'}],view:{revision:id+'-revision',operations:[{id:'analyze',label:'Analyze',state:'ready' as const,enabled:true,sessionId:'/native/'+id,summary:'Long analysis '.repeat(100),openSessionOnRun:true}]}}));
+ f.setState({revision:'root',operations:[],scopes});
+ f.service.runItemOperation=vi.fn(async()=>({revision:'root',operations:[],scopes}));
+ f.editor.querySelector<HTMLButtonElement>('[data-action=refresh-item-operations]')!.click();
+ await vi.waitFor(()=>expect(f.editor.querySelectorAll('[data-operation-scope]')).toHaveLength(2));
+ const second=f.editor.querySelector<HTMLElement>('[data-operation-scope=repo-b]')!;
+ const link=second.querySelector('[data-session]')??second.querySelector('[data-action=open-session]');
+ expect(link).not.toBeNull();expect(link!.compareDocumentPosition(second.querySelector('pre')!)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+ second.querySelector<HTMLButtonElement>('[data-operation=analyze] button')!.click();
+ await vi.waitFor(()=>expect(f.service.runItemOperation).toHaveBeenCalledOnce());
+ expect(f.service.runItemOperation).toHaveBeenCalledWith('work',expect.objectContaining({itemId:'one',scopeId:'repo-b',expectedRevision:'repo-b-revision',action:'analyze'}));
+ expect(f.openSession).toHaveBeenCalledWith('/native/repo-b');
+});

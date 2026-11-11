@@ -4,7 +4,7 @@ import {escapeHTML} from './html';
 
 export function groupDeliveryLayout(ui:KanbanPresentation,item:KanbanItem):string {
     if(item.planning?.execution!=='children')return '';
-    return `<section class="kanban__delivery-section" data-group-result><h4>${escapeHTML(ui.text('taskResult'))}</h4><section data-children-progress></section><div class="kanban__group-records"><details${item.status==='completed'?'':' open'}><summary>${escapeHTML(ui.text('children'))}</summary><section data-children></section></details><details><summary>${escapeHTML(ui.text('coordinationSession'))}</summary><div data-execution-session></div></details></div></section>
+    return `<section class="kanban__delivery-section" data-group-operations><section data-item-operations></section></section><section class="kanban__delivery-section" data-group-result><h4>${escapeHTML(ui.text('taskResult'))}</h4><section data-children-progress></section><div class="kanban__group-records"><details${item.status==='completed'?'':' open'}><summary>${escapeHTML(ui.text('children'))}</summary><section data-children></section></details><details><summary>${escapeHTML(ui.text('coordinationSession'))}</summary><div data-execution-session></div></details></div></section>
         <section class="kanban__delivery-section" data-group-finalization><header><h4>${escapeHTML(ui.text('workspaceFinalization'))}</h4><div data-finalization-status></div></header><section data-work-resource-section></section></section>`;
 }
 export function finalizationStatus(ui:KanbanPresentation,view?:KanbanItemOperations,resources?:KanbanWorkResource[]):string {

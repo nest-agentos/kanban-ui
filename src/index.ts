@@ -25,7 +25,7 @@ import {escapeHTML, escapeAttr} from './html';
 import {childrenView,childrenProgressView, childType} from './children';
 import {sessionLink,linkPair} from './session-links';
 import {failureDetails} from './diagnostics';
-import {itemOperationsView} from './operations';
+import {itemOperationsView,scopeOperationView,operationEntries} from './operations';
 import type {KanbanItemOperations} from '@nestos/kanban/contracts';
 import {workResourcesView} from './work-resources';
 import {finalizationStatus} from './group-finalization';
@@ -254,7 +254,7 @@ export class KanbanWorkbench {
     private async refreshActivity(generation: number): Promise<void> {
         if (this.unavailable) return;
         if(this.board&&(this.recordKind||this.recordId))await this.refreshAttention(generation);
-        if (this.item && this.itemId) {await Promise.all([this.loadExecutionSections(generation,this.item,this.itemArchived),this.childrenTotal?this.supplement('ui.item.children',generation,()=>this.showChildren(generation,this.childPageCursor),()=>{},'[data-children]'):undefined,(this.operations?.automatic?.state==='running'||this.operations?.operations.some(operation => ["running", "unknown","cancelling"].includes(operation.state))) ? this.loadOperations(generation) : undefined]); return;}
+        if (this.item && this.itemId) {await Promise.all([this.loadExecutionSections(generation,this.item,this.itemArchived),this.childrenTotal?this.supplement('ui.item.children',generation,()=>this.showChildren(generation,this.childPageCursor),()=>{},'[data-children]'):undefined,(this.item.planning?.execution==='children'||this.operations?.automatic?.state==='running'||operationEntries(this.operations).some(operation => ["running", "unknown","cancelling"].includes(operation.state))) ? this.loadOperations(generation) : undefined]); return;}
         if (!this.board || this.worktreeView || this.recordId || this.recordKind || !this.options.service?.queryActivity) return;
         await this.supplement('ui.activity', generation, () => this.options.service!.queryActivity!(this.boardId, this.query), page => {
             if (page.revision !== this.page?.revision) {this.invalid = true; this.refreshInBackground(); return;}
@@ -448,14 +448,15 @@ export class KanbanWorkbench {
         if (!service?.itemOperations || !item || !this.panel().querySelector('[data-item-operations], [data-group-finalization]')) return;
         await this.supplement('ui.item.operations', generation, () => service.itemOperations!(this.boardId, item.id), view => {
             this.operations = view;
-            this.setSection('[data-item-operations]', itemOperationsView(this.presentation, view, this.options.sessionUrl, !!this.panel().querySelector('[data-review-operations]')));
+            this.setSection('[data-item-operations]', this.panel().querySelector('[data-group-finalization]')&&!view.scopes?'':itemOperationsView(this.presentation, view, this.options.sessionUrl, !!this.panel().querySelector('[data-review-operations]')));
             this.setSection('[data-finalization-status]',finalizationStatus(this.presentation,view,this.inspectedWorkResources?.rows));
         }, this.panel().querySelector('[data-group-finalization]')?'[data-finalization-status]':'[data-item-operations]');
     }
     private async submitOperation(form: HTMLFormElement, data: FormData, binding: boolean, skip=false, cancel=false): Promise<void> {
         const service = this.options.service!, action = form.dataset.operation!, itemId = this.item!.id;
-        const request = {operationId: form.dataset.resourceId!, itemId, action, expectedRevision: form.dataset.revision!};
-        const entry = this.operations?.operations.find(operation => operation.id === action);
+        const scopeId=form.closest<HTMLElement>('[data-operation-scope]')?.dataset.operationScope;
+        const request = {operationId: form.dataset.resourceId!, itemId, action, expectedRevision: form.dataset.revision!,...(scopeId?{scopeId}:{})};
+        const entry = scopeOperationView(this.operations,scopeId)?.operations.find(operation => operation.id === action);
         this.operationStage = binding ? 'ui.operation.bind' : cancel?'ui.operation.cancel':skip?'ui.operation.skip':'ui.operation.start';
         const feedback=operationFeedback(form,this.presentation,cancel||skip?this.ui.label(cancel?'operationCancel':'operationSkip')+' · '+(entry?.label??action):entry?.label??this.ui.label(binding?'operationConfigure':'operationsTitle'));
         let view:KanbanItemOperations;
@@ -466,9 +467,9 @@ export class KanbanWorkbench {
         } catch(error){feedback.fail(errorText(error,this.ui.label,this.operationStage),(error as {code?:string})?.code==='OPERATION_WORKSPACE_BUSY');throw error;}
         finally{feedback.finish();}
         this.dirty = false; this.operations = view; this.options.committed?.();
-        this.setSection('[data-item-operations]', itemOperationsView(this.presentation, view, this.options.sessionUrl, !!this.panel().querySelector('[data-review-operations]')));
+        this.setSection('[data-item-operations]', this.panel().querySelector('[data-group-finalization]')&&!view.scopes?'':itemOperationsView(this.presentation, view, this.options.sessionUrl, !!this.panel().querySelector('[data-review-operations]')));
         this.options.changed?.();
-        const result = view.operations.find(operation => operation.id === action);
+        const result = scopeOperationView(view,scopeId)?.operations.find(operation => operation.id === action);
         if (!binding && (result?.state === 'succeeded'||result?.state==='skipped'||result?.state==='cancelled')) await this.refresh();
         if (!binding && !skip && !cancel && entry?.openSessionOnRun && result?.sessionId) await this.options.openSession(result.sessionId);
     }

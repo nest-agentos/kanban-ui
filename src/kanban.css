@@ -357,3 +357,5 @@
 .kanban__decision-issue { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
 .kanban__decision-entry[data-decision-entry=discussion] :is(a,button) { background: var(--kanban-color-primary, #5277dd); color: #fff; border-color: transparent; }
+
+.kanban__operation-scope { padding-block: 12px; border-bottom: 1px solid var(--kanban-border, #dbe1ea); }

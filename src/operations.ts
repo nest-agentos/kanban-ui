@@ -3,7 +3,15 @@ import type {KanbanItemOperation, KanbanItemOperations} from '@nestos/kanban/con
 import type {KanbanPresentation} from './ports';
 import {escapeAttr, escapeHTML} from './html';
 import {sessionLink} from './session-links';
+export function scopeOperationView(view:KanbanItemOperations|undefined,scopeId?:string):KanbanItemOperations|undefined {
+    return scopeId?view?.scopes?.find(scope=>scope.id===scopeId)?.view:view;
+}
+export function operationEntries(view:KanbanItemOperations|undefined):KanbanItemOperation[] {
+    return view?.scopes?view.scopes.flatMap(scope=>operationEntries(scope.view)):view?.operations??[];
+}
 export function itemOperationsView(ui: KanbanPresentation, view: KanbanItemOperations, sessionUrl?: (id: string) => string, focusCurrent=false): string {
+    const owner=view.owner?`<p><a data-action="open-decision-task" data-progress-board="${escapeAttr(view.owner.boardId)}" data-progress-item="${escapeAttr(view.owner.itemId)}" href="${escapeAttr(ui.referenceUrl?.(`/board/${encodeURIComponent(view.owner.boardId)}/${encodeURIComponent(view.owner.itemId)}`)??'#')}">${escapeHTML(ui.text('viewCoordinationTask'))}</a></p>`:'';
+    if(view.scopes)return view.scopes.map(scope=>`<section class="kanban__operation-scope" data-operation-scope="${escapeAttr(scope.id)}"><h4>${escapeHTML(scope.label)}</h4><ul>${scope.contributors.map(item=>`<li><button type="button" data-item="${escapeAttr(item.itemId)}">${escapeHTML(item.title)}</button></li>`).join('')}</ul>${itemOperationsView(ui,scope.view,sessionUrl,true)}</section>`).join('');
     const grouped=operationGroups(view.operations);
     const groups=focusCurrent?grouped.flatMap(group=>group[0].group?[group]:group.map(row=>[row])):grouped;
     const current=focusCurrent?currentGroup(groups):undefined;
@@ -11,9 +19,10 @@ export function itemOperationsView(ui: KanbanPresentation, view: KanbanItemOpera
     const remaining=groups.filter(group=>group!==current).map(render).join('');
     const refresh=`<button type="button" data-action="refresh-item-operations">${escapeHTML(ui.text('operationRefresh'))}</button>`;
     const automatic=view.automatic?`<p class="kanban__automatic-badge">${escapeHTML(ui.text('automaticCompletion'))} · ${escapeHTML(ui.text(automaticStatus(view)))}${view.automatic.code?` · ${escapeHTML(ui.text('errors.'+view.automatic.code))}`:''}</p>`:'';
-    return focusCurrent
-        ? `${current?`<div class="kanban__current-operation" data-current-operation>${render(current)}</div>`:''}<details data-operation-history><summary>${escapeHTML(ui.text('operationsTitle'))}</summary>${automatic}${refresh}${remaining}${waiverHistory(ui,view)}</details>`
-        : `${automatic}${refresh}<h4>${escapeHTML(ui.text('operationsTitle'))}</h4>${remaining}${waiverHistory(ui,view)}`;
+    const error=view.code?`<p role="alert">${escapeHTML(ui.text('errors.'+view.code))}</p>`:'';
+    return owner+error+(focusCurrent
+        ? `${view.code?refresh:''}${current?`<div class="kanban__current-operation" data-current-operation>${render(current)}</div>`:''}<details data-operation-history><summary>${escapeHTML(ui.text('operationsTitle'))}</summary>${automatic}${refresh}${remaining}${waiverHistory(ui,view)}</details>`
+        : `${automatic}${refresh}<h4>${escapeHTML(ui.text('operationsTitle'))}</h4>${remaining}${waiverHistory(ui,view)}`);
 }
 
 /** Backend readiness and progress select the visible step; UI never grants eligibility. */
@@ -62,8 +71,8 @@ function operationCard(ui: KanbanPresentation, view: KanbanItemOperations, opera
     return `<li data-operation-id="${escapeAttr(operation.id)}"><details${expanded?' open':''}><summary><strong>${escapeHTML(operation.label)}</strong> · ${escapeHTML(ui.text('operationState.' + operation.state))}${operation.waiver?' · '+escapeHTML(ui.text(operation.waiver.cause==='direct'?'operationSkipDirect':'operationSkipDependency')):''}</summary>
         ${phase?`<p data-operation-phase="${escapeAttr(operation.id)}">${escapeHTML(phase)}</p>`:''}${operation.waiver?`<p>${escapeHTML(ui.text(operation.waiver.cause==='direct'?'operationSkipDirect':'operationSkipDependency'))} · ${operation.waiver.cause==='dependency'?escapeHTML(ui.text('operationAction.'+operation.waiver.action))+' · ':''}${escapeHTML(operation.waiver.reason)}</p>`:''}${operation.reason ? `<p>${escapeHTML(operation.reason)}</p>` : ''}${operation.code ? `<p${historical?'':' role="alert"'}>${historical?escapeHTML(ui.text('operationPreviousFailure'))+' · ':''}${escapeHTML(reason.endsWith('errors.' + operation.code) ? operation.code : reason)}</p>` : ''}
         ${operation.progress?`<p class="kanban__operation-progress" role="status" aria-live="polite" data-operation-progress="${escapeAttr(operation.progress.stage)}">${escapeHTML(operation.progress.label)}${operation.progress.requestedAt?`<br>${escapeHTML(ui.text('operationRequestedAt'))} · <time datetime="${new Date(operation.progress.requestedAt).toISOString()}">${escapeHTML(formatDateTime(new Date(operation.progress.requestedAt)))}</time>`:''}</p>`:''}
-        ${operation.summary ? `<pre class="kanban__operation-summary">${escapeHTML(operation.summary)}</pre>` : ''}
         ${operation.sessionId ? sessionLink(ui, operation.sessionId, ui.text('operationSession'), url?.(operation.sessionId)) : ''}
+        ${operation.summary ? `<pre class="kanban__operation-summary">${escapeHTML(operation.summary)}</pre>` : ''}
         ${operation.hideRun?'':`<form data-form="item-operation" data-operation="${escapeAttr(operation.runAction??operation.id)}" data-revision="${escapeAttr(view.revision)}">
         ${choices(ui,operation)}${operation.followUp?`<label><input type="checkbox" name="follow-up" value="${escapeAttr(operation.followUp.action)}">${escapeHTML(operation.followUp.label)} · ${escapeHTML(operation.followUp.confirmation)}</label>`:''}${operation.confirmation ? `<label><input type="checkbox" name="confirmed" required>${escapeHTML(operation.confirmation)}</label>` : ''}
         <button type="submit"${operation.enabled ? '' : ' disabled'}>${escapeHTML(operation.runLabel??operation.label)}</button></form>`}${configuration(ui, view, operation)}${skipForm(ui,view,operation)}${cancelForm(ui,view,operation)}</details></li>`;
