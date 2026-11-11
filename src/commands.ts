@@ -1,3 +1,4 @@
+import {parseLocalDateTimeInput} from '@nestos/ui-common';
 import type {KanbanBoardSummary, KanbanCommand, KanbanEstimate, KanbanItem, KanbanPlanning, KanbanPrincipal} from '@nestos/kanban/contracts';
 import {randomUUID} from './random';
 export const value = (data: FormData, key: string) => String(data.get(key) ?? '').trim();
@@ -5,7 +6,7 @@ export function readPlan(data: FormData, previous?: KanbanPlanning): KanbanPlann
     const area = value(data, 'area'), milestone = value(data, 'milestone'), parentId = value(data, 'parentId'), dueAt = value(data, 'dueAt');
     return {kind: value(data, 'kind'), ...(previous?.execution ? {execution:previous.execution} : {}), priority: Number(value(data, 'priority')), references: previous?.references ?? [],
         dependencies: [...new Set(data.getAll('dependencies').flatMap(value => String(value).split(',')).map(id => id.trim()).filter(Boolean))],
-        ...(area ? {area} : {}), ...(milestone ? {milestone} : {}), ...(parentId ? {parentId} : {}), ...(dueAt ? {dueAt: new Date(dueAt).getTime()} : {})};
+        ...(area ? {area} : {}), ...(milestone ? {milestone} : {}), ...(parentId ? {parentId} : {}), ...(dueAt ? {dueAt: parseLocalDateTimeInput(dueAt)} : {})};
 }
 export function boardInput(data: FormData, actor: KanbanPrincipal) {
     const id = value(data, 'id');

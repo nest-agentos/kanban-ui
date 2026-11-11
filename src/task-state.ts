@@ -1,3 +1,4 @@
+import {formatDateTime} from '@nestos/ui-common';
 import {decisionFailure} from './decision-conversations';
 import {menuButton} from './references';
 import {sessionLink} from './session-links';
@@ -23,7 +24,7 @@ export function phaseFilter(ui: KanbanPresentation, selected?: string): string {
 
 function startTimeText(ui:KanbanPresentation,startAt:number):string {
     if(startAt<=Date.now())return ui.text('taskReason.ADMISSION_PENDING');
-    return ui.text('taskStartAt')+' '+new Date(startAt).toLocaleString()+' · '+Math.max(0,Math.ceil((startAt-Date.now())/1000))+'s';
+    return ui.text('taskStartAt')+' '+formatDateTime(new Date(startAt))+' · '+Math.max(0,Math.ceil((startAt-Date.now())/1000))+'s';
 }
 export function updateTaskCountdowns(editor:HTMLElement,ui:KanbanPresentation):void {
     for(const node of editor.querySelectorAll<HTMLElement>('[data-task-start-at]')) {

@@ -410,6 +410,8 @@ it('keeps confirmed task state while a related session read fails and retries on
     const read = vi.fn().mockRejectedValueOnce(Object.assign(new Error('Receipt mismatch'), {code: 'CONFLICT'})).mockResolvedValue([]);
     Object.assign(f.service, {recordSessions: read, recordExecutions: async () => [{id: 'run', recordId: 'decision', recordRevision: 1, boardId: board.id, rootItemId: 'done', itemIds: ['done'], state: 'completed', stage: 'execution', createdAt: 1, updatedAt: 1}]});
     const execute = vi.spyOn(f.service, 'execute'); await f.view.openResource('/board/read-failure/@record/decision');
+    expect(read).not.toHaveBeenCalled();
+    f.root.querySelector<HTMLDetailsElement>('[data-decision-sessions]')!.open=true;
     await vi.waitFor(() => expect(f.root.querySelector('[data-read-error]')?.textContent).toContain('one:readError.recordSessions'));
     expect(f.root.querySelector('[data-read-error]')?.textContent).toContain('CONFLICT');
     expect(f.root.querySelector('[data-item=done]')?.parentElement?.textContent).toContain('one:completed');

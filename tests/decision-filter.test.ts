@@ -1,15 +1,20 @@
 // @vitest-environment jsdom
-import {afterEach,expect,it,vi} from 'vitest';
+import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {createVFS,MemoryBackend} from '@nestos/vfs-core';
 import {createKanbanModule,SeqKanbanStore} from '@nestos/kanban';
 import {KanbanWorkbench,decisionListPath} from '../src';
 const closes:Array<()=>Promise<void>>=[];
-afterEach(async()=>{for(const close of closes.splice(0).reverse())await close();document.body.replaceChildren();});
+let preferences:Pick<Storage,'getItem'|'setItem'>;
+beforeEach(()=>{
+ const values=new Map<string,string>();preferences={getItem:key=>values.get(key)??null,setItem:(key,value)=>{values.set(key,value);}};
+ Object.defineProperty(window,'localStorage',{configurable:true,value:preferences});
+});
+afterEach(async()=>{for(const close of closes.splice(0).reverse())await close();document.body.replaceChildren();vi.restoreAllMocks();});
 const reference=(id:string)=>({system:'projects',id});
 async function fixture(initialResource='/board/b/@decision',multiple=false) {
  const {manager}=await createVFS({rootBackend:new MemoryBackend()});closes.push(()=>manager.dispose());
  const service=createKanbanModule({store:await SeqKanbanStore.open(await manager.openFileSystem('/')),actor:{kind:'human',id:'owner'},authorize:async()=>{},log(){}});
- for(const id of multiple?['b','other']:['b'])await service.create({id,title:id,scope:{kind:'system'},members:[{kind:'human',id:'owner',responsibility:'Review',roles:['coordinator','reviewer']}]});
+ for(const id of multiple?['b','other']:['b'])await service.create({id,title:id,scope:{kind:'system'},members:[{kind:'human',id:'owner',responsibility:'Review',roles:['coordinator','reviewer','worker']}]});
  for(const [id,ids,primary] of [['shared',['one','two'],'one'],['only-two',['two'],'two'],['only-one',['one'],'one']] as Array<[string,string[],string]>)await service.execute('b',{operationId:id,expectedRevision:(await service.read('b')).revision,command:{type:'append-record',record:{id,kind:'decision',title:id,content:'Scope',rationale:'Acceptance',itemIds:[],sources:[],externalRefs:[...ids.map(reference),{system:'primary',id:primary}]}}});
  const catalog=vi.fn(async()=>['one','two'].map(id=>({reference:reference(id),label:id,group:'cell'})));
  const start=vi.fn(async(_board:string,request:any)=>({id:request.operationId,boardId:'b',state:'clarifying',createdAt:1,resourceId:'/native/decision'}));
@@ -20,9 +25,39 @@ async function fixture(initialResource='/board/b/@decision',multiple=false) {
 }
 async function idle(editor:HTMLElement){await vi.waitFor(()=>expect(editor.hasAttribute('aria-busy')).toBe(false));}
 async function filter(f:Awaited<ReturnType<typeof fixture>>,id?:string){const select=f.editor.querySelector<HTMLSelectElement>('[data-record-resource]')!;select.value=id?JSON.stringify(reference(id)):'';select.dispatchEvent(new Event('change',{bubbles:true}));await idle(f.editor);}
+it('keeps decision attention counts across tabs and filters exactly the visibly marked records',async()=>{
+ const f=await fixture();
+ for(const id of ['shared','only-one','only-two'])await f.service.execute('b',{operationId:'confirm-'+id,expectedRevision:(await f.service.read('b')).revision,command:{type:'review-record',recordId:id,accept:true}});
+ const reports=vi.fn(async()=>['draft','blocked'].map((state,index)=>({id:'conversation-'+index,boardId:'b',state,createdAt:index+1,sessionId:'native-'+index,resourceId:'/native/'+index})));
+ Object.assign(f.service,{recordConversations:reports});await f.view.openResource('/board/b/@decision');
+ const badge=()=>f.editor.querySelector<HTMLElement>('[data-context-count=decision]')!;
+ expect(badge().textContent).toBe('2');expect(f.editor.querySelectorAll('[data-decision-attention]')).toHaveLength(2);
+ for(const context of ['board','log']){f.editor.querySelector<HTMLButtonElement>('[data-context='+context+']')!.click();await idle(f.editor);expect(badge().hidden).toBe(false);expect(badge().textContent).toBe('2');}
+ expect(reports).toHaveBeenCalledOnce();badge().click();await idle(f.editor);
+ expect(f.editor.querySelectorAll('[data-decision-row]')).toHaveLength(2);expect(f.editor.querySelectorAll('[data-decision-attention]')).toHaveLength(2);
+ f.editor.querySelector<HTMLButtonElement>('[data-action=decision-attention-filter]')!.click();await idle(f.editor);
+ expect(f.editor.querySelectorAll('[data-decision-row]')).toHaveLength(5);
+});
+it('changes the complete decision order, retains project filtering and restores the browser preference',async()=>{
+ const f=await fixture();
+ expect(f.editor.querySelector('th:nth-child(7)')?.getAttribute('aria-sort')).toBe('descending');
+ f.editor.querySelector<HTMLButtonElement>('[data-sort=created-desc]')!.click();await idle(f.editor);f.editor.querySelector<HTMLButtonElement>('[data-sort=created-asc]')!.click();await idle(f.editor);
+ expect(f.editor.querySelector('[data-record]')?.getAttribute('data-record')).toBe('shared');
+ await filter(f,'two');expect(f.editor.querySelector('th:nth-child(6)')?.getAttribute('aria-sort')).toBe('ascending');
+ expect(f.editor.querySelectorAll('[data-record]')).toHaveLength(2);
+ const next=await fixture();expect(next.editor.querySelector('th:nth-child(6)')?.getAttribute('aria-sort')).toBe('ascending');
+});
+it('keeps sorting usable when preference storage is unavailable',async()=>{
+ vi.spyOn(preferences,'getItem').mockImplementation(()=>{throw new DOMException('PRIVATE_DETAIL','SecurityError');});
+ vi.spyOn(preferences,'setItem').mockImplementation(()=>{throw new DOMException('PRIVATE_DETAIL','SecurityError');});
+ const f=await fixture();expect(f.editor.querySelector('th:nth-child(7)')?.getAttribute('aria-sort')).toBe('descending');
+ f.editor.querySelector<HTMLButtonElement>('[data-sort=created-desc]')!.click();await idle(f.editor);f.editor.querySelector<HTMLButtonElement>('[data-sort=created-asc]')!.click();await idle(f.editor);
+ expect(f.editor.querySelector('[data-record]')?.getAttribute('data-record')).toBe('shared');
+ expect(f.editor.textContent).not.toContain('PRIVATE_DETAIL');expect(f.editor.querySelector('[data-error]')?.textContent).toBe('');
+});
 it('filters the complete decision list and prefills a new conversation without changing saved ownership',async()=>{
  const f=await fixture();expect(f.editor.querySelectorAll('[data-record]')).toHaveLength(3);
- await filter(f,'two');expect(f.editor.querySelectorAll('[data-record]')).toHaveLength(2);expect(f.editor.textContent).toContain('secondary-role');expect(f.editor.textContent).toContain('primary-role');
+ await filter(f,'two');expect(f.editor.querySelectorAll('[data-record]')).toHaveLength(2);expect(f.editor.querySelector('tbody td:nth-child(2)')?.textContent).toContain('two');expect(f.editor.textContent).not.toContain('secondary-role');expect(f.editor.textContent).not.toContain('primary-role');
  expect(f.view.getActiveResourceId()).toBe(decisionListPath('b',reference('two')));expect(f.records).toHaveBeenLastCalledWith('b',expect.objectContaining({resource:reference('two')}));
  expect(f.catalog).toHaveBeenCalledOnce();
  f.editor.querySelector<HTMLButtonElement>('[data-action=new-decision]')!.click();await idle(f.editor);await vi.waitFor(()=>expect(f.editor.querySelector('[name=primaryResource]')).not.toBeNull());
@@ -54,9 +89,9 @@ it('omits failed creations without a Session and includes failed Sessions as tab
  const f=await fixture();Object.assign(f.service,{recordConversations:async()=>[
   {id:'legacy-operation',boardId:'b',state:'error',createdAt:1,code:'DECISION_PROJECTS_REQUIRED',scopeSelectionRequired:true},
   {id:'session-operation',boardId:'b',state:'error',createdAt:2,sessionId:'native',resourceId:'/native/original',title:'Original discussion',code:'EIO'}]});
- await f.view.openResource('/board/b/@decision');await vi.waitFor(()=>expect(f.editor.querySelector('[data-decision-state="conversation.error"]')).not.toBeNull());
- const section=f.editor.querySelector<HTMLTableRowElement>('[data-decision-state="conversation.error"]')!;
- expect(section.closest('table')).not.toBeNull();expect(section.querySelector('details')?.open).toBe(false);
+ await f.view.openResource('/board/b/@decision');await vi.waitFor(()=>expect(f.editor.querySelector('[data-decision-row=conversation][data-decision-state=failed]')).not.toBeNull());
+ const section=f.editor.querySelector<HTMLTableRowElement>('[data-decision-row=conversation][data-decision-state=failed]')!;
+ expect(section.closest('table')).not.toBeNull();expect(section.querySelector('.kanban__decision-reason')?.textContent).toContain('EIO');
  expect(f.editor.textContent).not.toContain('legacy-o');expect(section.textContent).toContain('Original discussion');
  expect(section.querySelector('[data-session]')?.getAttribute('data-session')).toBe('/native/original');
  expect(section.querySelector('[data-select-scope]')).toBeNull();
@@ -68,7 +103,7 @@ it('opens a failed coordination task directly and retries planning on that same 
  await execute({type:'report-analysis',itemId:'coord',operationId:'failed',status:{itemId:'coord',state:'failed',code:'GIT_RELATIVE_WORKTREES_UNSUPPORTED'}});
  await execute({type:'review-record',recordId:'shared',accept:true});
  await execute({type:'link-record',recordId:'shared',itemId:'coord'});await f.view.openResource('/board/b/@decision');
- expect(f.editor.textContent).toContain('decisionTable.state.error');f.editor.querySelector<HTMLButtonElement>('[data-item=coord]')!.click();await idle(f.editor);
+ expect(f.editor.textContent).toContain('decisionTable.state.failed');f.editor.querySelector<HTMLButtonElement>('[data-action=open-decision-task][data-progress-item=coord]')!.click();await idle(f.editor);
  expect(f.editor.querySelector('[data-panel]')?.textContent).toContain('Coordination');expect(f.editor.querySelector('[data-action=retry-analysis]')).not.toBeNull();
  const before=(await f.service.read('b')).items.length;f.editor.querySelector<HTMLButtonElement>('[data-action=retry-analysis]')!.click();await idle(f.editor);
  const item=(await f.service.item('b','coord')).item;expect(item.analysis).toBeUndefined();expect(item.launch?.analysisEpoch).toBeDefined();expect((await f.service.read('b')).items.length).toBe(before);
@@ -80,8 +115,8 @@ it('keeps unconfirmed Sessions as resumable decision drafts without showing them
   {id:'proposed',boardId:'b',state:'draft',createdAt:2,sessionId:'native-b',resourceId:'/native/b',title:'Waiting for confirmation'}]});
  await f.view.openResource('/board/b/@decision');await vi.waitFor(()=>expect(f.editor.querySelectorAll('[data-decision-row=conversation]')).toHaveLength(2));
  const section=f.editor.querySelector('tbody')!;
- expect(section.querySelectorAll('[data-decision-row=conversation]')).toHaveLength(2);expect(section.textContent).toContain('decisionTable.state.conversation.draft');
- expect(section.textContent).toContain('Waiting for confirmation');expect(f.editor.querySelector('[data-decision-state="conversation.error"]')).toBeNull();
+ expect(section.querySelectorAll('[data-decision-row=conversation]')).toHaveLength(2);expect(section.textContent).toContain('decisionTable.state.needs-action');
+ expect(section.textContent).toContain('Waiting for confirmation');expect(f.editor.querySelector('[data-decision-row=conversation][data-decision-state=failed]')).toBeNull();
  section.querySelector<HTMLButtonElement>('[data-session="/native/a"]')!.click();await idle(f.editor);expect(f.openSession).toHaveBeenCalledWith('/native/a');
  expect((await f.service.records('b')).total).toBe(3);expect((await f.service.read('b')).items).toHaveLength(0);
 });
@@ -90,17 +125,17 @@ it('shows cancelled and pending drafts in the same table with distinct statuses 
  const f=await fixture();Object.assign(f.service,{recordConversations:async()=>[
   {id:'cancelled',boardId:'b',state:'cancelled',createdAt:1,sessionId:'original',resourceId:'/native/cancelled',title:'Cancelled proposal'},
   {id:'open',boardId:'b',state:'draft',createdAt:2,sessionId:'open',resourceId:'/native/open',title:'Pending proposal'}]});
- await f.view.openResource('/board/b/@decision');await vi.waitFor(()=>expect(f.editor.querySelector('[data-decision-state="conversation.cancelled"]')).not.toBeNull());
- const pending=f.editor.querySelector('[data-decision-state="conversation.draft"]')!,history=f.editor.querySelector<HTMLTableRowElement>('[data-decision-state="conversation.cancelled"]')!;
+ await f.view.openResource('/board/b/@decision');await vi.waitFor(()=>expect(f.editor.querySelector('[data-decision-row=conversation][data-decision-state=cancelled]')).not.toBeNull());
+ const pending=f.editor.querySelector('[data-decision-row=conversation][data-decision-state=needs-action]')!,history=f.editor.querySelector<HTMLTableRowElement>('[data-decision-row=conversation][data-decision-state=cancelled]')!;
  expect(pending.textContent).toContain('Pending proposal');expect(pending.textContent).not.toContain('Cancelled proposal');expect(history.closest('table')).toBe(pending.closest('table'));
- expect(history.textContent).toContain('decisionTable.state.conversation.cancelled');
+ expect(history.textContent).toContain('decisionTable.state.cancelled');
  history.querySelector<HTMLButtonElement>('[data-session]')!.click();await idle(f.editor);expect(f.openSession).toHaveBeenCalledWith('/native/cancelled');expect((await f.service.read('b')).items).toHaveLength(0);
 });
 
 it('includes archived decisions by default and uses a status cell instead of an archive toggle',async()=>{
  const f=await fixture();let serial=0;
  for(const type of ['request-record-cancellation','cancel-record','archive-record'] as const)await f.service.execute('b',{operationId:'archive-'+ ++serial,expectedRevision:(await f.service.read('b')).revision,command:{type,recordId:'only-one'}});
- await f.view.openResource('/board/b/@decision');const row=f.editor.querySelector('[data-decision-state=archived]')!;
+ await f.view.openResource('/board/b/@decision');const row=f.editor.querySelector('[data-decision-state=cancelled]')!;
  expect(row.querySelector('[data-record=only-one]')).not.toBeNull();expect(row.textContent).toContain('decisionTable.state.archived');expect(row.textContent).toContain('cancelled');
  expect(f.editor.querySelector('[data-action=toggle-record-archive]')).toBeNull();expect(f.records).toHaveBeenLastCalledWith('b',expect.objectContaining({includeArchived:true,limit:200}));
  row.querySelector<HTMLButtonElement>('[data-record]')!.click();await idle(f.editor);expect(f.editor.querySelector('[data-panel]')?.textContent).toContain('archive');
@@ -110,24 +145,23 @@ it('refreshes blocked decision sessions without a board revision and preserves t
  const reports=vi.fn(async()=>[{id:'conversation',boardId:'b',recordId:'shared',sessionId:'original',resourceId:'/native/original',state:blocked?'blocked':'draft',createdAt:1,code:blocked?'DECISION_SESSION_ERROR_REPORTED':undefined,pendingReports:blocked?[{id:'error',type:'error'}]:[]}]);
  Object.assign(f.service,{recordConversations:reports});
  await f.view.openResource('/board/b/@decision');
- expect(f.editor.querySelector('[data-decision-state="discussion-blocked"]')).not.toBeNull();
+ expect(f.editor.querySelector('[data-record=shared]')!.closest('tr')!.dataset.decisionState).toBe('needs-action');
  vi.useFakeTimers();
  try{
   blocked=false;await vi.advanceTimersByTimeAsync(15000);await Promise.resolve();
-  expect(f.editor.querySelector('[data-decision-state="discussion-blocked"]')).toBeNull();
+  expect(f.editor.querySelector('[data-record=shared]')!.closest('tr')!.querySelector('td:nth-child(5)')!.textContent).not.toContain('DECISION_SESSION_ERROR_REPORTED');
   expect(reports).toHaveBeenCalledTimes(2);
  }finally{vi.useRealTimers();}
 });
-it('places decisions first and routes confirmed records to a retained coordination window',async()=>{
- const f=await fixture();expect(f.editor.querySelector('[data-context]')?.getAttribute('data-context')).toBe('decision');
- const open=vi.fn(async()=>({id:'coordination',boardId:'b',recordId:'shared',createdAt:1,state:'confirmed',resourceId:'/native/retained'}));
- Object.assign(f.service,{openRecordCoordination:open});
+it('routes confirmed decisions to their management task without creating a conversation',async()=>{
+ const f=await fixture(),open=vi.fn();Object.assign(f.service,{openRecordCoordination:open});
+ await f.service.execute('b',{operationId:'root',expectedRevision:(await f.service.read('b')).revision,command:{type:'create-item',item:{id:'manager',title:'Manage',purpose:'planning',responsibility:'Plan',acceptance:'Checked'},planning:{kind:'coordination',priority:2,dependencies:[],references:[]}}});
+ await f.service.execute('b',{operationId:'link-root',expectedRevision:(await f.service.read('b')).revision,command:{type:'link-record',recordId:'shared',itemId:'manager'}});
  await f.service.execute('b',{operationId:'confirm-shared',expectedRevision:(await f.service.read('b')).revision,command:{type:'review-record',recordId:'shared',accept:true}});
  await f.view.openResource('/board/b/@decision');
- const button=f.editor.querySelector<HTMLButtonElement>('[data-action=open-record-coordination][data-coordination-record=shared]')!;
- expect(button).not.toBeNull();button.click();await idle(f.editor);
- expect(open).toHaveBeenCalledWith('b',expect.objectContaining({recordId:'shared'}));expect(f.openSession).toHaveBeenCalledWith('/native/retained');
- expect(f.editor.querySelector('[data-record=only-one]')?.closest('tr')?.querySelector('[data-action=open-record-coordination]')).toBeNull();
+ const entry=f.editor.querySelector<HTMLAnchorElement>('[data-action=open-decision-task][data-progress-item=manager]')!;
+ expect(entry).not.toBeNull();expect(entry.getAttribute('href')).toContain('/board/b/manager');entry.click();await idle(f.editor);
+ expect(f.editor.querySelector('[data-panel]')?.textContent).toContain('Manage');expect(open).not.toHaveBeenCalled();
 });
 it('offers the persistent coordination entry even when a failed task has no planning Session',async()=>{
  const f=await fixture(),open=vi.fn(async()=>({id:'coordination',boardId:'b',recordId:'shared',createdAt:1,state:'confirmed',resourceId:'/native/retained'}));
@@ -146,6 +180,18 @@ it('names each pending task on the decision and enters the host-selected corresp
  await f.service.execute('b',{operationId:'link',expectedRevision:(await f.service.read('b')).revision,command:{type:'link-record',recordId:'shared',itemId:'pending-task'}});
  await f.view.openResource('/board/b/@decision');
  const button=f.editor.querySelector<HTMLButtonElement>('[data-action=open-task-communication][data-communication-item=pending-task]')!;
- expect(button.textContent).toContain('Scanner implementation');button.click();await idle(f.editor);
+ expect(button.parentElement?.textContent).toContain('Scanner implementation');button.click();await idle(f.editor);
  expect(open).toHaveBeenCalledWith('b',expect.objectContaining({itemId:'pending-task'}));expect(f.openSession).toHaveBeenCalledWith('/native/executor');
+});
+
+it('opens a healthy execution through its task without an extra direct Session shortcut',async()=>{
+ const f=await fixture();
+ await f.service.execute('b',{operationId:'active-task',expectedRevision:(await f.service.read('b')).revision,command:{type:'create-item',item:{id:'active',title:'Active work',responsibility:'Build',acceptance:'Checked',eligiblePrincipals:[{kind:'human',id:'owner'}]}}});
+ await f.service.execute('b',{operationId:'link-active',expectedRevision:(await f.service.read('b')).revision,command:{type:'link-record',recordId:'shared',itemId:'active'}});
+ await f.service.execute('b',{operationId:'confirm-active',expectedRevision:(await f.service.read('b')).revision,command:{type:'review-record',recordId:'shared',accept:true}});
+ const execution=vi.fn(async()=>({current:{sessionId:'actual',resourceId:'/native/actual',state:'running',stale:false,recent:false},history:[]}));
+ const coordination=vi.fn();Object.assign(f.service,{executionSession:execution,openRecordCoordination:coordination});
+ await f.view.openResource('/board/b/@decision');expect(execution).not.toHaveBeenCalled();
+ expect(f.editor.querySelector('[data-action=open-decision-task-session][data-progress-item=active]')).toBeNull();
+ expect(f.editor.querySelector('[data-action=open-decision-task][data-progress-item=active]')).not.toBeNull();expect(coordination).not.toHaveBeenCalled();
 });

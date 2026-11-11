@@ -16,7 +16,7 @@ async function fixture() {
     await service.execute('work', {operationId: 'create', expectedRevision: 1, command: {type: 'create-item', item: {id: 'one', title: 'Primary task', responsibility: 'Work', acceptance: 'Reviewed'}}});
     const editor = document.createElement('main'); document.body.append(editor); const log = vi.fn();
     const mount = async (path = '/board/work/one', getBoardSnapshot?: import('../src/ports').KanbanUIOptions['getBoardSnapshot']) => {
-        const view = new KanbanWorkbench({editor, service, presentation: {text: key => key, icons: {refreshView: '', more: '', close: ''}, log}, selected: vi.fn(), openSession: vi.fn(), sessionUrl: id => '#/workbench/' + encodeURIComponent(id), initialResource: path, getBoardSnapshot});
+        const view = new KanbanWorkbench({editor, service, presentation: {resourceLabel:(ref,resources)=>ref.system==='project'?resources?.find(row=>row.reference.id===ref.id)?.label??'projectNamesUnavailable':undefined,text: key => key, icons: {refreshView: '', more: '', close: ''}, log}, selected: vi.fn(), openSession: vi.fn(), sessionUrl: id => '#/workbench/' + encodeURIComponent(id), initialResource: path, getBoardSnapshot});
         closes.push(() => view.destroy()); await view.start(); return view;
     };
     return {service, editor, mount, log};
@@ -42,7 +42,7 @@ it('reuses a host board projection for navigation and revalidates it after inval
     expect(board.attention).toBe(attention);
     expect(f.log).not.toHaveBeenCalledWith(expect.objectContaining({stage:'ui.attention',result:'failure'}));
     view.setVisible(false); view.invalidateFromEvents(); await view.openResource('/board/work/@log');
-    expect(catalog).toHaveBeenCalledOnce(); expect(records).toHaveBeenCalledTimes(2);
+    expect(catalog).toHaveBeenCalledOnce(); expect(records).toHaveBeenCalledTimes(3);
 });
 it('keeps server permission failures visible when using a host board projection', async () => {
     const f = await fixture(), board = (await f.service.catalog())[0];
@@ -274,6 +274,9 @@ it('shows a decision before planning metadata arrives, then links its original c
     if(!f.editor.querySelector('[data-record-sessions]'))f.editor.querySelector<HTMLButtonElement>('[data-record="dec"]')?.click();
     await vi.waitFor(()=>expect(f.editor.querySelector('[data-record-sessions]')).not.toBeNull());
     expect(f.editor.textContent).toContain('Scope');
+    expect(f.service.recordSessions).not.toHaveBeenCalled();
+    f.editor.querySelector<HTMLDetailsElement>('[data-decision-sessions]')!.open=true;
+    await vi.waitFor(()=>expect(f.service.recordSessions).toHaveBeenCalledTimes(1));
     gate.resolve([{itemId:'one',analysisId:'analysis',sessionId:'local',resourceId:'/native/plan',state:'waiting-input',stale:false,recent:false}]);
     await vi.waitFor(()=>expect(f.editor.querySelector('[data-record-sessions] [data-session]')?.getAttribute('data-session')).toBe('/native/plan'));
 });
@@ -286,4 +289,50 @@ it('opens task details from a card without creating a planning-session shortcut'
     expect(f.editor.querySelector('.kanban__item-open')?.getAttribute('data-session')).toBeNull();
     expect(f.editor.querySelector('.kanban__item-open')?.getAttribute('data-item')).toBe('one');
     expect(f.editor.querySelector('[data-card-details]')).toBeNull();
+});
+
+it('shares project names across cards, activity refreshes and task detail with one catalog read',async()=>{
+ const f=await fixture();
+ await f.service.execute('work',{operationId:'bind-project',expectedRevision:(await f.service.read('work')).revision,
+  command:{type:'link-reference',itemId:'one',reference:{system:'project',id:'cx1'}}});
+ const resources=vi.fn(async()=>[{reference:{system:'project',id:'cx1'},label:'cr1:cx1'}]);f.service.recordResources=resources;
+ let page=await f.service.query('work',{view:'all'});f.service.queryActivity=vi.fn(async()=>page);
+ const started=performance.now(),view=await f.mount('/board/work');
+ expect(f.editor.querySelector('[data-item-card="one"]')?.textContent).toContain('cr1:cx1');
+ expect(f.editor.textContent).not.toContain('projectNamesUnavailable');
+ page={...page,items:page.items.map(item=>({...item,task:{...item.task,phase:'running' as const}}))};
+ await (view as any).refreshActivity((view as any).generation);
+ expect(f.editor.querySelector('[data-item-card="one"]')?.textContent).toContain('cr1:cx1');
+ await view.openResource('/board/work/one');
+ expect(f.editor.querySelector('[data-panel]')?.textContent).toContain('cr1:cx1');
+ expect(resources).toHaveBeenCalledOnce();
+ expect(performance.now()-started).toBeLessThan(5000);
+});
+
+it('keeps catalog failure visible and recovers card labels on explicit refresh',async()=>{
+ const f=await fixture();
+ await f.service.execute('work',{operationId:'bind-project',expectedRevision:(await f.service.read('work')).revision,
+  command:{type:'link-reference',itemId:'one',reference:{system:'project',id:'cx1'}}});
+ const resources=vi.fn().mockRejectedValueOnce(Object.assign(new Error('PRIVATE_CREDENTIAL'),{code:'EACCES'}))
+  .mockResolvedValue([{reference:{system:'project',id:'cx1'},label:'cr1:cx1'}]);f.service.recordResources=resources;
+ await f.mount('/board/work');
+ expect(f.editor.querySelector('[data-item-card="one"]')?.textContent).toContain('projectNamesUnavailable');
+ expect(f.editor.querySelector('[data-error]')?.textContent).toContain('EACCES');
+ expect(JSON.stringify(f.log.mock.calls)).not.toContain('PRIVATE_CREDENTIAL');
+ f.editor.querySelector<HTMLButtonElement>('[data-action="refresh"]')!.click();
+ await vi.waitFor(()=>expect(f.editor.querySelector('[data-item-card="one"]')?.textContent).toContain('cr1:cx1'));
+ expect(resources).toHaveBeenCalledTimes(2);
+});
+
+it('resolves project names on nested child cards opened through a direct parent URL',async()=>{
+ const f=await fixture();
+ await f.service.execute('work',{operationId:'nested-child',expectedRevision:(await f.service.read('work')).revision,command:{type:'create-item',
+  item:{id:'child',title:'Nested task',responsibility:'Child work',acceptance:'Checked',externalRefs:[{system:'project',id:'cx1'}]},
+  planning:{kind:'subtask',parentId:'one',priority:2,dependencies:[],references:[]}}});
+ const resources=vi.fn(async()=>[{reference:{system:'project',id:'cx1'},label:'cr1:cx1'}]);f.service.recordResources=resources;
+ const view=await f.mount('/board/work/one');
+ await vi.waitFor(()=>expect(f.editor.querySelector('[data-child-id="child"]')?.textContent).toContain('cr1:cx1'));
+ expect(f.editor.querySelector('[data-panel]')?.textContent).not.toContain('projectNamesUnavailable');
+ await (view as any).refreshActivity((view as any).generation);
+ expect(f.editor.querySelector('[data-child-id="child"]')?.textContent).toContain('cr1:cx1');expect(resources).toHaveBeenCalledOnce();
 });

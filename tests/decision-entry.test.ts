@@ -1,0 +1,21 @@
+// @vitest-environment jsdom
+import {expect,it} from 'vitest';
+import {recordDetail} from '../src/context-view';
+import {managementTasks} from '../src/decision-entry';
+const ui={text:(key:string)=>key,icons:{}},board={id:'source',items:[]} as any;
+const record={id:'decision',kind:'decision',title:'Decision',status:'draft',origin:'manual',author:{id:'owner'},createdAt:1,
+    itemIds:['fallback'],content:'Scope',sources:[{sessionId:'/native/source',messageId:'private-message',revision:'private-revision',role:'assistant'}],discussionSessionId:'/native/discussion'} as any;
+it('uses the original discussion before confirmation and readable source anchors without implementation metadata',()=>{
+    const root=document.createElement('div');root.innerHTML=recordDetail(ui as any,record,board,[],false,[],id=>'#/session/'+encodeURIComponent(id));
+    expect(root.querySelector('[data-decision-entry=discussion] a')?.getAttribute('data-session')).toBe('/native/discussion');
+    expect(root.querySelector('[data-source-context] a')?.getAttribute('href')).toBe('#/session/%2Fnative%2Fsource');
+    expect(root.querySelector('[data-source-context]')?.textContent).not.toMatch(/private-message|private-revision|assistant|native\/source/);
+});
+it('uses the existing cross-board root after confirmation and keeps coordination Sessions secondary',()=>{
+    const run={id:'run',boardId:'target',rootItemId:'manager',itemIds:['child'],state:'running',stage:'execution'} as any;
+    const root=document.createElement('div');root.innerHTML=recordDetail(ui as any,{...record,status:'confirmed'},board,[run]);
+    const entry=root.querySelector('[data-decision-entry=management] a')!;
+    expect(entry.getAttribute('data-progress-board')).toBe('target');expect(entry.getAttribute('data-progress-item')).toBe('manager');
+    expect(root.querySelector('[data-action=open-record-coordination]')).toBeNull();expect(root.querySelector<HTMLDetailsElement>('[data-decision-sessions]')?.open).toBe(false);
+    expect(managementTasks(record,[run,{...run,id:'older',archivedAt:1}],board.id)).toEqual([{boardId:'target',itemId:'manager'}]);
+});

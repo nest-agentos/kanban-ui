@@ -27,22 +27,35 @@ it('selects one primary project and only allows secondary projects from its Cell
  const root=document.createElement('div'),reference=(id:string)=>({system:'projects',id});
  root.innerHTML=decisionResourcesForm(ui,[{reference:reference('one'),label:'<One>',group:'a'},{reference:reference('two'),label:'Two',group:'a'},{reference:reference('three'),label:'Three',group:'b'}]);
  syncDecisionResources(root);const inputs=[...root.querySelectorAll<HTMLInputElement>('[name=decisionResource]')];
+ expect(inputs.map(row=>row.closest('label')!.hidden)).toEqual([true,false,false]);
+ expect(inputs[2].closest('label')!.querySelector<HTMLElement>('[data-resource-unavailable]')!.hidden).toBe(false);
  expect(inputs.map(row=>row.disabled)).toEqual([true,false,true]);expect(root.querySelector('one')).toBeNull();inputs[1].checked=true;
  expect(selectedDecisionResources(new FormData(root.querySelector('form')!))).toEqual({primaryResource:reference('one'),resources:[reference('one'),reference('two')]});
  const primary=root.querySelector<HTMLSelectElement>('[name=primaryResource]')!;primary.selectedIndex=2;syncDecisionResources(root);
+ expect(inputs.map(row=>row.closest('label')!.hidden)).toEqual([false,false,true]);
  expect(inputs.map(row=>row.disabled)).toEqual([true,true,true]);expect(inputs[1].checked).toBe(false);
  expect(selectedDecisionResources(new FormData(root.querySelector('form')!))).toEqual({primaryResource:reference('three'),resources:[reference('three')]});
+ primary.selectedIndex=1;syncDecisionResources(root);expect(inputs[0].disabled).toBe(false);inputs[0].click();
+ expect(selectedDecisionResources(new FormData(root.querySelector('form')!))).toEqual({primaryResource:reference('two'),resources:[reference('two'),reference('one')]});
 });
 it('shows project ownership in summaries without exposing other internal references',()=>{
  const root=document.createElement('div');root.innerHTML=resourceSummary({...ui,resourceLabel:ref=>ref.system==='project'?ref.id:undefined},[{system:'project',id:'<main>'},{system:'native',id:'internal'}]);
  expect(root.textContent).toContain('<main>');expect(root.textContent).not.toContain('internal');expect(root.querySelector('main')).toBeNull();
 });
-it('places the named decision failure at the bottom with its coordination task and safe cause',()=>{
+it('places decision failure near the primary entry with its affected task and Session',()=>{
  const root=document.createElement('div');root.innerHTML=recordDetail(ui,{id:'decision',kind:'decision',title:'Extract scanner',content:'Scope',rationale:'Reason',itemIds:['coord'],sources:[],status:'confirmed',author:{id:'owner'},createdAt:1,origin:'manual'} as any,board,[{id:'run',recordId:'decision',recordRevision:1,boardId:board.id,itemIds:['coord'],stage:'planning',state:'blocked',code:'GIT_RELATIVE_WORKTREES_UNSUPPORTED',createdAt:1,updatedAt:2}]);
- const section=root.querySelector('[data-decision-failures]')!;expect(root.lastElementChild?.hasAttribute('data-decision-reports')).toBe(true);expect(root.lastElementChild?.previousElementSibling).toBe(section);expect(section.textContent).toContain('Extract scanner');expect(section.textContent).toContain('GIT_RELATIVE_WORKTREES_UNSUPPORTED');expect(section.querySelector('[data-item=coord]')).not.toBeNull();
+ const section=root.querySelector('[data-decision-failures]')!;
+ expect(section.compareDocumentPosition(root.querySelector('.kanban__prose')!)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+ expect(section.textContent).toContain('Extract scanner');expect(section.textContent).toContain('GIT_RELATIVE_WORKTREES_UNSUPPORTED');
+ expect(section.querySelector('[data-action=open-decision-task][data-progress-item=coord]')).not.toBeNull();
+ expect(section.querySelector('[data-action=open-decision-task-session][data-progress-item=coord]')).not.toBeNull();
 });
 it('shows a known Git preparation cause and explains that opening a Session does not retry planning',async()=>{
  const {itemOverview}=await import('../src/item-overview'),presentation={...ui,text:(key:string)=>key==='errors.GIT_BASE_READ_FAILED'?'Cell Git baseline read failed':key};
  const root=document.createElement('div');root.innerHTML=itemOverview(presentation,{id:'coord',purpose:'planning',createdAt:1,updatedAt:1,planning:{kind:'coordination'},analysis:{state:'failed',code:'GIT_BASE_READ_FAILED'}} as any,{phase:'error',reason:'GIT_BASE_READ_FAILED'} as any,[]);
  expect(root.textContent).toContain('Cell Git baseline read failed');expect(root.textContent).not.toContain('taskReason.DIAGNOSTIC_REQUIRED');expect(root.textContent).toContain('planningEnvironmentRetryHelp');
+});
+it('uses resource catalog names for generic ownership summaries and keeps unknown namespaces out',()=>{
+ const root=document.createElement('div');root.innerHTML=resourceSummary(ui,[{system:'project',id:'primary'},{system:'internal',id:'secret'}],[{reference:{system:'project',id:'primary'},label:'Project name'}]);
+ expect(root.textContent).toBe('Project name');expect(root.textContent).not.toContain('resourceProjects');expect(root.textContent).not.toContain('secret');
 });

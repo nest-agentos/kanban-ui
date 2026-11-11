@@ -6,15 +6,18 @@ import {KanbanWorkbench} from '../src';
 import type {KanbanClient, KanbanItemOperations} from '@nestos/kanban/contracts';
 const closes: Array<() => Promise<void>> = [];
 afterEach(async () => {for (const close of closes.splice(0).reverse()) await close(); document.body.replaceChildren();});
-async function fixture() {
+async function fixture(review=false) {
     const {manager} = await createVFS({rootBackend: new MemoryBackend()}); closes.push(() => manager.dispose());
     const store = await SeqKanbanStore.open(await manager.openFileSystem('/'));
     const service: KanbanClient = createKanbanModule({store, actor: {kind: 'human', id: 'owner'}, authorize: async () => {}, log: vi.fn()});
     await service.create({id: 'work', title: 'Work', scope: {kind: 'system'}, members: [{kind: 'human', id: 'owner', responsibility: 'Manage'}]});
     await service.execute('work', {operationId: 'create', expectedRevision: 1, command: {type: 'create-item', item: {id: 'one', title: 'Task', responsibility: 'Work', acceptance: 'Reviewed'}}});
+    if(review){const read=service.item.bind(service);service.item=async(...args)=>{const detail=await read(...args);
+        return {...detail,item:{...detail.item,status:'review'},task:{...detail.task!,phase:'review',actions:[]}};};}
     const editor = document.createElement('main'); document.body.append(editor); const openSession = vi.fn(async () => {});
     let state: KanbanItemOperations = {revision: 'revision', operations: [{id: 'analyze', label: 'Analyze original', state: 'ready', enabled: true, openSessionOnRun: true},
         {id: 'merge', label: 'Merge', state: 'waiting-confirmation', enabled: true, confirmation: 'I approve this plan', fields: [{id: 'confirmed', label: '<file.ts>', choices: [{id: 'keep', label: 'Keep <target>'}, {id: 'combine', label: 'Combine'}]}]}]};
+    if(review)state.automatic={state:'running',stage:'build'};
     service.itemOperations = vi.fn(async () => state); service.runItemOperation = vi.fn(async (_board, request) => ({...state, operations: state.operations.map(operation => operation.id === request.action ? {...operation, state: 'running', sessionId: '/native/original'} : operation)}));
     service.bindItemOperation = vi.fn(async () => state);
     const view = new KanbanWorkbench({editor, service, presentation: {text: key => key, icons: {refreshView: '', more: '', close: ''}}, itemOperationsAvailable: () => true,
@@ -27,6 +30,36 @@ it('submits an original-session analysis from the UI and opens that same Session
     await vi.waitFor(() => expect(f.service.runItemOperation).toHaveBeenCalledOnce());
     expect(f.service.runItemOperation).toHaveBeenCalledWith('work', expect.objectContaining({itemId: 'one', action: 'analyze', expectedRevision: 'revision', operationId: expect.any(String)}));
     expect(f.openSession).toHaveBeenCalledWith('/native/original'); expect(f.editor.querySelector('[data-operation-id=analyze]')?.textContent).toContain('operationState.running');
+});
+it('places the current delivery action immediately below review and advances it from backend state',async()=>{
+    const f=await fixture(true),overview=f.editor.querySelector('.kanban__item-overview')!;
+    const slot=overview.querySelector('[data-review-operations]')!;
+    expect(overview.querySelector('[data-task-phase=review]')!.nextElementSibling).toBe(slot);
+    expect(f.editor.querySelectorAll('[data-item-operations]')).toHaveLength(1);
+    expect(overview.textContent).not.toContain('reviewNext');
+    expect(slot.querySelector('[data-current-operation] [data-operation=analyze]')).not.toBeNull();
+    expect(slot.firstElementChild?.hasAttribute('data-current-operation')).toBe(true);
+    expect(slot.querySelector<HTMLDetailsElement>('[data-operation-history]')!.open).toBe(false);
+    expect(f.service.itemOperations).toHaveBeenCalledOnce();
+    f.setState({revision:'next',operations:[{id:'analyze',label:'Analyze',state:'succeeded',enabled:true},
+        {id:'merge',label:'Merge',state:'waiting-confirmation',enabled:true,dependsOn:['analyze'],confirmation:'Confirm merge'}]});
+    f.editor.querySelector<HTMLButtonElement>('[data-action=refresh-item-operations]')!.click();
+    await vi.waitFor(()=>expect(slot.querySelector('[data-current-operation] [data-operation=merge]')).not.toBeNull());
+    expect(slot.querySelectorAll('[data-operation=merge]')).toHaveLength(1);
+    expect(slot.querySelectorAll('[data-current-operation] [data-operation-id]')).toHaveLength(1);
+    expect(slot.querySelector('[data-current-operation] [name=confirmed]')).not.toBeNull();
+    expect(slot.querySelector('[data-operation-history] [data-operation=analyze]')).not.toBeNull();
+    expect(f.service.runItemOperation).not.toHaveBeenCalled();
+});
+it('keeps an in-flight operation visible and never promotes a disabled successor to an executable action',async()=>{
+    const f=await fixture(true);
+    f.setState({revision:'pending',operations:[{id:'build',label:'Build',state:'unknown',enabled:false,hideRun:true},
+        {id:'deploy',label:'Replace',state:'unavailable',enabled:false}]});
+    f.editor.querySelector<HTMLButtonElement>('[data-action=refresh-item-operations]')!.click();
+    await vi.waitFor(()=>expect(f.editor.querySelector('[data-current-operation] [data-operation-id=build]')).not.toBeNull());
+    expect(f.editor.querySelector('[data-current-operation] [data-form=item-operation]')).toBeNull();
+    expect(f.editor.querySelector<HTMLButtonElement>('[data-operation=deploy] button')!.disabled).toBe(true);
+    expect(f.service.runItemOperation).not.toHaveBeenCalled();
 });
 it('requires explicit conflict and confirmation choices and preserves draft choices on polling', async () => {
     const f = await fixture(), form = f.editor.querySelector<HTMLFormElement>('[data-operation=merge]')!;

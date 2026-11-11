@@ -1,14 +1,15 @@
-import {kanbanReference,type KanbanBoardSummary,type KanbanItemSummary} from '@nestos/kanban/contracts';
+import {formatDateTime} from '@nestos/ui-common';
+import {kanbanReference,type KanbanBoardSummary,type KanbanItemSummary,type KanbanRecordResource} from '@nestos/kanban/contracts';
 import type {KanbanPresentation} from './ports';
 import {escapeHTML,escapeAttr} from './html';
 import {resourceSummary} from './decision-resources';
 
-export function itemMetadata(ui:KanbanPresentation,item:KanbanItemSummary,board?:KanbanBoardSummary):string {
+export function itemMetadata(ui:KanbanPresentation,item:KanbanItemSummary,board?:KanbanBoardSummary,resources?:readonly KanbanRecordResource[]):string {
     const fields=[...(item.planning.execution==='children'?[]:[['owner',item.assignee?.id??ui.text('unassigned')]]),['itemCreatedAt',date(item.createdAt)]];
     const plan=[`P${item.planning.priority}`,item.planning.area,item.planning.milestone].filter(Boolean).join(' · ');
-    return `${itemLineage(ui,item,board)}${resourceSummary(ui,item.externalRefs)}${groupStatusCounts(ui,item)}<div class="kanban__card-meta"><small>${escapeHTML(plan)}${item.progress&&item.planning.execution!=='children'?' · '+item.progress.completed+'/'+item.progress.total:''}</small>${fields.map(([key,value])=>`<small>${escapeHTML(ui.text(key))} · ${escapeHTML(value)}</small>`).join('')}</div>`;
+    return `${itemLineage(ui,item,board)}${resourceSummary(ui,item.externalRefs,resources)}${groupStatusCounts(ui,item)}<div class="kanban__card-meta"><small>${escapeHTML(plan)}${item.progress&&item.planning.execution!=='children'?' · '+item.progress.completed+'/'+item.progress.total:''}</small>${fields.map(([key,value])=>`<small>${escapeHTML(ui.text(key))} · ${escapeHTML(value)}</small>`).join('')}</div>`;
 }
-export function date(value?:number):string {return value===undefined?'—':new Date(value).toLocaleString();}
+export function date(value?:number):string {return value===undefined?'—':formatDateTime(new Date(value));}
 
 export function itemLineage(ui:KanbanPresentation,item:Pick<KanbanItemSummary,'planning'|'progress'>,board?:KanbanBoardSummary):string {
     const parent=board?.items.find(row=>row.id===item.planning.parentId);

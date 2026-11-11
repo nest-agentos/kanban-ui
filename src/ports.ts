@@ -3,7 +3,8 @@ import type {ContentTitleBarParts} from '@nestos/ui-common';
 export interface KanbanPresentation {
     settingsAvailable?:boolean;
     resourceRole?(reference:KanbanExternalReference,references:KanbanExternalReference[]):string|undefined;
-    resourceLabel?(reference:KanbanExternalReference):string|undefined;
+    resourceLabel?(reference:KanbanExternalReference,resources?:readonly import('@nestos/kanban/contracts').KanbanRecordResource[]):string|undefined;
+    resourceOrder?(reference:KanbanExternalReference,references:readonly KanbanExternalReference[]):number;
     text(key: string, values?: Record<string, string | number>): string;
     icons: {refreshView: string; more: string; close: string; back?: string; copy?: string; link?: string; archive?: string; delete?: string; run?: string; pause?: string; resume?: string; fix?: string; edit?: string};
     log?(event: {operationId: string; stage: string; result: 'success' | 'failure'; code?: string; count?: number; errorName?: string; source?: string; durationMs: number}): void;

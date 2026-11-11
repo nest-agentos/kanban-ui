@@ -1,0 +1,69 @@
+// @vitest-environment jsdom
+import {expect,it,vi} from 'vitest';
+import {decisionTable} from '../src/decision-table';
+import {decisionRowState} from '../src/decision-row-state';
+import {readDecisionTablePage} from '../src/decision-table-data';
+import {recordAttentionFingerprint} from '@nestos/kanban/contracts';
+import {decisionRowPriority} from '../src/decision-row-state';
+const ui={text:(key:string)=>key,icons:{refreshView:'',more:'',close:''}};
+const record=(state='running')=>({id:'decision',kind:'decision',title:'Delivery',status:'confirmed',createdAt:1,updatedAt:2,itemIds:['task'],externalRefs:[],discussionSessionId:'/native/requirements',progress:{state,phase:'running',itemId:'task',boardId:'target',lastActivityAt:9}} as any);
+const conversation={id:'coord',recordId:'decision',purpose:'coordination',createdAt:3,lastActivityAt:7,state:'confirmed',resourceId:'/native/coordination'} as any;
+const row=(state='running')=>({kind:'record' as const,value:record(state),conversation,conversations:[conversation]});
+function render(value:any){const root=document.createElement('div');root.innerHTML=decisionTable(ui,{items:[],decisionRows:[value]} as any);return root;}
+it('places the stable decision reference before its name in the same link',()=>{
+ const root=document.createElement('div');
+ root.innerHTML=decisionTable(ui,{items:[],decisionRows:[{kind:'record',value:{...record(),number:4}}]} as any,{number:2} as any);
+ expect(root.querySelector('[data-record]')?.textContent).toBe('KBD-2-4 · Delivery');
+ expect(root.querySelector('td')?.title).toBe('decision');
+});
+it('prioritizes management tasks and keeps the original discussion in source context',()=>{
+ const root=render(row());expect(root.querySelector('tr[data-decision-row]')?.getAttribute('data-decision-state')).toBe('running');
+ expect(root.querySelector('td:nth-child(5)')?.textContent).toBe('—');
+ expect(root.querySelector('[data-session="/native/requirements"]')).not.toBeNull();expect(root.querySelector('[data-session="/native/coordination"]')).toBeNull();
+ expect(root.querySelector('[data-action=open-record-coordination]')).toBeNull();
+ expect(root.querySelector('[data-action=open-decision-task]')?.getAttribute('data-progress-board')).toBe('target');expect(root.querySelector('[data-action=open-decision-task-session]')).toBeNull();
+ expect(root.querySelectorAll('th')).toHaveLength(8);
+});
+it.each(['completed','failed','cancelled'])('preserves %s independently of archive state, time and retained Session links',state=>{
+ const value=row(state);value.value.archivedAt=20;value.value.progress.reason=state==='failed'?'BUILD_FAILED':undefined;
+ const root=render(value);expect(root.querySelector('tr[data-decision-row]')?.getAttribute('data-decision-state')).toBe(state);
+ expect(root.querySelector('[data-decision-archived]')?.textContent).toBe('decisionTable.state.archived');
+ expect(root.querySelector('td:nth-child(7)')?.textContent).toContain('decisionTable.archivedAt');expect(root.querySelector('[data-session="/native/coordination"]')).toBeNull();
+ if(state==='failed')expect(root.querySelector('td:nth-child(3)')?.textContent).toContain('BUILD_FAILED');
+});
+it('uses real activity timestamps and does not turn a completed decision into a failure because its discussion is blocked',()=>{
+ const value=row('completed');value.conversation={...conversation,state:'blocked',code:'SESSION_ISSUE',lastActivityAt:12};value.conversations=[value.conversation];
+ expect(decisionRowState(value)).toMatchObject({state:'completed',lastActivityAt:12});
+ const first=render(value).querySelector('td:nth-child(7) time')?.getAttribute('datetime');
+ expect(render(value).querySelector('td:nth-child(7) time')?.getAttribute('datetime')).toBe(first);
+});
+it('sorts actionable decisions first, archives last and invalidates a cursor when activity changes the order',async()=>{
+ const rows=Array.from({length:55},(_,n)=>({...record(),id:'r'+n,createdAt:n,progress:{state:n===0?'failed':'running',lastActivityAt:n}}));
+ rows[54].archivedAt=100;
+ const client={records:vi.fn(async()=>({revision:1,items:rows,total:55})),recordConversations:vi.fn(async()=>[])} as any;
+ const first=await readDecisionTablePage(client,'b',undefined,undefined,undefined,undefined,'attention');expect(first.decisionRows[0].value.id).toBe('r0');
+ const second=await readDecisionTablePage(client,'b',undefined,first.nextCursor,undefined,undefined,'attention');expect(second.decisionRows.at(-1)?.value.id).toBe('r54');
+ rows[1].progress.lastActivityAt=1000;
+ await expect(readDecisionTablePage(client,'b',undefined,first.nextCursor,undefined,undefined,'attention')).rejects.toMatchObject({code:'CURSOR_STALE'});
+ expect(client.records).toHaveBeenCalledTimes(3);expect(client.recordConversations).toHaveBeenCalledTimes(3);
+});
+
+it('shows completion with waivers and a separate finalization problem without reopening the decision',()=>{
+ const value=row('completed');value.value.progress.completion='waived';value.value.progress.followUps=[{boardId:'target',itemId:'task',state:'blocked',phase:'cleanup',code:'WORKTREE_MISSING'}];
+ const root=render(value);
+ expect(root.querySelector('tr[data-decision-row]')?.getAttribute('data-decision-state')).toBe('completed');
+ expect(root.querySelector('[data-decision-completion]')?.textContent).toBe('decisionTable.waived');
+ expect(root.querySelector('[data-decision-follow-up]')?.textContent).toContain('WORKTREE_MISSING');
+ expect(root.querySelector('[data-action=open-decision-task][data-progress-board=target]')).not.toBeNull();
+ expect(root.textContent).toContain('decisionTable.openFollowUp');
+});
+it('dismisses only the acknowledged issue and requires attention again after a task or Session changes',()=>{
+ const value=row('checking');value.value.progress.reason='TASK_GROUP_UNAVAILABLE';
+ value.value.attentionDismissal={fingerprint:recordAttentionFingerprint(value.value,value.conversations),operationId:'dismiss',actor:{kind:'human',id:'owner'},at:20};
+ expect(decisionRowPriority(value)).toBe(1);expect(decisionRowState(value).state).toBe('checking');
+ value.value.progress.lastActivityAt++;
+ expect(decisionRowPriority(value)).toBe(0);
+ value.value.attentionDismissal.fingerprint=recordAttentionFingerprint(value.value,value.conversations);
+ value.conversations[0]={...value.conversations[0],state:'blocked',code:'NEW_ERROR',lastActivityAt:30};
+ expect(decisionRowPriority(value)).toBe(0);
+});

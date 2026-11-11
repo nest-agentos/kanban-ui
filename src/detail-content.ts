@@ -1,3 +1,4 @@
+import {formatDateTime} from '@nestos/ui-common';
 import type {KanbanPresentation} from './ports';
 import type {KanbanEvent} from '@nestos/kanban/contracts';
 import {escapeHTML,escapeAttr} from './html';
@@ -14,7 +15,7 @@ export function measureDetailText(panel:HTMLElement):void {
 }
 export function commentsView(ui:KanbanPresentation,events:KanbanEvent[]):string {
     const comments=events.filter(event=>event.kind==='message'&&typeof event.data.message==='string');
-    return comments.map(event=>`<article class="kanban__comment"><header><strong>${escapeHTML(event.actor.id??event.actor.agentId??'')}</strong><time datetime="${new Date(event.at).toISOString()}">${escapeHTML(new Date(event.at).toLocaleString())}</time></header><p>${escapeHTML(event.data.message)}</p></article>`).join('')||`<p>${escapeHTML(ui.text('noComments'))}</p>`;
+    return comments.map(event=>`<article class="kanban__comment"><header><strong>${escapeHTML(event.actor.id??event.actor.agentId??'')}</strong><time datetime="${new Date(event.at).toISOString()}">${escapeHTML(formatDateTime(new Date(event.at)))}</time></header><p>${escapeHTML(event.data.message)}</p></article>`).join('')||`<p>${escapeHTML(ui.text('noComments'))}</p>`;
 }
 
 export async function renderDetailMarkdown(panel:HTMLElement,signal:AbortSignal):Promise<void> {

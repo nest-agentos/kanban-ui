@@ -1,3 +1,4 @@
+import {formatDateTime} from '@nestos/ui-common';
 import type {KanbanPresentation} from './ports';
 import {escapeHTML, escapeAttr} from './html';
 import type {KanbanExecutionSession,KanbanExecutionSessionDetail, KanbanRelatedSession, KanbanSessionExecution} from '@nestos/kanban/contracts';
@@ -11,7 +12,7 @@ export function executionBadge(ui: KanbanPresentation, session?:KanbanExecutionS
 function activityTime(ui: KanbanPresentation, session:KanbanExecutionSession):string {
     if(session.lastActivityAt===undefined) return ui.text('activityUnknown');
     const minutes=Math.max(0,Math.floor((Date.now()-session.lastActivityAt)/60000));
-    return ui.text('lastActivity')+' · '+(minutes<1?ui.text('justNow'):minutes<60?ui.text('minutesAgo').replace('{count}',String(minutes)):new Date(session.lastActivityAt).toLocaleString());
+    return ui.text('lastActivity')+' · '+(minutes<1?ui.text('justNow'):minutes<60?ui.text('minutesAgo').replace('{count}',String(minutes)):formatDateTime(new Date(session.lastActivityAt)));
 }
 export function executionSessionView(ui: KanbanPresentation, detail:KanbanExecutionSessionDetail,editable:boolean, sessionUrl?: (id: string) => string, clarification = false):string {
     const session=detail.current,resource=session?.resourceId??session?.sessionId;
@@ -19,7 +20,7 @@ export function executionSessionView(ui: KanbanPresentation, detail:KanbanExecut
     return `<section class="kanban__execution-detail"><h4>${escapeHTML(ui.text('executionSession'))}</h4>
         ${clarification && session ? `<p>${sessionLink(ui,resource!,ui.text('continueClarification'),sessionUrl?.(resource!))}</p><p>${escapeHTML(ui.text('taskClarificationSessionHelp'))}</p>` : ''}
         ${detail.continuation ? `<button type="button" data-action="continue-execution" data-dispatch="${escapeAttr(detail.continuation.previousDispatchId)}">${escapeHTML(ui.text('continueExecution'))}</button>` : ''}
-        ${session?`${executionBadge(ui, session, sessionUrl)}<small>${escapeHTML(session.sessionId)}</small>${session.observedAt?`<small>${escapeHTML(ui.text('observedAt'))} · ${escapeHTML(new Date(session.observedAt).toLocaleString())}</small>`:''}${session.code?`<p>${escapeHTML(ui.text('activityReadFailed'))} (${escapeHTML(session.code)})</p>`:''}`:`<p>${escapeHTML(ui.text('noExecutionSession'))}</p>`}
+        ${session?`${executionBadge(ui, session, sessionUrl)}<small>${escapeHTML(session.sessionId)}</small>${session.observedAt?`<small>${escapeHTML(ui.text('observedAt'))} · ${escapeHTML(formatDateTime(new Date(session.observedAt)))}</small>`:''}${session.code?`<p>${escapeHTML(ui.text('activityReadFailed'))} (${escapeHTML(session.code)})</p>`:''}`:`<p>${escapeHTML(ui.text('noExecutionSession'))}</p>`}
         ${editable?`<details><summary>${escapeHTML(ui.text(session?'changeExecutionSession':'bindExecutionSession'))}</summary><form data-form="execution-session">${suggestionField({name:'executionSession',label:'executionSession',kind:'session',manual:true,required:true})}<button>${escapeHTML(ui.text('bindExecutionSession'))}</button><p data-execution-error role="alert" hidden></p></form></details>`:''}
         </section>`;
 }
@@ -44,7 +45,7 @@ function executionView(ui: KanbanPresentation, run: KanbanSessionExecution): str
     return `<li class="kanban__session-run"><p>${escapeHTML(label)}${run.attempt ? ' · #' + run.attempt : ''}${run.outcome ? ' · ' + escapeHTML(ui.text('sessionRunOutcome.' + run.outcome)) : ''}${showState ? ' · ' + escapeHTML(ui.text('sessionState.' + run.state)) : ''}</p>
         <dl>${fields.filter((field): field is [string, string] => field[1] !== undefined).map(([key, value]) => `<dt>${escapeHTML(key)}</dt><dd>${escapeHTML(value)}</dd>`).join('')}</dl>${run.code ? `<p role="alert">${escapeHTML(run.code)}</p>` : ''}</li>`;
 }
-function date(value?: number): string | undefined {return value === undefined ? undefined : new Date(value).toLocaleString();}
+function date(value?: number): string | undefined {return value === undefined ? undefined : formatDateTime(new Date(value));}
 function legacySessions(detail: KanbanExecutionSessionDetail): KanbanRelatedSession[] {
     return [...new Map(detail.history.map(row => [row.sessionId, row])).values()].map(row => ({
         ...(detail.current?.sessionId === row.sessionId ? detail.current : {sessionId: row.sessionId, state: 'unknown' as const, stale: true, recent: false}),

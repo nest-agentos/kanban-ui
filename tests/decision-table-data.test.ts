@@ -20,6 +20,25 @@ it('rejects a cursor if the selected project or board revision changes',async()=
  await expect(readDecisionTablePage(f.client,'board',{system:'projects',id:'one'},first.nextCursor)).rejects.toMatchObject({code:'CURSOR_STALE'});
  f.records.mockResolvedValueOnce({revision:8,total:100,items:[]});await expect(readDecisionTablePage(f.client,'board',undefined,first.nextCursor)).rejects.toMatchObject({code:'CURSOR_STALE'});
 });
+it('defaults to recent activity across states and archives and supports creation-time and attention ordering',async()=>{
+ const rows=[
+  {id:'old-action',kind:'decision',status:'draft',createdAt:1,updatedAt:2,progress:{state:'needs-action',lastActivityAt:2}},
+  {id:'active',kind:'decision',status:'confirmed',createdAt:4,updatedAt:6,progress:{state:'running',lastActivityAt:6}},
+  {id:'archived',kind:'decision',status:'confirmed',createdAt:3,updatedAt:8,archivedAt:8,progress:{state:'completed',lastActivityAt:8}},
+ ];
+ const client={records:async()=>({revision:1,total:3,items:rows}),recordConversations:async()=>[]} as unknown as KanbanClient;
+ const ids=async(sort?:import('../src/decision-sort').DecisionSort)=>(await readDecisionTablePage(client,'b',undefined,undefined,undefined,undefined,sort)).decisionRows.map(row=>row.value.id);
+ expect(await ids()).toEqual(['archived','active','old-action']);
+ expect(await ids('activity-asc')).toEqual(['old-action','active','archived']);
+ expect(await ids('created-desc')).toEqual(['active','archived','old-action']);
+ expect(await ids('created-asc')).toEqual(['old-action','archived','active']);
+ expect(await ids('attention')).toEqual(['old-action','active','archived']);
+});
+it('invalidates pagination when sorting changes and keeps stable activity ties',async()=>{
+ const f=fixture(),first=await readDecisionTablePage(f.client,'board');
+ await expect(readDecisionTablePage(f.client,'board',undefined,first.nextCursor,undefined,undefined,'created-desc')).rejects.toMatchObject({code:'CURSOR_STALE'});
+ expect((await readDecisionTablePage(f.client,'board')).decisionRows.map(row=>row.value.id)).toEqual(first.decisionRows.map(row=>row.value.id));
+});
 it('links a confirmed decision to report metadata without adding a duplicate row or rereading preloaded conversations',async()=>{
  const f=fixture(),conversations=[{id:'discussion',boardId:'b',recordId:'record-0',createdAt:1,state:'blocked',sessionId:'native',pendingReports:[{id:'error',type:'error'}]}] as any;
  const page=await readDecisionTablePage(f.client,'b',undefined,undefined,undefined,conversations);
