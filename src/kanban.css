@@ -13,6 +13,7 @@
 .kanban__decision-table th[aria-sort=ascending] .kanban__sort-indicator { display: inline-block; border-bottom: 6px solid currentColor; }
 .kanban__decision-table th[aria-sort=descending] .kanban__sort-indicator, .kanban__decision-table th[aria-sort=other] .kanban__sort-indicator { display: inline-block; border-top: 6px solid currentColor; }
 .kanban__delivery-section { border: 1px solid var(--kanban-border-color, #dce1e8); border-radius: 10px; padding: 14px; margin-block: 14px; min-width: 0; }
+.kanban__delivery-section[data-group-operations]:has(> [data-item-operations]:empty) { display: none; }
 .kanban__delivery-section > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
 .kanban__delivery-section h4 { margin: 0 0 10px; }
 .kanban__delivery-section [data-finalization-status] { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
