@@ -49,7 +49,7 @@ export class KanbanWorkbench {
     private editing?: {itemId:string; editId:string};
     private itemArchived = false;
     private operations?: KanbanItemOperations;
-    private inspectedWorkResources?:{itemId:string;rows:import('@nestos/kanban/contracts').KanbanWorkResource[]};
+    private workResourceSnapshot?:{itemId:string;rows:import('@nestos/kanban/contracts').KanbanWorkResource[]};
     private recovery?:import('@nestos/kanban/contracts').KanbanTaskRecovery;
     private boardId = '';
     private decisionOperation?:{boardId:string;id:string;selectScope?:boolean;resources?:import('@nestos/kanban/contracts').KanbanExternalReference[];primaryResource?:import('@nestos/kanban/contracts').KanbanExternalReference};
@@ -366,7 +366,7 @@ export class KanbanWorkbench {
         const {item,archive,task}=detail;
         if (!this.alive(generation)) return;
         this.operationStage='ui.item.render';
-        if(this.item?.id!==item.id){this.operations=undefined;this.inspectedWorkResources=undefined;}
+        if(this.item?.id!==item.id){this.operations=undefined;this.workResourceSnapshot=undefined;}
         const referencesChanged = this.item?.id === item.id && JSON.stringify(this.item.externalRefs) !== JSON.stringify(item.externalRefs);
         if (this.itemResourceCatalog!==this.resourceCatalog || !this.drawer.open || this.itemArchived !== !!archive || !sameGroupDetails(this.item,item)&&JSON.stringify(this.item) !== JSON.stringify(item)) this.drawer.show(this.ui.detailView(this.board, item, this.actor, !!archive, [], !!service.executionSession, this.options.reviewGuidance?.(this.board, item), !!service.itemOperations&&item.planning?.execution!=='children' && !archive && (this.options.itemOperationsAvailable?.(this.board, item) ?? true), task ?? projectKanbanTask(item), !!service.fixTask), 'item:' + item.id);
         this.itemResourceCatalog=this.resourceCatalog;
@@ -375,7 +375,7 @@ export class KanbanWorkbench {
         const resources = this.panel().querySelector<HTMLDetailsElement>('[data-work-resources]');
         if (referencesChanged && resources) {
             resources.dataset.associationRevision = String(Number(resources.dataset.associationRevision ?? 0) + 1);
-            delete resources.dataset.loaded; if (resources.open||resources.hasAttribute('data-auto-inspect')) void this.loadWorkResources(resources.hasAttribute('data-auto-inspect'), true);
+            delete resources.dataset.loaded; if (resources.open||resources.hasAttribute('data-resource-table')) void this.loadWorkResources(false, true);
         }
         this.options.selected(this.getActiveResourceId());
     }
@@ -391,8 +391,8 @@ export class KanbanWorkbench {
         if (service.workResources) {
             const resources = this.panel().querySelector<HTMLDetailsElement>('[data-work-resources]');
             const group=item.planning?.execution==='children';
-            if (!resources) this.setSection('[data-work-resource-section]',group?`<section data-work-resources data-auto-inspect><div class="kanban__actions"><button type="button" data-action="inspect-work-resources">${escapeHTML(this.ui.label('inspectWorkResources'))}</button>${service.openTaskCommunication?`<button type="button" data-action="open-task-communication" data-communication-item="${escapeAttr(item.id)}">${escapeHTML(this.ui.label('openCoordinationConversation'))}</button>`:''}</div><div data-work-resource-body></div></section>`:`<details data-work-resources><summary>${escapeHTML(this.ui.label('workResourceTitle'))}</summary><div class="kanban__actions"><button type="button" data-action="refresh-work-resources">${escapeHTML(this.ui.label('refresh'))}</button><button type="button" data-action="inspect-work-resources">${escapeHTML(this.ui.label('inspectWorkResources'))}</button></div><div data-work-resource-body></div></details>`);
-            if(group){this.setSection('[data-finalization-status]',finalizationStatus(this.presentation,this.operations,this.inspectedWorkResources?.rows));void this.loadWorkResources(true);}
+            if (!resources) this.setSection('[data-work-resource-section]',group?`<section data-work-resources data-resource-table><div class="kanban__actions"><button type="button" data-action="inspect-work-resources">${escapeHTML(this.ui.label('inspectWorkResources'))}</button>${service.openTaskCommunication?`<button type="button" data-action="open-task-communication" data-communication-item="${escapeAttr(item.id)}">${escapeHTML(this.ui.label('openCoordinationConversation'))}</button>`:''}</div><div data-work-resource-body></div></section>`:`<details data-work-resources><summary>${escapeHTML(this.ui.label('workResourceTitle'))}</summary><div class="kanban__actions"><button type="button" data-action="refresh-work-resources">${escapeHTML(this.ui.label('refresh'))}</button><button type="button" data-action="inspect-work-resources">${escapeHTML(this.ui.label('inspectWorkResources'))}</button></div><div data-work-resource-body></div></details>`);
+            if(group){this.setSection('[data-finalization-status]',finalizationStatus(this.presentation,this.operations,this.workResourceSnapshot?.rows));void this.loadWorkResources(false);}
         }
         if(service.taskFixes)void this.supplement('ui.item.fixes', generation, () => service.taskFixes!(boardId, item.id), fixes => {
             this.setSection('[data-task-fixes]', fixes.length ? `<h4>${escapeHTML(this.ui.label('fixSessions'))}</h4>${fixes.map(fix => `<p>${escapeHTML(this.ui.label('fixState.' + fix.state))}${fix.code ? ' · ' + escapeHTML(fix.code) : ''} ${service.cancelFix && !['accepted','cancelled'].includes(fix.state) ? `<button type="button" data-action="cancel-fix" data-fix-id="${escapeAttr(fix.id)}">${escapeHTML(this.ui.label('cancelFix'))}</button>` : ''}</p>`).join('')}` : '');
@@ -449,7 +449,7 @@ export class KanbanWorkbench {
         await this.supplement('ui.item.operations', generation, () => service.itemOperations!(this.boardId, item.id), view => {
             this.operations = view;
             this.setSection('[data-item-operations]', this.panel().querySelector('[data-group-finalization]')&&!view.scopes?'':itemOperationsView(this.presentation, view, this.options.sessionUrl, !!this.panel().querySelector('[data-review-operations]')));
-            this.setSection('[data-finalization-status]',finalizationStatus(this.presentation,view,this.inspectedWorkResources?.rows));
+            this.setSection('[data-finalization-status]',finalizationStatus(this.presentation,view,this.workResourceSnapshot?.rows));
         }, this.panel().querySelector('[data-group-finalization]')?'[data-finalization-status]':'[data-item-operations]');
     }
     private async submitOperation(form: HTMLFormElement, data: FormData, binding: boolean, skip=false, cancel=false): Promise<void> {
@@ -691,9 +691,9 @@ export class KanbanWorkbench {
         try {
             const resources = await service.workResources(boardId, itemId, {inspect});
             if (this.abort.signal.aborted || !section.isConnected || this.item?.id !== itemId || this.boardId !== boardId || revision !== section.dataset.associationRevision) return;
-            if(inspect)this.inspectedWorkResources={itemId,rows:resources};
-            this.setSection('[data-work-resource-body]', workResourcesView(this.presentation, resources,itemId,section.hasAttribute('data-auto-inspect'))); section.dataset.loaded = 'true';
-            this.setSection('[data-finalization-status]',finalizationStatus(this.presentation,this.operations,this.inspectedWorkResources?.rows));
+            this.workResourceSnapshot={itemId,rows:resources};
+            this.setSection('[data-work-resource-body]', workResourcesView(this.presentation, resources,itemId,section.hasAttribute('data-resource-table'))); section.dataset.loaded = 'true';
+            this.setSection('[data-finalization-status]',finalizationStatus(this.presentation,this.operations,this.workResourceSnapshot?.rows));
         } catch (error) {
             if (!section.isConnected || this.abort.signal.aborted) return;
             this.reportRead('ui.item.work-resources', error, operationId, started);
@@ -701,7 +701,7 @@ export class KanbanWorkbench {
             notice.setAttribute('role', 'alert'); notice.textContent = errorText(error, this.ui.label, 'ui.item.work-resources'); body?.append(notice);
         } finally {
             delete section.dataset.loading;
-            if (!this.abort.signal.aborted && section.isConnected && (section.open||section.hasAttribute('data-auto-inspect')) && revision !== section.dataset.associationRevision) void this.loadWorkResources(section.hasAttribute('data-auto-inspect'), true);
+            if (!this.abort.signal.aborted && section.isConnected && (section.open||section.hasAttribute('data-resource-table')) && revision !== section.dataset.associationRevision) void this.loadWorkResources(false, true);
         }
     }
     private async loadRelatedSessions(refresh = false): Promise<void> {
@@ -815,7 +815,7 @@ export class KanbanWorkbench {
             const key=JSON.stringify([this.boardId,target.dataset.resource,target.dataset.version]);
             if(!this.cleanupRequests.has(key))this.cleanupRequests.set(key,randomUUID());
             try{await this.options.service.cleanupWorkResource(this.boardId,{operationId:this.cleanupRequests.get(key)!,itemId,resourceId:target.dataset.resource!,version:target.dataset.version!});}
-            finally{if(this.worktreeView)await this.showWorktrees();else {await this.loadWorkResources(!!this.panel().querySelector('[data-auto-inspect]'),true);await this.loadOperations(this.generation);}}return;
+            finally{if(this.worktreeView)await this.showWorktrees();else {await this.loadWorkResources(!!this.panel().querySelector('[data-resource-table]'),true);await this.loadOperations(this.generation);}}return;
         }
         if (action === 'close-panel' || action === 'dismiss-panel') {await this.requestClose(action === 'close-panel'); return;}
         if (action === 'copy-reference' || action === 'copy-link' || action === 'copy-resource') {await this.ui.copyReference(target.closest<HTMLElement>('[data-action]')!); return;}
