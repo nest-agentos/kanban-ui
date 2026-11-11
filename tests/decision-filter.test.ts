@@ -195,3 +195,13 @@ it('opens a healthy execution through its task without an extra direct Session s
  expect(f.editor.querySelector('[data-action=open-decision-task-session][data-progress-item=active]')).toBeNull();
  expect(f.editor.querySelector('[data-action=open-decision-task][data-progress-item=active]')).not.toBeNull();expect(coordination).not.toHaveBeenCalled();
 });
+
+
+it('opens the existing management session directly without a competing coordination action',async()=>{
+ const f=await fixture(),open=vi.fn();Object.assign(f.service,{planningSession:async()=>({itemId:'coord',analysisId:'analysis',sessionId:'manager',resourceId:'/native/manager',state:'running',stale:false,recent:false}),openTaskCoordination:open});
+ await f.service.execute('b',{operationId:'managed-group',expectedRevision:(await f.service.read('b')).revision,command:{type:'create-item',item:{id:'coord',title:'Management',purpose:'planning',responsibility:'Plan',acceptance:'Checked'},planning:{kind:'coordination',priority:2,dependencies:[],references:[]}}});
+ await f.view.openResource('/board/b/coord');await vi.waitFor(()=>expect(f.editor.querySelector('[data-session="/native/manager"]')).not.toBeNull());
+ expect(f.editor.querySelector('[data-action=open-task-coordination]')).toBeNull();
+ (f.editor.querySelector('[data-session="/native/manager"]') as HTMLElement).click();await idle(f.editor);
+ expect(f.openSession).toHaveBeenCalledWith('/native/manager');expect(open).not.toHaveBeenCalled();
+});
