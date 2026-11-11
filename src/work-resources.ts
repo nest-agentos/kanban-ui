@@ -19,9 +19,11 @@ function resourceTable(ui:KanbanPresentation,resources:KanbanWorkResource[],item
 }
 function resourceActions(ui:KanbanPresentation,resource:KanbanWorkResource,itemId?:string):string {
     if(resource.state==='cleaned'||resource.resolution)return '—';
-    if(resource.owner&&resource.owner.itemId!==itemId)return `<button type="button" data-action="open-decision-task" data-progress-board="${escapeAttr(resource.owner.boardId)}" data-progress-item="${escapeAttr(resource.owner.itemId)}">${escapeHTML(ui.text('resourceOwnerTask'))}</button>`;
-    return `<button type="button" data-action="cleanup-work-resource" data-owner-item="${escapeAttr(itemId??'')}" data-resource="${escapeAttr(resource.id)}" data-version="${escapeAttr(resource.version)}"${resource.canCleanup?'':' disabled'}>${escapeHTML(ui.text('cleanupWorkResource'))}</button>`;
+    const owner=resource.owner&&resource.owner.itemId!==itemId?`<button type="button" data-action="open-decision-task" data-progress-board="${escapeAttr(resource.owner.boardId)}" data-progress-item="${escapeAttr(resource.owner.itemId)}">${escapeHTML(ui.text('resourceOwnerTask'))}</button>`:'';
+    if(owner&&resource.ownership!=='current')return owner;
+    return `${owner}<button type="button" data-action="cleanup-work-resource" data-owner-item="${escapeAttr(resource.owner?.itemId??itemId??'')}" data-resource="${escapeAttr(resource.id)}" data-version="${escapeAttr(resource.version)}"${resource.canCleanup?'':' disabled'}>${escapeHTML(ui.text('cleanupWorkResource'))}</button>`;
 }
+
 function copy(ui: KanbanPresentation, value: string, label: string): string {
     return `<button type="button" class="kanban__copy-button" data-action="copy-resource" data-copy="${escapeAttr(value)}" title="${escapeAttr(label)}" aria-label="${escapeAttr(label)}">${ui.icons.copy ?? escapeHTML(ui.text('copyValue'))}</button>`;
 }
@@ -30,6 +32,6 @@ function reasonLabel(ui: KanbanPresentation, reason: string): string {
 }
 
 function ignoreAction(ui:KanbanPresentation,resource:KanbanWorkResource,itemId?:string):string {
-    if(resource.state==='cleaned'||resource.resolution)return '';
-    return `<button type="button" data-action="ignore-work-resource" data-owner-item="${escapeAttr(itemId??'')}" data-resource="${escapeAttr(resource.id)}" data-version="${escapeAttr(resource.version)}">${escapeHTML(ui.text('ignoreWorkResource'))}</button>`;
+    if(resource.state==='cleaned'||resource.resolution||resource.owner&&resource.owner.itemId!==itemId&&resource.ownership!=='current')return '';
+    return `<button type="button" data-action="ignore-work-resource" data-owner-item="${escapeAttr(resource.owner?.itemId??itemId??'')}" data-resource="${escapeAttr(resource.id)}" data-version="${escapeAttr(resource.version)}">${escapeHTML(ui.text('ignoreWorkResource'))}</button>`;
 }

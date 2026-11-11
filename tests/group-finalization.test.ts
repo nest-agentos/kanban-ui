@@ -6,7 +6,7 @@ afterEach(async()=>{for(const close of closes.splice(0))await close();document.b
 async function fixture(){
  const group={id:'group',number:1,title:'Coordinate',status:'completed',revision:3,createdAt:1,updatedAt:2,responsibility:'Original definition',acceptance:'Original criteria',planning:{kind:'coordination',execution:'children',priority:1,dependencies:[],references:[]},externalRefs:[],participants:[],sources:[]};
  const board={id:'b',number:2,title:'Board',items:[group],policy:{},revision:3};
- const resources=[{id:'unknown',title:'Unknown resource',location:'/unknown',version:'',state:'unknown',reasons:['WORKTREE_ASSOCIATION_UNKNOWN'],properties:[],canCleanup:false},{id:'child-tree',title:'Child worktree',location:'/child',version:'v1',state:'retained',reasons:['WORKTREE_OTHER_OWNER'],properties:[],canCleanup:false,owner:{boardId:'b',itemId:'child'}},{id:'ready',title:'Ready worktree',location:'/ready',version:'v2',state:'cleanup-ready',reasons:[],properties:[],canCleanup:true}];
+ const resources=[{id:'unknown',title:'Unknown resource',location:'/unknown',version:'',state:'unknown',reasons:['WORKTREE_ASSOCIATION_UNKNOWN'],properties:[],canCleanup:false},{id:'child-tree',title:'Child worktree',location:'/child',version:'v1',state:'retained',reasons:['WORKTREE_TASK_UNFINISHED'],properties:[],canCleanup:false,ownership:'current',owner:{boardId:'b',itemId:'child'}},{id:'ready',title:'Ready worktree',location:'/ready',version:'v2',state:'cleanup-ready',reasons:[],properties:[],canCleanup:true}];
  const workResources=vi.fn(async()=>resources),itemOperations=vi.fn(async()=>({revision:'v',operations:[{id:'accept',label:'Accept',enabled:true,state:'succeeded'}],automatic:{state:'running',stage:'cleanup'}}));
  const navigate=vi.fn(),openTaskCommunication=vi.fn(async()=>({resourceId:'/native/coordination'}));
  const cleanup=vi.fn(async(_board:string,request:any)=>{const row=resources.find(row=>row.id===request.resourceId)!;Object.assign(row,{resolution:{kind:'ignored',operationId:request.operationId,reason:request.reason,actor:{kind:'human',id:'owner'},at:1}});return row;});
@@ -42,7 +42,7 @@ it('offers ignore for every unresolved resource and separates retained finalizat
   f.editor.querySelector<HTMLButtonElement>('[data-work-resource='+id+'] [data-action=ignore-work-resource]')!.click();
   await vi.waitFor(()=>expect(f.editor.hasAttribute('aria-busy')).toBe(false));
  }
- expect(f.cleanup).toHaveBeenCalledTimes(3);expect(f.cleanup.mock.calls.every(([,request])=>request.resolution==='ignore'&&request.itemId==='group')).toBe(true);
+ expect(f.cleanup).toHaveBeenCalledTimes(3);expect(f.cleanup.mock.calls.every(([,request])=>request.resolution==='ignore'&&request.itemId===(request.resourceId==='child-tree'?'child':'group'))).toBe(true);
  expect(f.editor.querySelector('[data-finalization-state=completed-retained]')).not.toBeNull();
  expect(f.editor.querySelector('[data-action=ignore-work-resource]')).toBeNull();expect(f.editor.textContent).toContain('workResourceIgnored');
 });

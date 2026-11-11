@@ -201,3 +201,23 @@ it('keeps each repository action, revision and related Session on its own manage
  expect(f.service.runItemOperation).toHaveBeenCalledWith('work',expect.objectContaining({itemId:'one',scopeId:'repo-b',expectedRevision:'repo-b-revision',action:'analyze'}));
  expect(f.openSession).toHaveBeenCalledWith('/native/repo-b');
 });
+
+it('renders execution in a linked session and puts confirmation before the long analysis',async()=>{
+ const {itemOperationsView}=await import('../src/operations'),root=document.createElement('div');
+ root.innerHTML=itemOperationsView({text:key=>({operationSession:'在 {session} 中执行',operationSessionLink:'会话'}[key]??key),icons:{}} as any,{revision:'r',operations:[{id:'merge',label:'Merge',enabled:true,state:'waiting-confirmation',confirmation:'Confirm',sessionId:'original',statusText:'No conflicts; not merged',summary:'Long report'}]},()=>'/session/original');
+ const action=root.querySelector('[data-operation-session]')!;expect(action.textContent).toBe('在 会话 中执行');expect(action.querySelector('a')?.textContent).toBe('会话');
+ expect(action.querySelector('a')?.getAttribute('href')).toBe('/session/original');
+ expect(root.querySelector('form')!.compareDocumentPosition(root.querySelector('pre')!)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+ expect(root.querySelector('[data-operation-status]')?.textContent).toContain('not merged');
+});
+it('clears old conflict choices and approval and reloads the scope after source or target invalidation',async()=>{
+ const f=await fixture(),form=f.editor.querySelector<HTMLFormElement>('[data-operation=merge]')!;
+ const checkbox=form.querySelector<HTMLInputElement>('[name=confirmed]')!,choice=form.querySelector<HTMLSelectElement>('select')!;
+ checkbox.checked=true;choice.value='combine';choice.dispatchEvent(new Event('input',{bubbles:true}));
+ f.service.runItemOperation=vi.fn(async()=>{throw Object.assign(Error('target changed'),{code:'OPERATION_TARGET_CHANGED_REANALYZE'});});
+ f.setState({revision:'updated',code:'OPERATION_TARGET_CHANGED_REANALYZE',operations:[{id:'analyze',label:'Analyze again',enabled:true,state:'ready'}]});
+ form.querySelector<HTMLButtonElement>('button')!.click();await vi.waitFor(()=>expect(f.service.itemOperations).toHaveBeenCalledTimes(2));
+ expect(checkbox.checked).toBe(false);expect(choice.value).toBe('');
+ await vi.waitFor(()=>expect(f.editor.querySelector('[data-operation=merge]')).toBeNull());
+ expect(f.editor.querySelector('[data-operation=analyze]')).not.toBeNull();
+});

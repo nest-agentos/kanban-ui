@@ -464,7 +464,16 @@ export class KanbanWorkbench {
             view = binding ? await service.bindItemOperation!(this.boardId, {...request, target: JSON.parse(value(data, 'target'))})
             : await service.runItemOperation!(this.boardId, {...request,confirmed:data.has('confirmed'),...(cancel?{action:'cancel',cancel:{runId:form.dataset.runId!}}:{}),...(skip?{action:'skip',skip:{action,reason:value(data,'skip-reason'),affected:JSON.parse(form.dataset.affected!)}}:{}),...(data.has('follow-up')?{followUp:value(data,'follow-up')} : {}),
                 selections: Object.fromEntries((entry?.fields ?? []).map(field => [field.id, value(data, 'choice-' + field.id)]))});
-        } catch(error){feedback.fail(errorText(error,this.ui.label,this.operationStage),(error as {code?:string})?.code==='OPERATION_WORKSPACE_BUSY');throw error;}
+        } catch(error){
+            const code=(error as {code?:string})?.code;
+            feedback.fail(errorText(error,this.ui.label,this.operationStage),code==='OPERATION_WORKSPACE_BUSY');
+            if(['OPERATION_SOURCE_CHANGED_REANALYZE','OPERATION_TARGET_CHANGED_REANALYZE','OPERATION_STALE_REFRESH'].includes(code??'')){
+                form.querySelectorAll<HTMLInputElement>('input[type=checkbox]').forEach(input=>{input.checked=false;});
+                form.querySelectorAll<HTMLSelectElement>('select').forEach(select=>{select.value='';});
+                this.dirty=false;await this.loadOperations(this.generation);
+            }
+            throw error;
+        }
         finally{feedback.finish();}
         this.dirty = false; this.operations = view; this.options.committed?.();
         this.setSection('[data-item-operations]', this.panel().querySelector('[data-group-finalization]')&&!view.scopes?'':itemOperationsView(this.presentation, view, this.options.sessionUrl, !!this.panel().querySelector('[data-review-operations]')));
