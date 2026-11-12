@@ -88,3 +88,10 @@ it('preserves exact unknown and acceptance phases instead of labeling all non-su
  const element=renderTaskLifecycle('checking',{unknown:1,review:1}),tasks=element.querySelector('[data-decision-task-kind=execution]')!;
  expect(tasks.textContent).toContain('taskPhase.unknown 1');expect(tasks.textContent).toContain('taskPhase.review 1');expect(tasks.textContent).not.toContain('taskPhase.error');
 });
+
+it('keeps task navigation during cancellation while retaining the original decision conversation',()=>{
+ const value=row('cancelling');value.value.status='cancelling';
+ const root=render(value);expect(root.querySelector('[data-action=open-decision-task]')).not.toBeNull();
+ expect(root.querySelector('[data-session="/native/requirements"]')).not.toBeNull();
+ expect(root.querySelector('[data-session="/native/coordination"]')).toBeNull();
+});

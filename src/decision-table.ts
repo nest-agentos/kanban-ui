@@ -54,19 +54,19 @@ function projectCell(ui:KanbanPresentation,row:DecisionTableRow,resources?:reado
 }
 function conversationCell(ui:KanbanPresentation,row:DecisionTableRow,url?:(id:string)=>string):string {
     const sessions=row.kind==='conversation'?[row.value]:row.conversations??(row.conversation?[row.conversation]:[]);
-    const visible=row.kind==='record'&&row.value.status==='confirmed'?sessions.filter(session=>session.purpose!=='coordination'):sessions;
+    const sourceOnly=row.kind==='record'&&row.value.status!=='draft';
+    const visible=sourceOnly?sessions.filter(session=>session.purpose!=='coordination'):sessions;
     return visible.map(session=>{
-        const confirmed=row.kind==='record'&&row.value.status==='confirmed';
-        const label=ui.text(confirmed?'enterDecisionSession':session.purpose==='coordination'?'coordinationSession':'decisionDiscussion');
+        const label=ui.text(sourceOnly?'enterDecisionSession':session.purpose==='coordination'?'coordinationSession':'decisionDiscussion');
         const link=session.resourceId?sessionLink(ui,session.resourceId,label,url?.(session.resourceId)):escapeHTML(label);
-        return `<div>${link}${confirmed?'':`<small>${escapeHTML(ui.text('decisionTable.sessionState.'+session.state))}</small>`}${reasonCell(ui,session.code)}</div>`;
+        return `<div>${link}${sourceOnly?'':`<small>${escapeHTML(ui.text('decisionTable.sessionState.'+session.state))}</small>`}${reasonCell(ui,session.code)}</div>`;
     }).join('')||'—';
 }
 function rowActions(ui:KanbanPresentation,row:DecisionTableRow,progress:KanbanRecordProgress,url?:(id:string)=>string,boardId?:string):string {
     const record=row.kind==='record'?row.value:undefined,sessions=row.kind==='record'?row.conversations??(row.conversation?[row.conversation]:[]):[];
     const discussion=record?.discussionSessionId??sessions.find(session=>session.purpose!=='coordination')?.resourceId??(row.kind==='conversation'?row.value.resourceId:undefined);
     const original=discussion?sessionLink(ui,discussion,ui.text(record?'enterDecisionSession':'decisionTable.openDraft'),url?.(discussion)):'';
-    const targets=record&&record.status==='confirmed'?managementTasks({itemIds:progress.groupIds??record.itemIds},[],progress.boardId??boardId??''):[];
+    const targets=record&&record.status!=='draft'?managementTasks({itemIds:progress.groupIds??record.itemIds},[],progress.boardId??boardId??''):[];
     const primary=targets.map(target=>managementTaskLink(ui,target,ui.text('viewCoordinationTask'),true)).join('');
     const affected=progress.itemId&&!targets.some(target=>target.itemId===progress.itemId&&target.boardId===(progress.boardId??boardId))
         ?managementTaskLink(ui,{boardId:progress.boardId??boardId??'',itemId:progress.itemId},ui.text('decisionTable.viewTask')):'';
