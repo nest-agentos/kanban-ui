@@ -67,3 +67,24 @@ it('dismisses only the acknowledged issue and requires attention again after a t
  value.conversations[0]={...value.conversations[0],state:'blocked',code:'NEW_ERROR',lastActivityAt:30};
  expect(decisionRowPriority(value)).toBe(0);
 });
+
+const progressUi={icons:{},text:(key:string,values?:Record<string,unknown>)=>key==='decisionTable.taskCompletion'?`${values!.completed}/${values!.total} completed`:key};
+const counts=(total:number,completed:number,phases:Record<string,number>)=>({total,completed,cancelled:0,inProgress:0,waitingInput:0,errors:0,review:0,paused:0,waiting:0,phases});
+function renderTaskLifecycle(state='running',phases:Record<string,number>={running:1}){
+ const progress={state,phase:'running',lastActivityAt:2,groupIds:['manager'],tasks:{management:counts(1,0,{running:1}),execution:counts(2,1,{completed:1,...phases})}};
+ const record={id:'decision',kind:'decision',title:'Feature',status:'confirmed',itemIds:['manager'],createdAt:1,updatedAt:2,progress};
+ const session={id:'source',boardId:'board',recordId:'decision',sessionId:'original',resourceId:'/native/source',state:'clarifying',createdAt:1};
+ const element=document.createElement('div');element.innerHTML=decisionTable(progressUi as never,{revision:1,total:1,items:[record],decisionRows:[{kind:'record',value:record,conversations:[session]}]} as never,undefined,undefined,id=>'/session/'+encodeURIComponent(id));return element;
+}
+it('shows decision confirmation and task aggregates without presenting its historical discussion as current progress',()=>{
+ const element=renderTaskLifecycle();expect(element.querySelector('[data-decision-state=running]')).not.toBeNull();
+ expect(element.querySelector('[data-decision-lifecycle=confirmed]')).not.toBeNull();
+ expect(element.querySelector('[data-decision-task-kind=management]')!.textContent).toContain('0/1 completed');
+ expect(element.querySelector('[data-decision-task-kind=execution]')!.textContent).toContain('1/2 completed');
+ expect(element.querySelector('[data-session="/native/source"]')!.textContent).toBe('enterDecisionSession');
+ expect(element.textContent).not.toContain('sessionState.clarifying');expect(element.textContent).not.toContain('decisionDiscussion');
+});
+it('preserves exact unknown and acceptance phases instead of labeling all non-success counts as execution failure',()=>{
+ const element=renderTaskLifecycle('checking',{unknown:1,review:1}),tasks=element.querySelector('[data-decision-task-kind=execution]')!;
+ expect(tasks.textContent).toContain('taskPhase.unknown 1');expect(tasks.textContent).toContain('taskPhase.review 1');expect(tasks.textContent).not.toContain('taskPhase.error');
+});
