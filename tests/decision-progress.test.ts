@@ -9,7 +9,7 @@ const ui={text:(key:string)=>key,icons:{refreshView:'',more:'',close:''}};
 const record=(state='running')=>({id:'decision',kind:'decision',title:'Delivery',status:'confirmed',createdAt:1,updatedAt:2,itemIds:['task'],externalRefs:[],discussionSessionId:'/native/requirements',progress:{state,phase:'running',itemId:'task',boardId:'target',lastActivityAt:9}} as any);
 const conversation={id:'coord',recordId:'decision',purpose:'coordination',createdAt:3,lastActivityAt:7,state:'confirmed',resourceId:'/native/coordination'} as any;
 const row=(state='running')=>({kind:'record' as const,value:record(state),conversation,conversations:[conversation]});
-function render(value:any){const root=document.createElement('div');root.innerHTML=decisionTable(ui,{items:[],decisionRows:[value]} as any);return root;}
+function render(value:any,presentation=ui){const root=document.createElement('div');root.innerHTML=decisionTable(presentation,{items:[],decisionRows:[value]} as any);return root;}
 it('places the stable decision reference before its name in the same link',()=>{
  const root=document.createElement('div');
  root.innerHTML=decisionTable(ui,{items:[],decisionRows:[{kind:'record',value:{...record(),number:4}}]} as any,{number:2} as any);
@@ -18,7 +18,7 @@ it('places the stable decision reference before its name in the same link',()=>{
 });
 it('prioritizes management tasks and keeps the original discussion in source context',()=>{
  const root=render(row());expect(root.querySelector('tr[data-decision-row]')?.getAttribute('data-decision-state')).toBe('running');
- expect(root.querySelector('td:nth-child(5)')?.textContent).toBe('—');
+ expect(root.querySelector('td:nth-child(5) [data-session="/native/requirements"]')).not.toBeNull();
  expect(root.querySelector('[data-session="/native/requirements"]')).not.toBeNull();expect(root.querySelector('[data-session="/native/coordination"]')).toBeNull();
  expect(root.querySelector('[data-action=open-record-coordination]')).toBeNull();
  expect(root.querySelector('[data-action=open-decision-task]')?.getAttribute('data-progress-board')).toBe('target');expect(root.querySelector('[data-action=open-decision-task-session]')).toBeNull();
@@ -79,7 +79,8 @@ function renderTaskLifecycle(state='running',phases:Record<string,number>={runni
 it('shows decision confirmation and task aggregates without presenting its historical discussion as current progress',()=>{
  const element=renderTaskLifecycle();expect(element.querySelector('[data-decision-state=running]')).not.toBeNull();
  expect(element.querySelector('[data-decision-lifecycle=confirmed]')).not.toBeNull();
- expect(element.querySelector('[data-decision-task-kind=management]')!.textContent).toContain('0/1 completed');
+ expect(element.querySelector('[data-decision-task-kind=management]')).toBeNull();
+ expect(element.querySelector('[data-decision-task-kind=execution] small')).toBeNull();
  expect(element.querySelector('[data-decision-task-kind=execution]')!.textContent).toContain('1/2 completed');
  expect(element.querySelector('[data-session="/native/source"]')!.textContent).toBe('enterDecisionSession');
  expect(element.textContent).not.toContain('sessionState.clarifying');expect(element.textContent).not.toContain('decisionDiscussion');
@@ -94,4 +95,38 @@ it('keeps task navigation during cancellation while retaining the original decis
  const root=render(value);expect(root.querySelector('[data-action=open-decision-task]')).not.toBeNull();
  expect(root.querySelector('[data-session="/native/requirements"]')).not.toBeNull();
  expect(root.querySelector('[data-session="/native/coordination"]')).toBeNull();
+});
+
+it('keeps only the management entry and one source link during ordinary execution',()=>{
+ const value=row();value.value.progress.groupIds=['manager'];value.value.progress.itemId='child';
+ const root=render(value),actions=root.querySelector('.kanban__decision-table-actions')!;
+ expect(actions.querySelectorAll('[data-action=open-decision-task]')).toHaveLength(1);
+ expect(actions.querySelector('[data-progress-item=manager]')).not.toBeNull();
+ expect(actions.querySelector('[data-progress-item=child]')).toBeNull();
+ expect(root.querySelectorAll('[data-session="/native/requirements"]')).toHaveLength(1);
+});
+it('keeps affected task and session actions next to an actionable decision',()=>{
+ const value=row('needs-action');value.value.progress.groupIds=['manager'];value.value.progress.itemId='child';
+ const root=render(value);
+ expect(root.querySelector('[data-action=open-decision-task][data-progress-item=child]')).not.toBeNull();
+ expect(root.querySelector('[data-action=open-decision-task-session][data-progress-item=child]')).not.toBeNull();
+});
+it('groups multiple management targets behind the existing decision detail instead of repeating buttons',()=>{
+ const value=row();value.value.progress.groupIds=['manager-a','manager-b'];
+ const presentation={...ui,text:(key:string,values?:Record<string,unknown>)=>key==='decisionTable.managementTasks'?`View management tasks (${values!.count})`:key};
+ const root=render(value,presentation),actions=root.querySelector('.kanban__decision-table-actions')!;
+ expect(actions.querySelectorAll('[data-record=decision]')).toHaveLength(1);
+ expect(actions.textContent).toContain('View management tasks (2)');
+ expect(actions.querySelectorAll('[data-action=open-decision-task]')).toHaveLength(0);
+});
+it('shows mixed execution phases and keeps single waiting or failed phases visible',()=>{
+ for(const phases of [{running:1,'waiting-input':1},{'waiting-input':1},{error:1}]){
+  const root=renderTaskLifecycle('needs-action',phases);
+  expect(root.querySelector('[data-decision-task-kind=execution] small')).not.toBeNull();
+ }
+});
+it('falls back to the actual management stage when execution has not been decomposed',()=>{
+ const value=row();value.value.progress.phase='planning';value.value.progress.tasks={management:counts(1,0,{running:1}),execution:counts(0,0,{})};
+ const root=render(value);expect(root.querySelector('td:nth-child(4)')!.textContent).toBe('decisionTable.phase.planning');
+ expect(root.textContent).not.toContain('0/0');expect(root.querySelector('[data-decision-task-kind=management]')).toBeNull();
 });

@@ -56,6 +56,8 @@ function conversationCell(ui:KanbanPresentation,row:DecisionTableRow,url?:(id:st
     const sessions=row.kind==='conversation'?[row.value]:row.conversations??(row.conversation?[row.conversation]:[]);
     const sourceOnly=row.kind==='record'&&row.value.status!=='draft';
     const visible=sourceOnly?sessions.filter(session=>session.purpose!=='coordination'):sessions;
+    if(!visible.length&&sourceOnly&&row.value.discussionSessionId)
+        return sessionLink(ui,row.value.discussionSessionId,ui.text('enterDecisionSession'),url?.(row.value.discussionSessionId));
     return visible.map(session=>{
         const label=ui.text(sourceOnly?'enterDecisionSession':session.purpose==='coordination'?'coordinationSession':'decisionDiscussion');
         const link=session.resourceId?sessionLink(ui,session.resourceId,label,url?.(session.resourceId)):escapeHTML(label);
@@ -67,13 +69,15 @@ function rowActions(ui:KanbanPresentation,row:DecisionTableRow,progress:KanbanRe
     const discussion=record?.discussionSessionId??sessions.find(session=>session.purpose!=='coordination')?.resourceId??(row.kind==='conversation'?row.value.resourceId:undefined);
     const original=discussion?sessionLink(ui,discussion,ui.text(record?'enterDecisionSession':'decisionTable.openDraft'),url?.(discussion)):'';
     const targets=record&&record.status!=='draft'?managementTasks({itemIds:progress.groupIds??record.itemIds},[],progress.boardId??boardId??''):[];
-    const primary=targets.map(target=>managementTaskLink(ui,target,ui.text('viewCoordinationTask'),true)).join('');
-    const affected=progress.itemId&&!targets.some(target=>target.itemId===progress.itemId&&target.boardId===(progress.boardId??boardId))
+    const primary=targets.length>1?`<button type="button" class="kanban__primary" data-record="${escapeAttr(record!.id)}">${escapeHTML(ui.text('decisionTable.managementTasks',{count:targets.length}))}</button>`
+        :targets.map(target=>managementTaskLink(ui,target,ui.text('viewCoordinationTask'),true)).join('');
+    const actionable=['needs-action','failed','checking'].includes(progress.state);
+    const affected=actionable&&progress.itemId&&!targets.some(target=>target.itemId===progress.itemId&&target.boardId===(progress.boardId??boardId))
         ?managementTaskLink(ui,{boardId:progress.boardId??boardId??'',itemId:progress.itemId},ui.text('decisionTable.viewTask')):'';
-    const session=progress.itemId&&['needs-action','failed','checking'].includes(progress.state)?`<button type="button" data-action="open-decision-task-session" data-progress-item="${escapeAttr(progress.itemId)}" data-progress-board="${escapeAttr(progress.boardId??boardId??'')}">${escapeHTML(ui.text('decisionTable.taskSession'))}</button>`:'';
+    const session=progress.itemId&&actionable?`<button type="button" data-action="open-decision-task-session" data-progress-item="${escapeAttr(progress.itemId)}" data-progress-board="${escapeAttr(progress.boardId??boardId??'')}">${escapeHTML(ui.text('decisionTable.taskSession'))}</button>`:'';
     const pending=(record?.attentionTasks??[]).map(issue=>`<div class="kanban__decision-issue">${managementTaskLink(ui,{boardId:boardId??progress.boardId??'',itemId:issue.itemId},issue.title)}<button type="button" data-action="open-task-communication" data-communication-item="${escapeAttr(issue.itemId)}">${escapeHTML(ui.text('openPendingSession'))}</button></div>`).join('');
     const followUps=(progress.followUps??[]).map(followUp=>managementTaskLink(ui,followUp,ui.text('decisionTable.openFollowUp'))).join('');
-    return `<div class="kanban__decision-table-actions">${primary||original}${pending}${affected}${session}${followUps}${primary&&original?`<details><summary>${escapeHTML(ui.text('sourceConversation'))}</summary>${original}</details>`:''}</div>`;
+    return `<div class="kanban__decision-table-actions">${primary||original}${pending}${affected}${session}${followUps}</div>`;
 }
 function timeCell(ui:KanbanPresentation,at:number):string {
     const date=new Date(at);if(!Number.isFinite(date.getTime()))return escapeHTML(ui.text('unknown'));
