@@ -16,11 +16,11 @@ it('places the stable decision reference before its name in the same link',()=>{
  expect(root.querySelector('[data-record]')?.textContent).toBe('KBD-2-4 · Delivery');
  expect(root.querySelector('td')?.title).toBe('decision');
 });
-it('prioritizes management tasks and keeps the original discussion in source context',()=>{
+it('prioritizes participation and management without repeating historical discussion',()=>{
  const root=render(row());expect(root.querySelector('tr[data-decision-row]')?.getAttribute('data-decision-state')).toBe('running');
  expect(root.querySelector('td:nth-child(5) [data-action=open-decision-task-session]')).not.toBeNull();
- expect(root.querySelector('[data-decision-source] [data-session="/native/requirements"]')).not.toBeNull();
- expect(root.querySelector('[data-session="/native/requirements"]')).not.toBeNull();expect(root.querySelector('[data-session="/native/coordination"]')).toBeNull();
+ expect(root.querySelector('[data-decision-source]')).toBeNull();
+ expect(root.querySelector('[data-session="/native/requirements"]')).toBeNull();expect(root.querySelector('[data-session="/native/coordination"]')).toBeNull();
  expect(root.querySelector('[data-action=open-record-coordination]')).toBeNull();
  expect(root.querySelector('[data-action=open-decision-task]')?.getAttribute('data-progress-board')).toBe('target');expect(root.querySelector('[data-action=open-decision-task-session]')).not.toBeNull();
  expect(root.querySelectorAll('th')).toHaveLength(8);
@@ -38,12 +38,12 @@ it('uses real activity timestamps and does not turn a completed decision into a 
  const first=render(value).querySelector('td:nth-child(7) time')?.getAttribute('datetime');
  expect(render(value).querySelector('td:nth-child(7) time')?.getAttribute('datetime')).toBe(first);
 });
-it('sorts actionable decisions first, archives last and invalidates a cursor when activity changes the order',async()=>{
+it('sorts active decisions with actionable ones first and invalidates a cursor when activity changes the order',async()=>{
  const rows=Array.from({length:55},(_,n)=>({...record(),id:'r'+n,createdAt:n,progress:{state:n===0?'failed':'running',lastActivityAt:n}}));
  rows[54].archivedAt=100;
  const client={records:vi.fn(async()=>({revision:1,items:rows,total:55})),recordConversations:vi.fn(async()=>[])} as any;
  const first=await readDecisionTablePage(client,'b',undefined,undefined,undefined,undefined,'attention');expect(first.decisionRows[0].value.id).toBe('r0');
- const second=await readDecisionTablePage(client,'b',undefined,first.nextCursor,undefined,undefined,'attention');expect(second.decisionRows.at(-1)?.value.id).toBe('r54');
+ const second=await readDecisionTablePage(client,'b',undefined,first.nextCursor,undefined,undefined,'attention');expect([...first.decisionRows,...second.decisionRows]).toHaveLength(54);expect(second.decisionRows.every(row=>row.kind!=='record'||row.value.archivedAt===undefined)).toBe(true);
  rows[1].progress.lastActivityAt=1000;
  await expect(readDecisionTablePage(client,'b',undefined,first.nextCursor,undefined,undefined,'attention')).rejects.toMatchObject({code:'CURSOR_STALE'});
  expect(client.records).toHaveBeenCalledTimes(3);expect(client.recordConversations).toHaveBeenCalledTimes(3);
@@ -83,7 +83,7 @@ it('shows decision confirmation and task aggregates without presenting its histo
  expect(element.querySelector('[data-decision-task-kind=management]')).toBeNull();
  expect(element.querySelector('[data-decision-task-kind=execution] small')).toBeNull();
  expect(element.querySelector('[data-decision-task-kind=execution]')!.textContent).toContain('1/2 completed');
- expect(element.querySelector('[data-session="/native/source"]')!.textContent).toBe('enterDecisionSession');
+ expect(element.querySelector('[data-session="/native/source"]')).toBeNull();
  expect(element.textContent).not.toContain('sessionState.clarifying');expect(element.textContent).not.toContain('decisionDiscussion');
 });
 it('preserves exact unknown and acceptance phases instead of labeling all non-success counts as execution failure',()=>{
@@ -94,17 +94,17 @@ it('preserves exact unknown and acceptance phases instead of labeling all non-su
 it('keeps task navigation during cancellation while retaining the original decision conversation',()=>{
  const value=row('cancelling');value.value.status='cancelling';
  const root=render(value);expect(root.querySelector('[data-action=open-decision-task]')).not.toBeNull();
- expect(root.querySelector('[data-session="/native/requirements"]')).not.toBeNull();
+ expect(root.querySelector('[data-session="/native/requirements"]')).toBeNull();
  expect(root.querySelector('[data-session="/native/coordination"]')).toBeNull();
 });
 
-it('keeps only the management entry and one source link during ordinary execution',()=>{
+it('keeps management navigation without a historical source link during ordinary execution',()=>{
  const value=row();value.value.progress.groupIds=['manager'];value.value.progress.itemId='child';
  const root=render(value),actions=root.querySelector('.kanban__decision-table-actions')!;
  expect(actions.querySelectorAll('[data-action=open-decision-task]')).toHaveLength(1);
  expect(actions.querySelector('[data-progress-item=manager]')).not.toBeNull();
  expect(actions.querySelector('[data-progress-item=child]')).toBeNull();
- expect(root.querySelectorAll('[data-session="/native/requirements"]')).toHaveLength(1);
+ expect(root.querySelectorAll('[data-session="/native/requirements"]')).toHaveLength(0);
 });
 it('keeps affected task and session actions next to an actionable decision',()=>{
  const value=row('needs-action');value.value.progress.groupIds=['manager'];value.value.progress.itemId='child';

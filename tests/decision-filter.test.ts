@@ -132,12 +132,15 @@ it('shows cancelled and pending drafts in the same table with distinct statuses 
  history.querySelector<HTMLButtonElement>('[data-session]')!.click();await idle(f.editor);expect(f.openSession).toHaveBeenCalledWith('/native/cancelled');expect((await f.service.read('b')).items).toHaveLength(0);
 });
 
-it('includes archived decisions by default and uses a status cell instead of an archive toggle',async()=>{
+it('hides archived decisions by default and retains detail access through the archived view',async()=>{
  const f=await fixture();let serial=0;
  for(const type of ['request-record-cancellation','cancel-record','archive-record'] as const)await f.service.execute('b',{operationId:'archive-'+ ++serial,expectedRevision:(await f.service.read('b')).revision,command:{type,recordId:'only-one'}});
- await f.view.openResource('/board/b/@decision');const row=f.editor.querySelector('[data-decision-state=cancelled]')!;
- expect(row.querySelector('[data-record=only-one]')).not.toBeNull();expect(row.textContent).toContain('decisionTable.state.archived');expect(row.textContent).toContain('cancelled');
- expect(f.editor.querySelector('[data-action=toggle-record-archive]')).toBeNull();expect(f.records).toHaveBeenLastCalledWith('b',expect.objectContaining({includeArchived:true,limit:200}));
+ await f.view.openResource('/board/b/@decision');expect(f.editor.querySelector('[data-record=only-one]')).toBeNull();
+ expect(f.records).toHaveBeenLastCalledWith('b',expect.objectContaining({includeArchived:false,limit:200}));
+ const view=f.editor.querySelector<HTMLSelectElement>('[data-decision-archive-view]')!;view.value='archived';view.dispatchEvent(new Event('change',{bubbles:true}));await idle(f.editor);
+ const row=f.editor.querySelector('[data-decision-state=cancelled]')!;
+ expect(row.querySelector('[data-record=only-one]')).not.toBeNull();expect(row.textContent).toContain('decisionTable.state.archived');
+ expect(f.records).toHaveBeenLastCalledWith('b',expect.objectContaining({includeArchived:true,limit:200}));
  row.querySelector<HTMLButtonElement>('[data-record]')!.click();await idle(f.editor);expect(f.editor.querySelector('[data-panel]')?.textContent).toContain('archive');
 });
 it('refreshes blocked decision sessions without a board revision and preserves their original links',async()=>{

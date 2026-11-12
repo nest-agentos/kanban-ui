@@ -1,3 +1,4 @@
+import {DecisionArchiveSelection} from './decision-archive';
 import {operationFeedback} from './operation-feedback';
 import {boardSettingsForm} from './settings';
 import {decisionFailure} from './decision-conversations';
@@ -76,6 +77,9 @@ export class KanbanWorkbench {
     private recordPage?: import('@nestos/kanban/contracts').KanbanRecordPage;
     private recordCursor?: string;
     private decisionAttentionOnly=false;
+    private decisionArchived=false;
+    private decisionSelectionScope='';
+    private readonly decisionSelection=new DecisionArchiveSelection();
     private decisionBadge?:{scope:string;count:number;revision?:number};
     private decisionSort:DecisionSort='activity-desc';
     private suggestions!: KanbanSuggestions;
@@ -123,6 +127,12 @@ export class KanbanWorkbench {
             for (const menu of editor.querySelectorAll<HTMLDetailsElement>('[data-popover][open]')) if (menu !== opened) menu.open = false;
         }, {capture: true, signal});
         editor.addEventListener('change',event=>{
+            const archiveTarget=event.target;
+            if(archiveTarget instanceof HTMLSelectElement&&archiveTarget.hasAttribute('data-decision-archive-view')){void this.run(async()=>{this.decisionArchived=archiveTarget.value==='archived';this.decisionSelection.clear();this.recordCursor=undefined;await this.refresh();});return;}
+            if(archiveTarget instanceof HTMLInputElement&&(archiveTarget.hasAttribute('data-decision-select')||archiveTarget.hasAttribute('data-decision-select-all'))){
+                for(const record of this.recordPage?.items??[])if(archiveTarget.hasAttribute('data-decision-select-all')||record.id===archiveTarget.dataset.decisionSelect)this.decisionSelection.select(record,archiveTarget.checked);
+                this.paintRecords();return;
+            }
             if(event.target instanceof HTMLSelectElement&&event.target.hasAttribute('data-record-resource')){const value=event.target.value;void this.run(()=>this.filterDecisionResources(value));return;}
             const target=event.target;if(target instanceof HTMLSelectElement&&target.name==='primaryResource'){syncDecisionResources(target.closest('form')!);return;}if(!(target instanceof HTMLSelectElement)||target.name!=='kind')return;
             const resource=target.closest('form')?.querySelector<HTMLSelectElement>('select[name="itemResource"]');
@@ -549,8 +559,8 @@ export class KanbanWorkbench {
         const resource=kind==='decision'?this.recordResource:undefined;
         if(kind==='decision'){
             const started=Date.now(),report=(error:unknown)=>this.reportRead('ui.record.conversations',error,randomUUID(),started);
-            try{return await readDecisionTablePage(this.options.service!,boardId,resource,cursor,report,conversations,this.decisionSort,this.decisionAttentionOnly);}
-            catch(error){if((error as {code?:string})?.code!=='CURSOR_STALE'||!cursor)throw error;this.recordCursor=undefined;return readDecisionTablePage(this.options.service!,boardId,resource,undefined,report,conversations,this.decisionSort,this.decisionAttentionOnly);}
+            try{return await readDecisionTablePage(this.options.service!,boardId,resource,cursor,report,conversations,this.decisionSort,this.decisionAttentionOnly,this.decisionArchived);}
+            catch(error){if((error as {code?:string})?.code!=='CURSOR_STALE'||!cursor)throw error;this.recordCursor=undefined;return readDecisionTablePage(this.options.service!,boardId,resource,undefined,report,conversations,this.decisionSort,this.decisionAttentionOnly,this.decisionArchived);}
         }
         try {return await this.options.service!.records(boardId, {kind, includeArchived, limit:50,...(resource?{resource}:{}), ...(cursor ? {cursor} : {})});}
         catch (error) {
@@ -604,8 +614,23 @@ export class KanbanWorkbench {
         if(signature!==undefined)this.conversationSnapshot={boardId:this.boardId,signature};
         const attention=(page as import('./decision-table-data').DecisionTablePage).attentionTotal;
         if(attention!==undefined&&(!(page as import('./decision-table-data').DecisionTablePage).conversationCode||this.decisionBadge?.scope!==this.decisionBadgeScope()))this.updateDecisionBadge(attention);
-        this.recordPage = page; this.content().innerHTML = this.ui.recordsView(page, this.recordKind, !!this.recordCursor, this.board,!!this.options.service.boardWorkResources,this.options.service.recordResources?{resources:this.resourceCatalog,selected:this.recordResource}:undefined,this.decisionSort,this.decisionAttentionOnly);
+        this.recordPage=page;this.paintRecords();
 
+    }
+    private paintRecords():void {
+        if(!this.recordPage||!this.recordKind||!this.options.service)return;
+        const scope=JSON.stringify([this.boardId,this.recordResource,this.decisionArchived]);
+        if(this.decisionSelectionScope&&this.decisionSelectionScope!==scope)this.decisionSelection.clear();this.decisionSelectionScope=scope;
+        const page=this.recordPage as import('./decision-table-data').DecisionTablePage;
+        page.archiveView={archived:this.decisionArchived,available:!!this.options.service.archiveRecords,selected:[...this.decisionSelection.items.keys()],results:this.decisionSelection.results};
+        this.content().innerHTML=this.ui.recordsView(page,this.recordKind,!!this.recordCursor,this.board,!!this.options.service.boardWorkResources,this.options.service.recordResources?{resources:this.resourceCatalog,selected:this.recordResource}:undefined,this.decisionSort,this.decisionAttentionOnly);
+    }
+    private async archiveSelectedDecisions():Promise<void>{
+        const service=this.options.service!,selection=this.decisionSelection;
+        if(!service.archiveRecords||!selection.items.size)return;
+        this.operationStage='ui.decision.archive';selection.operationId??=randomUUID();
+        const result=await service.archiveRecords(this.boardId,selection.prepare(selection.operationId));
+        selection.apply(result);this.options.committed?.();await this.refresh();
     }
     private async loadDecisionSessions():Promise<void> {
         const id=this.recordId,service=this.options.service;
@@ -757,6 +782,7 @@ export class KanbanWorkbench {
             else await this.refresh();
             return;
         }
+        if(action==='archive-selected-decisions'){await this.archiveSelectedDecisions();return;}
         if(action==='open-decision-task-session'||action==='open-decision-task'){
             this.operationStage='ui.decision.task-session';
             const board=target.dataset.progressBoard||this.boardId,itemId=target.dataset.progressItem!,service=this.options.service!;
@@ -852,7 +878,7 @@ export class KanbanWorkbench {
         }
         if (action?.startsWith('record-control-') && this.recordId && this.options.service?.controlRecord) {
             const control=action.slice('record-control-'.length) as 'pause'|'resume'|'cancel'|'archive'|'delete'|'restart';
-            if(['archive','delete','restart'].includes(control)&&!await showConfirmDialog(this.ui.label(control==='restart'?'recordRestartHelp':'recordCleanupHelp'),{title:this.ui.label(control==='restart'?'restartDecision':control==='archive'?'archiveDecision':'deleteRecord'),confirmText:this.ui.label('confirmRecord'),cancelText:this.ui.label('cancel')}))return;
+            if(['archive','delete','restart'].includes(control)&&!await showConfirmDialog(this.ui.label(control==='archive'?'decisionArchive.help':control==='restart'?'recordRestartHelp':'recordCleanupHelp'),{title:this.ui.label(control==='restart'?'restartDecision':control==='archive'?'archiveDecision':'deleteRecord'),confirmText:this.ui.label('confirmRecord'),cancelText:this.ui.label('cancel')}))return;
             target.dataset.operationId ??= randomUUID();
             await this.options.service.controlRecord(this.boardId, {recordId:this.recordId, operationId:target.dataset.operationId, action:control,expectedRevision:this.recordRevision});
             this.options.committed?.(); await this.refresh(); return;
@@ -908,7 +934,7 @@ export class KanbanWorkbench {
             this.options.committed?.(); await this.refresh(); return;
         }
         if (action === 'scroll-left' || action === 'scroll-right') {const board = this.content().querySelector<HTMLElement>('.kanban__columns'); if (board) board.scrollLeft += board.clientWidth * (action === 'scroll-left' ? -0.8 : 0.8); return;}
-        if (action === 'records-next' || action === 'records-first') {this.recordCursor = action === 'records-next' ? this.recordPage?.nextCursor : undefined; await this.refresh(); return;}
+        if (action === 'records-next' || action === 'records-first') {this.decisionSelection.clear();this.recordCursor = action === 'records-next' ? this.recordPage?.nextCursor : undefined; await this.refresh(); return;}
         if ((action === 'confirm-record' || action === 'reject-record') && this.recordId) {await this.execute({type: 'review-record', recordId: this.recordId, accept: action === 'confirm-record'}); return;}
         if (action === 'next' || action === 'first') {this.query.cursor = action === 'next' ? this.page?.nextCursor : undefined; await this.refresh(); return;}
         if (action === 'refresh-item-operations') {this.dirty = false; await this.loadOperations(this.generation); this.options.changed?.(); return;}

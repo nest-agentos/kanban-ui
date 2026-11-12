@@ -1,3 +1,4 @@
+import {decisionArchiveCheckbox,decisionArchiveHeader,type DecisionArchiveView} from './decision-archive';
 import {formatDateTime} from '@nestos/ui-common';
 import {managementTasks,managementTaskLink} from './decision-entry';
 import {kanbanReference,recordAttentionFingerprint} from '@nestos/kanban/contracts';
@@ -15,17 +16,19 @@ import {decisionParticipation} from './decision-participation';
 
 export function decisionTable(ui:KanbanPresentation,page:DecisionTablePage,board?:KanbanBoardSummary,_selected?:KanbanExternalReference,url?:(id:string)=>string,resources?:readonly KanbanRecordResource[],sort:DecisionSort='activity-desc'):string {
     const rows=page.decisionRows??page.items.map(value=>({kind:'record' as const,value}));
+    const selection=decisionArchiveHeader(ui,page.items,page.archiveView);
     const columns=['name','resourceProjects','decisionTable.status','decisionTable.phase','decisionTable.sessions','itemCreatedAt','lastActivity','decisionTable.actions'];
-    return `${page.conversationCode?`<p role="alert">${escapeHTML(ui.text('decisionTable.draftsReadFailed'))} ${escapeHTML(decisionFailure(ui,page.conversationCode))} <button type="button" data-action="refresh">${escapeHTML(ui.text('retry'))}</button></p>`:''}<div class="kanban__decision-scroll" tabindex="0" aria-label="${escapeAttr(ui.text('decision'))}"><table class="kanban__decision-table"><thead><tr>${columns.map(key=>sortHeader(ui,key,sort)).join('')}</tr></thead><tbody>${rows.map(row=>tableRow(ui,row,board,url,resources,page.dismissAvailable)).join('')||`<tr><td colspan="8">${escapeHTML(ui.text('emptyRecords'))}</td></tr>`}</tbody></table></div>`;
+    return `${page.conversationCode?`<p role="alert">${escapeHTML(ui.text('decisionTable.draftsReadFailed'))} ${escapeHTML(decisionFailure(ui,page.conversationCode))} <button type="button" data-action="refresh">${escapeHTML(ui.text('retry'))}</button></p>`:''}<div class="kanban__decision-scroll" tabindex="0" aria-label="${escapeAttr(ui.text('decision'))}"><table class="kanban__decision-table"><thead><tr>${columns.map(key=>sortHeader(ui,key,sort,selection)).join('')}</tr></thead><tbody>${rows.map(row=>tableRow(ui,row,board,url,resources,page.dismissAvailable,page.archiveView)).join('')||`<tr><td colspan="8">${escapeHTML(ui.text('emptyRecords'))}</td></tr>`}</tbody></table></div>`;
 }
-function sortHeader(ui:KanbanPresentation,key:string,sort:DecisionSort):string {
+function sortHeader(ui:KanbanPresentation,key:string,sort:DecisionSort,selection:string):string {
+    if(key==='name')return `<th scope="col">${selection}${escapeHTML(ui.text(key))}</th>`;
     if(key==='decisionTable.status')return `<th scope="col" aria-sort="${sort==='attention'?'other':'none'}"><button type="button" data-action="decision-sort-column" data-sort="${sort==='attention'?'activity-desc':'attention'}" title="${escapeAttr(ui.text('decisionTable.sort.attention'))}">${escapeHTML(ui.text(key))}<span class="kanban__sort-indicator" aria-hidden="true"></span></button></th>`;
     const field=key==='lastActivity'?'activity':key==='itemCreatedAt'?'created':undefined;
     if(!field)return `<th scope="col">${escapeHTML(ui.text(key))}</th>`;
     const selected=sort.startsWith(field+'-'),direction=selected&&sort.endsWith('asc')?'ascending':'descending',next=field+'-'+(selected&&direction==='descending'?'asc':'desc');
     return `<th scope="col" aria-sort="${selected?direction:'none'}"><button type="button" data-action="decision-sort-column" data-sort="${next}">${escapeHTML(ui.text(key))}<span class="kanban__sort-indicator" aria-hidden="true"></span></button></th>`;
 }
-function tableRow(ui:KanbanPresentation,row:DecisionTableRow,board?:KanbanBoardSummary,url?:(id:string)=>string,resources?:readonly KanbanRecordResource[],dismiss=false):string {
+function tableRow(ui:KanbanPresentation,row:DecisionTableRow,board?:KanbanBoardSummary,url?:(id:string)=>string,resources?:readonly KanbanRecordResource[],dismiss=false,archiveView?:DecisionArchiveView):string {
     const value=row.value,record=row.kind==='record'?row.value:undefined,progress=decisionRowState(row);
     const title=value.title??ui.text('decisionDiscussion')+' · '+formatDateTime(new Date(value.createdAt));
     const identity=record?board?kanbanReference(board,record):record.id:value.id.slice(0,8),heading=identity+' · '+title;
@@ -33,7 +36,7 @@ function tableRow(ui:KanbanPresentation,row:DecisionTableRow,board?:KanbanBoardS
     const phase=progress.state==='completed'?ui.text('taskPhase.completed'):progress.phase?ui.text(['planning','execution'].includes(progress.phase)?'decisionTable.phase.'+progress.phase:'taskPhase.'+progress.phase):'—';
     const archive=record?.archivedAt!==undefined?`<small data-decision-archived>${escapeHTML(ui.text('decisionTable.state.archived'))}</small>`:'';
     const lifecycle=record?`<small data-decision-lifecycle="${escapeAttr(record.status)}">${escapeHTML(ui.text('decisionTable.state.'+record.status))}</small>`:'';
-    return `<tr data-decision-row="${row.kind}" data-decision-state="${escapeAttr(progress.state)}"><td title="${escapeAttr(value.id)}">${attention}${rowTitle(ui,row,heading,url)}${lifecycle}</td><td>${projectCell(ui,row,resources)}</td><td><span class="kanban__decision-status">${escapeHTML(ui.text('decisionTable.state.'+progress.state))}</span>${archive}${['waived','mixed'].includes(progress.completion??'')?`<small data-decision-completion title="${escapeAttr(ui.text('decisionTable.waivedHelp'))}">${escapeHTML(ui.text('decisionTable.waived'))}</small>`:''}${reasonCell(ui,progress.reason)}${followUpCell(ui,progress)}</td><td>${decisionTaskProgress(ui,progress,phase)}</td><td>${conversationCell(ui,row,progress,board?.id??'',url)}</td><td>${timeCell(ui,value.createdAt)}</td><td title="${escapeAttr(ui.text('decisionTable.activityHelp'))}">${timeCell(ui,progress.lastActivityAt)}${record?.archivedAt!==undefined?`<small>${escapeHTML(ui.text('decisionTable.archivedAt'))} ${timeCell(ui,record.archivedAt)}</small>`:''}</td><td>${rowActions(ui,row,progress,url,board?.id)}</td></tr>`;
+    return `<tr data-decision-row="${row.kind}" data-decision-state="${escapeAttr(progress.state)}"><td title="${escapeAttr(value.id)}">${record?decisionArchiveCheckbox(ui,record,archiveView):''}${attention}${rowTitle(ui,row,heading,url)}${lifecycle}</td><td>${projectCell(ui,row,resources)}</td><td><span class="kanban__decision-status">${escapeHTML(ui.text('decisionTable.state.'+progress.state))}</span>${archive}${['waived','mixed'].includes(progress.completion??'')?`<small data-decision-completion title="${escapeAttr(ui.text('decisionTable.waivedHelp'))}">${escapeHTML(ui.text('decisionTable.waived'))}</small>`:''}${reasonCell(ui,progress.reason)}${followUpCell(ui,progress)}</td><td>${decisionTaskProgress(ui,progress,phase)}</td><td>${conversationCell(ui,row,progress,board?.id??'',url)}</td><td>${timeCell(ui,value.createdAt)}</td><td title="${escapeAttr(ui.text('decisionTable.activityHelp'))}">${timeCell(ui,progress.lastActivityAt)}${record?.archivedAt!==undefined?`<small>${escapeHTML(ui.text('decisionTable.archivedAt'))} ${timeCell(ui,record.archivedAt)}</small>`:''}</td><td>${rowActions(ui,row,progress,url,board?.id)}</td></tr>`;
 }
 function followUpCell(ui:KanbanPresentation,progress:KanbanRecordProgress):string {
     return (progress.followUps??[]).map(followUp=>`<small data-decision-follow-up>${escapeHTML(ui.text(followUp.state==='unknown'?'decisionTable.followUpUnknown':followUp.state==='blocked'?'decisionTable.followUpBlocked':'decisionTable.followUpPending'))} · ${escapeHTML(ui.text('operationAction.'+followUp.phase))}${followUp.code?' · '+escapeHTML(decisionFailure(ui,followUp.code)):''}</small>`).join('');
@@ -73,7 +76,7 @@ function rowActions(ui:KanbanPresentation,row:DecisionTableRow,progress:KanbanRe
         ?managementTaskLink(ui,{boardId:progress.boardId??boardId??'',itemId:progress.itemId},ui.text('decisionTable.viewTask')):'';
     const pending=(record?.attentionTasks??[]).map(issue=>`<div class="kanban__decision-issue">${managementTaskLink(ui,{boardId:boardId??progress.boardId??'',itemId:issue.itemId},issue.title)}<button type="button" data-action="open-task-communication" data-communication-item="${escapeAttr(issue.itemId)}">${escapeHTML(ui.text('openPendingSession'))}</button></div>`).join('');
     const followUps=(progress.followUps??[]).map(followUp=>managementTaskLink(ui,followUp,ui.text('decisionTable.openFollowUp'))).join('');
-    return `<div class="kanban__decision-table-actions">${primary||(record?.status==='draft'||!record?original:'')}${pending}${affected}${followUps}${record&&record.status!=='draft'&&original?`<details data-decision-source><summary>${escapeHTML(ui.text('decisionTable.decisionHistory'))}</summary>${original}</details>`:''}</div>`;
+    return `<div class="kanban__decision-table-actions">${primary||(record?.status==='draft'||!record?original:'')}${pending}${affected}${followUps}</div>`;
 }
 function timeCell(ui:KanbanPresentation,at:number):string {
     const date=new Date(at);if(!Number.isFinite(date.getTime()))return escapeHTML(ui.text('unknown'));

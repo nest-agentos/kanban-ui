@@ -14,13 +14,13 @@ it('uses the decision conversation only before confirmation',()=>{
     const root=render('draft');expect(root.querySelector('td:nth-child(5) [data-session="/decision/source"]')).not.toBeNull();
     expect(root.querySelector('td:nth-child(5) [data-participation-kind]')).toBeNull();
 });
-it('offers the execution conversation and retains the historical decision in collapsed source context',()=>{
+it('offers the execution conversation and leaves historical discussion to decision details',()=>{
     const root=render(),entry=root.querySelector<HTMLElement>('td:nth-child(5) [data-participation-kind=execution]')!;
     expect(entry.dataset.progressItem).toBe('child');expect(entry.dataset.progressBoard).toBe('work');
     expect(entry.textContent).toBe('decisionTable.participate.execution');
     expect(root.querySelector('td:nth-child(5) [data-session]')).toBeNull();
-    expect(root.querySelector<HTMLDetailsElement>('[data-decision-source]')!.open).toBe(false);
-    expect(root.querySelector('[data-decision-source] [data-session="/decision/source"]')).not.toBeNull();
+    expect(root.querySelector('[data-decision-source]')).toBeNull();
+    expect(root.querySelector('[data-session="/decision/source"]')).toBeNull();
 });
 it.each(['needs-action','completed'])('offers the management conversation for %s when selected by the domain',state=>{
     const root=render('confirmed',state,[manager]);

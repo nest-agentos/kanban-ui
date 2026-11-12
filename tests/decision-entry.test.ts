@@ -19,3 +19,10 @@ it('uses the existing cross-board root after confirmation and keeps coordination
     expect(root.querySelector('[data-action=open-record-coordination]')).toBeNull();expect(root.querySelector<HTMLDetailsElement>('[data-decision-sessions]')?.open).toBe(false);
     expect(managementTasks(record,[run,{...run,id:'older',archivedAt:1}],board.id)).toEqual([{boardId:'target',itemId:'manager'}]);
 });
+
+it('keeps confirmed decision discussion in detail sources without duplicate links or an empty-source hint',()=>{
+    const root=document.createElement('div');root.innerHTML=recordDetail(ui as any,{...record,status:'confirmed',sources:[{sessionId:'/native/discussion'}]},board,[]);
+    const sources=root.querySelector('[data-source-context]')!;
+    expect(sources.querySelectorAll('[data-session="/native/discussion"]')).toHaveLength(1);
+    expect(sources.textContent).toContain('enterDecisionSession');expect(sources.textContent).not.toContain('noSources');
+});
