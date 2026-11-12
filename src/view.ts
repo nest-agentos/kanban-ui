@@ -2,7 +2,7 @@ import {cardSessionId,cardSessionView} from './card-session';
 import {taskStatus, phaseFilter} from './task-state';
 import type {KanbanPresentation} from './ports';
 import {referenceMenu} from './references';
-import {kanbanReference} from '@nestos/kanban/contracts';
+import {kanbanReference,kanbanTaskType,kanbanColumnStatus} from '@nestos/kanban/contracts';
 import {suggestionField} from './suggestion-field';
 import {escapeHTML, escapeAttr} from './html';
 import type {KanbanBoardSummary, KanbanItem, KanbanSessionItemPage, KanbanSessionActivityQuery, KanbanPrincipal, KanbanRecordResource} from '@nestos/kanban/contracts';
@@ -50,15 +50,14 @@ export function boardView(ui: KanbanPresentation, board: KanbanBoardSummary, pag
         <details class="kanban__filter-more" data-popover><summary>${escapeHTML(ui.text('moreFilters'))}${query.area || query.milestone || query.view !== 'all' || query.execution && query.execution !== 'all' ? '<span class="kanban__filter-dot" aria-hidden="true"></span>' : ''}</summary><div class="kanban__filter-fields"><label>${escapeHTML(ui.text('filter'))}<select name="view" aria-label="${escapeAttr(ui.text('filter'))}">${['all', 'backlog', 'ready', 'in-progress', 'review', 'closed', 'proposed', 'archive'].map(view => `<option value="${view}" ${view === query.view ? 'selected' : ''}>${escapeHTML(ui.text(view === 'ready' ? 'open' : view === 'in-progress' ? 'claimed' : view === 'closed' ? 'completed' : view))}</option>`).join('')}</select></label>${phaseFilter(ui,query.phase)}${activity ? executionFilter(ui, query.execution) : ''}${suggestionField({name: 'area', label: 'area', kind: 'area', free: true, selected: query.area ? [{id: query.area, label: query.area}] : []})}
         ${suggestionField({name: 'milestone', label: 'milestone', kind: 'milestone', free: true, selected: query.milestone ? [{id: query.milestone, label: query.milestone}] : []})}</div></details><button>${escapeHTML(ui.text('filter'))}</button></form>
         <p class="kanban__count" role="status">${escapeHTML(ui.text('total', {count: page.total}))}</p><div class="kanban__columns">${columns.map(column => {
-            const items = page.items.filter(item => column.states.includes(item.status));
-            if (!items.length) return '';
-            return `<section class="kanban__column"><h3>${escapeHTML(column.label)} <small>${items.length}</small></h3><div class="kanban__column-items" data-column="${escapeAttr(column.id)}" tabindex="0" aria-label="${escapeAttr(column.label + ' · ' + ui.text('columnItems'))}">${items.map(item=>itemCard(ui,board,item,sessionUrl,resourceCatalog)).join('')}</div></section>`;
-        }).join('') || `<p>${escapeHTML(ui.text('emptyItems'))}</p>`}</div><footer class="kanban__toolbar"><small>${escapeHTML(ui.text('scrollHint'))}</small>${button(ui, 'scroll-left', 'previousColumns')}${button(ui, 'scroll-right', 'nextColumns')}${query.cursor ? button(ui, 'first', 'first') : ''}${page.nextCursor ? button(ui, 'next', 'next') : ''}</footer>`;
+            const items = page.items.filter(item => column.states.includes(kanbanColumnStatus(item)));
+            return `<section class="kanban__column"><h3>${escapeHTML(column.label)} <small>${items.length}</small></h3><div class="kanban__column-items" data-column="${escapeAttr(column.id)}" tabindex="0" aria-label="${escapeAttr(column.label + ' · ' + ui.text('columnItems'))}">${items.map(item=>itemCard(ui,board,item,sessionUrl,resourceCatalog,page.groups?.find(group=>group.parentId===item.id))).join('')}</div></section>`;
+        }).join('') || `<p>${escapeHTML(ui.text('emptyItems'))}</p>`}</div><footer class="kanban__toolbar">${query.cursor ? button(ui, 'first', 'first') : ''}${page.nextCursor ? button(ui, 'next', 'next') : ''}</footer>`;
 }
 
-function itemCard(ui:KanbanPresentation,board:KanbanBoardSummary,item:KanbanSessionItemPage['items'][number],sessionUrl?: (id:string)=>string,resourceCatalog?:readonly KanbanRecordResource[]):string {
+function itemCard(ui:KanbanPresentation,board:KanbanBoardSummary,item:KanbanSessionItemPage['items'][number],sessionUrl?: (id:string)=>string,resourceCatalog?:readonly KanbanRecordResource[],group?:NonNullable<KanbanSessionItemPage['groups']>[number],nested=false):string {
     const id=cardSessionId(item),session=id?{id,href:sessionUrl?.(id)}:undefined;
-    return `<article class="kanban__card" data-item-card="${escapeAttr(item.id)}"${item.planning.parentId?' data-subtask="true"':''}><button type="button" class="kanban__item-open" data-item="${escapeAttr(item.id)}"><small class="kanban__item-reference">${escapeHTML(kanbanReference(board,item))}</small><strong>${escapeHTML(item.title)}</strong></button>
-        <div data-item-summary="${escapeAttr(item.id)}">${taskStatus(ui,item.task,board.items,session)}${itemMetadata(ui,item,board,resourceCatalog)}</div>
-        <span data-item-execution="${escapeAttr(item.id)}">${cardSessionView(ui,item,sessionUrl)}</span></article>`;
+    return `<article class="kanban__card" data-task-type="${kanbanTaskType(item)}"${nested?' data-managed-child="true"':''} data-item-card="${escapeAttr(item.id)}"${item.planning.parentId?' data-subtask="true"':''}><button type="button" class="kanban__item-open" data-item="${escapeAttr(item.id)}"><small class="kanban__item-reference"><span class="kanban__task-type">${escapeHTML(ui.text('taskType.'+kanbanTaskType(item)))}</span> ${escapeHTML(kanbanReference(board,item))}</small><strong>${escapeHTML(item.title)}</strong></button>
+        <div data-item-summary="${escapeAttr(item.id)}">${taskStatus(ui,item.task,board.items,session)}${nested?'':itemMetadata(ui,item,board,resourceCatalog)}</div>
+        <span data-item-execution="${escapeAttr(item.id)}">${cardSessionView(ui,item,sessionUrl,nested)}</span>${group?`<div class="kanban__managed-items">${group.items.map(child=>itemCard(ui,board,child,sessionUrl,resourceCatalog,undefined,true)).join('')}</div>${group.total>group.items.length?`<button type="button" data-item="${escapeAttr(item.id)}">${escapeHTML(ui.text('children'))} · ${group.total}</button>`:''}`:''}</article>`;
 }

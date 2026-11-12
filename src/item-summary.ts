@@ -5,7 +5,7 @@ import {escapeHTML,escapeAttr} from './html';
 import {resourceSummary} from './decision-resources';
 
 export function itemMetadata(ui:KanbanPresentation,item:KanbanItemSummary,board?:KanbanBoardSummary,resources?:readonly KanbanRecordResource[]):string {
-    const fields=[...(item.planning.execution==='children'?[]:[['owner',item.assignee?.id??ui.text('unassigned')]]),['itemCreatedAt',date(item.createdAt)]];
+    const fields=item.planning.execution==='children'||!item.assignee?[]:[['owner',item.assignee.id]];
     const plan=[`P${item.planning.priority}`,item.planning.area,item.planning.milestone].filter(Boolean).join(' · ');
     return `${itemLineage(ui,item,board)}${resourceSummary(ui,item.externalRefs,resources)}${groupStatusCounts(ui,item)}<div class="kanban__card-meta"><small>${escapeHTML(plan)}${item.progress&&item.planning.execution!=='children'?' · '+item.progress.completed+'/'+item.progress.total:''}</small>${fields.map(([key,value])=>`<small>${escapeHTML(ui.text(key))} · ${escapeHTML(value)}</small>`).join('')}</div>`;
 }
@@ -15,7 +15,7 @@ export function itemLineage(ui:KanbanPresentation,item:Pick<KanbanItemSummary,'p
     const parent=board?.items.find(row=>row.id===item.planning.parentId);
     if(item.planning.parentId&&board){const title=parent?kanbanReference(board,parent)+' · '+parent.title:item.planning.parentId;
         return `<div class="kanban__lineage"><small>${escapeHTML(ui.text('subtaskOf'))}</small><button type="button" data-item="${escapeAttr(item.planning.parentId)}" title="${escapeAttr(title)}">${escapeHTML(title)}</button></div>`;}
-    return item.planning.execution==='children'?`<small class="kanban__aggregate">${escapeHTML(ui.text('aggregateTask'))}${item.progress?' · '+item.progress.completed+'/'+item.progress.total:''}</small>`:'';
+    return item.planning.execution==='children'?`<small class="kanban__aggregate">${item.progress?item.progress.completed+'/'+item.progress.total:''}</small>`:'';
 }
 
 function groupStatusCounts(ui:KanbanPresentation,item:KanbanItemSummary):string {

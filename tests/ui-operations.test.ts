@@ -31,10 +31,20 @@ it('submits an original-session analysis from the UI and opens that same Session
     expect(f.service.runItemOperation).toHaveBeenCalledWith('work', expect.objectContaining({itemId: 'one', action: 'analyze', expectedRevision: 'revision', operationId: expect.any(String)}));
     expect(f.openSession).toHaveBeenCalledWith('/native/original'); expect(f.editor.querySelector('[data-operation-id=analyze]')?.textContent).toContain('operationState.running');
 });
-it('places the current delivery action immediately below review and advances it from backend state',async()=>{
+it('routes equal action names to the selected plugin and keeps its own revision and label',async()=>{
+ const f=await fixture();
+ f.setState({revision:'aggregate',operations:[],plugins:['documents','inventory'].map(id=>({id,version:'1',label:id,view:{pluginId:id,revision:id+'-revision',operations:[{id:'publish',label:id+' publish',state:'ready',enabled:true}]}}))});
+ f.editor.querySelector<HTMLButtonElement>('[data-action=refresh-item-operations]')!.click();
+ await vi.waitFor(()=>expect(f.editor.querySelector('[data-operation-plugin=inventory]')).not.toBeNull());
+ f.editor.querySelector<HTMLButtonElement>('[data-operation-plugin=inventory] [data-operation=publish] button')!.click();
+ await vi.waitFor(()=>expect(f.service.runItemOperation).toHaveBeenCalledOnce());
+ expect(f.service.runItemOperation).toHaveBeenCalledWith('work',expect.objectContaining({pluginId:'inventory',action:'publish',expectedRevision:'inventory-revision'}));
+ expect(f.editor.textContent).toContain('documents publish');
+});
+it('places the current delivery action in participation beside its Session and advances it from backend state',async()=>{
     const f=await fixture(true),overview=f.editor.querySelector('.kanban__item-overview')!;
-    const slot=overview.querySelector('[data-review-operations]')!;
-    expect(overview.querySelector('[data-task-phase=review]')!.nextElementSibling).toBe(slot);
+    const participation=f.editor.querySelector('[data-participation=execution]')!,slot=participation.querySelector('[data-review-operations]')!;
+    expect(overview.compareDocumentPosition(participation)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(f.editor.querySelectorAll('[data-item-operations]')).toHaveLength(1);
     expect(overview.textContent).not.toContain('reviewNext');
     expect(slot.querySelector('[data-current-operation] [data-operation=analyze]')).not.toBeNull();
@@ -220,4 +230,25 @@ it('clears old conflict choices and approval and reloads the scope after source 
  expect(checkbox.checked).toBe(false);expect(choice.value).toBe('');
  await vi.waitFor(()=>expect(f.editor.querySelector('[data-operation=merge]')).toBeNull());
  expect(f.editor.querySelector('[data-operation=analyze]')).not.toBeNull();
+});
+
+it('keeps successful execution handoff quiet and links its actual management task',async()=>{
+ const {itemOperationsView}=await import('../src/operations');const root=document.createElement('div');
+ root.innerHTML=itemOperationsView({text:key=>key,icons:{more:'',close:'',refreshView:''}},{revision:'r',owner:{boardId:'b',itemId:'manager'},operations:[],automatic:{state:'completed',stage:'completed'}});
+ expect(root.querySelector('[data-progress-item=manager]')).not.toBeNull();
+ expect(root.querySelector('form')).toBeNull();expect(root.querySelector('[data-action=refresh-item-operations]')).toBeNull();
+ expect(root.textContent).not.toContain('automaticCompletion');expect(root.textContent).not.toContain('operationsTitle');
+});
+
+it('keeps unavailable management steps in folded history and omits redundant automatic confirmations',async()=>{
+ const {itemOperationsView}=await import('../src/operations'),ui={text:(key:string)=>key,icons:{more:'',close:'',refreshView:''}},root=document.createElement('div');
+ const operation={id:'accept',label:'Accept',state:'unavailable' as const,enabled:false,confirmation:'Do not ask before ready'};
+ root.innerHTML=itemOperationsView(ui,{revision:'r',operations:[operation]},undefined,true);
+ expect(root.querySelector('[data-current-operation]')).toBeNull();expect(root.querySelector<HTMLDetailsElement>('[data-operation-history]')?.open).toBe(false);
+ root.innerHTML=itemOperationsView(ui,{revision:'r',operations:[{...operation,id:'build',configurable:true}]},undefined,true);
+ expect(root.querySelector('[data-current-operation] [data-form=operation-binding]')).not.toBeNull();
+ root.innerHTML=itemOperationsView(ui,{revision:'r',operations:[{...operation,state:'waiting-confirmation',enabled:true}],automatic:{state:'running',stage:'accept'}},undefined,true);
+ expect(root.querySelector('[data-current-operation]')).not.toBeNull();expect(root.querySelector('[name=confirmed]')).toBeNull();
+ root.innerHTML=itemOperationsView(ui,{revision:'r',operations:[{...operation,state:'waiting-confirmation',enabled:true,fields:[{id:'overlap',label:'Conflicting behavior',choices:[{id:'retain',label:'Retain'}]}]}],automatic:{state:'blocked',stage:'merge',code:'OPERATION_SELECTION_REQUIRED'}},undefined,true);
+ expect(root.querySelector('[name=confirmed]')).not.toBeNull();
 });

@@ -2,7 +2,7 @@ import {sessionLink} from './session-links';
 import {itemMetadata} from './item-summary';
 import {cardSessionId,cardSessionView} from './card-session';
 import {taskStatus} from './task-state';
-import {kanbanReference, DEFAULT_KANBAN_WORK_TYPES, type KanbanBoardSummary, type KanbanItem, type KanbanSessionItemPage} from '@nestos/kanban/contracts';
+import {kanbanReference, kanbanAttentionRank, DEFAULT_KANBAN_WORK_TYPES, type KanbanBoardSummary, type KanbanItem, type KanbanSessionItemPage} from '@nestos/kanban/contracts';
 import type {KanbanPresentation} from './ports';
 import {escapeAttr, escapeHTML} from './html';
 import {button} from './view';
@@ -26,7 +26,7 @@ export function childrenProgressView(ui:KanbanPresentation,page:KanbanSessionIte
 }
 
 function attentionEvents(ui:KanbanPresentation,page:KanbanSessionItemPage,url?: (id:string)=>string):string {
-    const items=page.attentionItems??page.items.filter(item=>['waiting-input','error','unknown','review'].includes(item.task?.phase??''));
+    const items=(page.attentionItems??page.items.filter(item=>['waiting-input','error','unknown','review'].includes(item.task?.phase??''))).slice().sort((a,b)=>kanbanAttentionRank(a)-kanbanAttentionRank(b));
     if(!items.length)return '';
     return `<div class="kanban__group-attention"><strong>${escapeHTML(ui.text('pendingEvents'))}</strong>${items.map(item=>{
         const session=cardSessionId(item);

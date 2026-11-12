@@ -236,7 +236,7 @@ it('opens the card execution link directly without opening task details or nesti
     expect(editor.querySelector('.kanban__card button[data-item=task]')).not.toBeNull();
     const title=editor.querySelector<HTMLButtonElement>('.kanban__item-open')!;
     expect(title.dataset.item).toBe('task');expect(title.dataset.session).toBeUndefined();
-    expect(editor.querySelector('[data-item-summary]')?.textContent).toContain('direct:itemCreatedAt');
+    expect(editor.querySelector('[data-item-summary]')?.textContent).not.toContain('direct:itemCreatedAt');
     link.click();await vi.waitFor(()=>expect(openSession).toHaveBeenCalledExactlyOnceWith('/native/execution'));
     expect(editor.querySelector<HTMLElement>('[data-panel]')!.hidden).toBe(true);
     editor.querySelector<HTMLButtonElement>('.kanban__item-open')!.click();

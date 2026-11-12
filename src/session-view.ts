@@ -4,10 +4,10 @@ import {escapeHTML, escapeAttr} from './html';
 import type {KanbanExecutionSession,KanbanExecutionSessionDetail, KanbanRelatedSession, KanbanSessionExecution} from '@nestos/kanban/contracts';
 import {sessionLink} from './session-links';
 import {suggestionField} from './suggestion-field';
-export function executionBadge(ui: KanbanPresentation, session?:KanbanExecutionSession,sessionUrl?: (id:string)=>string):string {
+export function executionBadge(ui: KanbanPresentation, session?:KanbanExecutionSession,sessionUrl?: (id:string)=>string,label='enterSession'):string {
     if(!session) return '';
     const resource=session.resourceId??session.sessionId;
-    return `<span class="kanban__execution" data-execution-state="${escapeAttr(session.state)}" data-stale="${session.stale}"><span>${sessionLink(ui,resource,ui.text('enterSession'),sessionUrl?.(resource))} · ${escapeHTML(ui.text('sessionState.'+session.state))}${session.stale?' · '+escapeHTML(ui.text('activityStale')):''}</span><small>${escapeHTML(activityTime(ui, session))}</small></span>`;
+    return `<span class="kanban__execution" data-execution-state="${escapeAttr(session.state)}" data-stale="${session.stale}"><span>${sessionLink(ui,resource,ui.text(label),sessionUrl?.(resource))} · ${escapeHTML(ui.text('sessionState.'+session.state))}${session.stale?' · '+escapeHTML(ui.text('activityStale')):''}</span><small>${escapeHTML(activityTime(ui, session))}</small></span>`;
 }
 function activityTime(ui: KanbanPresentation, session:KanbanExecutionSession):string {
     if(session.lastActivityAt===undefined) return ui.text('activityUnknown');
@@ -15,12 +15,11 @@ function activityTime(ui: KanbanPresentation, session:KanbanExecutionSession):st
     return ui.text('lastActivity')+' · '+(minutes<1?ui.text('justNow'):minutes<60?ui.text('minutesAgo').replace('{count}',String(minutes)):formatDateTime(new Date(session.lastActivityAt)));
 }
 export function executionSessionView(ui: KanbanPresentation, detail:KanbanExecutionSessionDetail,editable:boolean, sessionUrl?: (id: string) => string, clarification = false):string {
-    const session=detail.current,resource=session?.resourceId??session?.sessionId;
-    if(!session&&!editable&&!detail.continuation)return '';
+    const session=detail.current;
+    if(!session&&!editable&&!detail.continuation)return clarification?`<p>${escapeHTML(ui.text('noExecutionSession'))}</p>`:'';
     return `<section class="kanban__execution-detail"><h4>${escapeHTML(ui.text('executionSession'))}</h4>
-        ${clarification && session ? `<p>${sessionLink(ui,resource!,ui.text('continueClarification'),sessionUrl?.(resource!))}</p><p>${escapeHTML(ui.text('taskClarificationSessionHelp'))}</p>` : ''}
         ${detail.continuation ? `<button type="button" data-action="continue-execution" data-dispatch="${escapeAttr(detail.continuation.previousDispatchId)}">${escapeHTML(ui.text('continueExecution'))}</button>` : ''}
-        ${session?`${executionBadge(ui, session, sessionUrl)}<small>${escapeHTML(session.sessionId)}</small>${session.observedAt?`<small>${escapeHTML(ui.text('observedAt'))} · ${escapeHTML(formatDateTime(new Date(session.observedAt)))}</small>`:''}${session.code?`<p>${escapeHTML(ui.text('activityReadFailed'))} (${escapeHTML(session.code)})</p>`:''}`:`<p>${escapeHTML(ui.text('noExecutionSession'))}</p>`}
+        ${session?`${executionBadge(ui, session, sessionUrl,clarification?'continueClarification':'enterSession')}${session.observedAt?`<small>${escapeHTML(ui.text('observedAt'))} · ${escapeHTML(formatDateTime(new Date(session.observedAt)))}</small>`:''}${session.code?`<p>${escapeHTML(ui.text('activityReadFailed'))} (${escapeHTML(session.code)})</p>`:''}`:`<p>${escapeHTML(ui.text('noExecutionSession'))}</p>`}
         ${editable?`<details><summary>${escapeHTML(ui.text(session?'changeExecutionSession':'bindExecutionSession'))}</summary><form data-form="execution-session">${suggestionField({name:'executionSession',label:'executionSession',kind:'session',manual:true,required:true})}<button>${escapeHTML(ui.text('bindExecutionSession'))}</button><p data-execution-error role="alert" hidden></p></form></details>`:''}
         </section>`;
 }
@@ -32,7 +31,7 @@ export function relatedSessionsView(ui: KanbanPresentation, detail: KanbanExecut
 function relatedSession(ui: KanbanPresentation, session: KanbanRelatedSession, sessionUrl?: (id: string) => string): string {
     const resource = session.resourceId ?? session.sessionId, title = session.title ?? session.sessionId;
     return `<li class="kanban__related-session" data-related-session="${escapeAttr(session.sessionId)}"><div class="kanban__session-heading" title="${escapeAttr(title)}">${sessionLink(ui, resource, title, sessionUrl?.(resource))}</div>
-        <small>${escapeHTML(session.sessionId)}</small>${session.createdAt !== undefined ? `<small>${escapeHTML(ui.text('sessionCreatedAt'))} · ${escapeHTML(date(session.createdAt))}</small>` : ''}<p>${session.current ? `<strong>${escapeHTML(ui.text('currentExecution'))}</strong> · ` : ''}${session.purposes.map(purpose => escapeHTML(ui.text('sessionPurpose.' + purpose))).join(' · ')} · ${escapeHTML(ui.text('sessionState.' + session.state))}${session.stale ? ' · ' + escapeHTML(ui.text('activityStale')) : ''}</p>
+        ${session.createdAt !== undefined ? `<small>${escapeHTML(ui.text('sessionCreatedAt'))} · ${escapeHTML(date(session.createdAt))}</small>` : ''}<p>${session.current ? `<strong>${escapeHTML(ui.text('currentExecution'))}</strong> · ` : ''}${session.purposes.map(purpose => escapeHTML(ui.text('sessionPurpose.' + purpose))).join(' · ')} · ${escapeHTML(ui.text('sessionState.' + session.state))}${session.stale ? ' · ' + escapeHTML(ui.text('activityStale')) : ''}</p>
         ${session.code ? `<p role="alert">${escapeHTML(ui.text('activityReadFailed'))} (${escapeHTML(session.code)})</p>` : ''}
         ${session.executions.length ? `<details><summary>${escapeHTML(ui.text('sessionExecutions'))} (${session.executions.length})</summary><ol>${session.executions.map(run => executionView(ui, run)).join('')}</ol></details>` : ''}</li>`;
 }

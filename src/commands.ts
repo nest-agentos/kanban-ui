@@ -16,7 +16,7 @@ export function boardInput(data: FormData, actor: KanbanPrincipal) {
         policy: {requireEstimate: data.has('requireEstimate'), review: 'assignee' as const}};
 }
 export function formCommand(kind: string, data: FormData, board: KanbanBoardSummary, item?: KanbanItem, id = randomUUID()): KanbanCommand {
-    if (kind === 'item') return {type: 'create-item', ...(value(data, 'launchMode') ? {launch: {mode: value(data, 'launchMode') as 'automatic' | 'manual'}} : {}), item: {id:value(data,'id')||undefined, title: value(data, 'title'), responsibility: value(data, 'responsibility'), acceptance: value(data, 'acceptance'),...(value(data,'itemResource')?{externalRefs:[JSON.parse(value(data,'itemResource'))]}:{})}, planning: readPlan(data)};
+    if (kind === 'item') return {type: 'create-item', ...(value(data, 'launchMode') ? {launch: {mode: value(data, 'launchMode') as 'automatic' | 'manual'}} : {}), item: {taskType:(value(data,'taskType')||'execution') as 'coordination'|'execution',id:value(data,'id')||undefined, title: value(data, 'title'), responsibility: value(data, 'responsibility'), acceptance: value(data, 'acceptance'),...(value(data,'itemResource')?{externalRefs:[JSON.parse(value(data,'itemResource'))]}:{})}, planning: readPlan(data)};
     if (kind === 'record') {
         if(value(data,'kind')!=='log')throw Object.assign(new Error('Decisions require a conversation'),{code:'DECISION_SESSION_REQUIRED'});
         const sessionId = value(data, 'sourceSession'), messageId = value(data, 'sourceMessage'), revision = value(data, 'sourceRevision');

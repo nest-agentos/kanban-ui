@@ -19,7 +19,7 @@ async function fixture(){
 }
 it('shows blocked workspace finalization independently of a completed task without acceptance buttons or expanded historical text',async()=>{
  const f=await fixture(),result=f.editor.querySelector('[data-group-result]')!,finalization=f.editor.querySelector('[data-group-finalization]')!;
- expect(result.querySelector('[data-children-progress]')).not.toBeNull();expect(finalization.querySelector('table')).not.toBeNull();
+ expect(f.editor.querySelector('[data-participation=coordination] [data-children-progress]')).not.toBeNull();expect(finalization.querySelector('table')).not.toBeNull();
  expect(f.workResources).toHaveBeenCalledExactlyOnceWith('b','group',{inspect:false});
  expect(finalization.querySelector('details[data-work-resources]')).toBeNull();
  expect(finalization.querySelector('[data-work-resource=unknown]')?.textContent).toContain('WORKTREE_ASSOCIATION_UNKNOWN');

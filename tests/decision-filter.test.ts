@@ -13,7 +13,8 @@ afterEach(async()=>{for(const close of closes.splice(0).reverse())await close();
 const reference=(id:string)=>({system:'projects',id});
 async function fixture(initialResource='/board/b/@decision',multiple=false) {
  const {manager}=await createVFS({rootBackend:new MemoryBackend()});closes.push(()=>manager.dispose());
- const service=createKanbanModule({store:await SeqKanbanStore.open(await manager.openFileSystem('/')),actor:{kind:'human',id:'owner'},authorize:async()=>{},log(){}});
+ let timestamp=1000000;
+ const service=createKanbanModule({now:()=>timestamp++,store:await SeqKanbanStore.open(await manager.openFileSystem('/')),actor:{kind:'human',id:'owner'},authorize:async()=>{},log(){}});
  for(const id of multiple?['b','other']:['b'])await service.create({id,title:id,scope:{kind:'system'},members:[{kind:'human',id:'owner',responsibility:'Review',roles:['coordinator','reviewer','worker']}]});
  for(const [id,ids,primary] of [['shared',['one','two'],'one'],['only-two',['two'],'two'],['only-one',['one'],'one']] as Array<[string,string[],string]>)await service.execute('b',{operationId:id,expectedRevision:(await service.read('b')).revision,command:{type:'append-record',record:{id,kind:'decision',title:id,content:'Scope',rationale:'Acceptance',itemIds:[],sources:[],externalRefs:[...ids.map(reference),{system:'primary',id:primary}]}}});
  const catalog=vi.fn(async()=>['one','two'].map(id=>({reference:reference(id),label:id,group:'cell'})));

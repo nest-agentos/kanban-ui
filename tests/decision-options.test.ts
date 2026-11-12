@@ -50,10 +50,10 @@ it('places decision failure near the primary entry with its affected task and Se
  expect(section.querySelector('[data-action=open-decision-task][data-progress-item=coord]')).not.toBeNull();
  expect(section.querySelector('[data-action=open-decision-task-session][data-progress-item=coord]')).not.toBeNull();
 });
-it('shows a known Git preparation cause and explains that opening a Session does not retry planning',async()=>{
+it('shows a concrete Git preparation cause without a generic instruction paragraph',async()=>{
  const {itemOverview}=await import('../src/item-overview'),presentation={...ui,text:(key:string)=>key==='errors.GIT_BASE_READ_FAILED'?'Cell Git baseline read failed':key};
  const root=document.createElement('div');root.innerHTML=itemOverview(presentation,{id:'coord',purpose:'planning',createdAt:1,updatedAt:1,planning:{kind:'coordination'},analysis:{state:'failed',code:'GIT_BASE_READ_FAILED'}} as any,{phase:'error',reason:'GIT_BASE_READ_FAILED'} as any,[]);
- expect(root.textContent).toContain('Cell Git baseline read failed');expect(root.textContent).not.toContain('taskReason.DIAGNOSTIC_REQUIRED');expect(root.textContent).toContain('planningEnvironmentRetryHelp');
+ expect(root.textContent).toContain('Cell Git baseline read failed');expect(root.textContent).not.toContain('taskReason.DIAGNOSTIC_REQUIRED');expect(root.textContent).not.toContain('planningEnvironmentRetryHelp');
 });
 it('uses resource catalog names for generic ownership summaries and keeps unknown namespaces out',()=>{
  const root=document.createElement('div');root.innerHTML=resourceSummary(ui,[{system:'project',id:'primary'},{system:'internal',id:'secret'}],[{reference:{system:'project',id:'primary'},label:'Project name'}]);
