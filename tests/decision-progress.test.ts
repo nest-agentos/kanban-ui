@@ -18,10 +18,11 @@ it('places the stable decision reference before its name in the same link',()=>{
 });
 it('prioritizes management tasks and keeps the original discussion in source context',()=>{
  const root=render(row());expect(root.querySelector('tr[data-decision-row]')?.getAttribute('data-decision-state')).toBe('running');
- expect(root.querySelector('td:nth-child(5) [data-session="/native/requirements"]')).not.toBeNull();
+ expect(root.querySelector('td:nth-child(5) [data-action=open-decision-task-session]')).not.toBeNull();
+ expect(root.querySelector('[data-decision-source] [data-session="/native/requirements"]')).not.toBeNull();
  expect(root.querySelector('[data-session="/native/requirements"]')).not.toBeNull();expect(root.querySelector('[data-session="/native/coordination"]')).toBeNull();
  expect(root.querySelector('[data-action=open-record-coordination]')).toBeNull();
- expect(root.querySelector('[data-action=open-decision-task]')?.getAttribute('data-progress-board')).toBe('target');expect(root.querySelector('[data-action=open-decision-task-session]')).toBeNull();
+ expect(root.querySelector('[data-action=open-decision-task]')?.getAttribute('data-progress-board')).toBe('target');expect(root.querySelector('[data-action=open-decision-task-session]')).not.toBeNull();
  expect(root.querySelectorAll('th')).toHaveLength(8);
 });
 it.each(['completed','failed','cancelled'])('preserves %s independently of archive state, time and retained Session links',state=>{

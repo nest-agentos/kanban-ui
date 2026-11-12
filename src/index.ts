@@ -15,7 +15,7 @@ import {cardSessionId,cardSessionView} from './card-session';
 import {planningSessionsView} from './planning-session';
 import {panelHeader} from './panel-header';
 import {updateTaskCountdowns} from './task-state';
-import {projectKanbanTask,kanbanReference} from '@nestos/kanban/contracts';
+import {projectKanbanTask,kanbanReference,kanbanTaskType} from '@nestos/kanban/contracts';
 import {editTaskForm} from './forms';
 import {automationForm, preparationFields} from './automation';
 import {KanbanSuggestions} from './suggestions';
@@ -765,7 +765,7 @@ export class KanbanWorkbench {
                 if(this.options.navigate)await this.options.navigate(path);else {this.boardId=board;this.itemId=itemId;this.recordKind=undefined;await this.refresh();}return;
             }
             const {item}=await service.item(board,itemId);
-            const session=item.purpose==='planning'||item.planning?.execution==='children'?await service.planningSession?.(board,itemId):(await service.executionSession?.(board,itemId))?.current;
+            const session=kanbanTaskType(item)==='coordination'?await service.planningSession?.(board,itemId):(await service.executionSession?.(board,itemId))?.current;
             const resource=session?.resourceId??session?.sessionId;
             if(!resource)throw Object.assign(new Error('Task Session unavailable'),{code:'DECISION_TASK_SESSION_UNAVAILABLE'});
             await this.options.openSession(resource);return;

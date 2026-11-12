@@ -184,7 +184,7 @@ it('names each pending task on the decision and enters the host-selected corresp
  expect(open).toHaveBeenCalledWith('b',expect.objectContaining({itemId:'pending-task'}));expect(f.openSession).toHaveBeenCalledWith('/native/executor');
 });
 
-it('opens a healthy execution through its task without an extra direct Session shortcut',async()=>{
+it('opens a healthy execution through its participation entry without creating coordination',async()=>{
  const f=await fixture();
  await f.service.execute('b',{operationId:'active-task',expectedRevision:(await f.service.read('b')).revision,command:{type:'create-item',item:{id:'active',title:'Active work',responsibility:'Build',acceptance:'Checked',eligiblePrincipals:[{kind:'human',id:'owner'}]}}});
  await f.service.execute('b',{operationId:'link-active',expectedRevision:(await f.service.read('b')).revision,command:{type:'link-record',recordId:'shared',itemId:'active'}});
@@ -192,7 +192,8 @@ it('opens a healthy execution through its task without an extra direct Session s
  const execution=vi.fn(async()=>({current:{sessionId:'actual',resourceId:'/native/actual',state:'running',stale:false,recent:false},history:[]}));
  const coordination=vi.fn();Object.assign(f.service,{executionSession:execution,openRecordCoordination:coordination});
  await f.view.openResource('/board/b/@decision');expect(execution).not.toHaveBeenCalled();
- expect(f.editor.querySelector('[data-action=open-decision-task-session][data-progress-item=active]')).toBeNull();
+ const entry=f.editor.querySelector<HTMLButtonElement>('[data-action=open-decision-task-session][data-progress-item=active]')!;expect(entry).not.toBeNull();
+ entry.click();await vi.waitFor(()=>expect(f.openSession).toHaveBeenCalledWith('/native/actual'));expect(execution).toHaveBeenCalledWith('b','active');
  expect(f.editor.querySelector('[data-action=open-decision-task][data-progress-item=active]')).not.toBeNull();expect(coordination).not.toHaveBeenCalled();
 });
 
