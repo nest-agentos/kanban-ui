@@ -764,8 +764,9 @@ export class KanbanWorkbench {
                 const path=`/board/${encodeURIComponent(board)}/${encodeURIComponent(itemId)}`;
                 if(this.options.navigate)await this.options.navigate(path);else {this.boardId=board;this.itemId=itemId;this.recordKind=undefined;await this.refresh();}return;
             }
-            const {item}=await service.item(board,itemId);
-            const session=kanbanTaskType(item)==='coordination'?await service.planningSession?.(board,itemId):(await service.executionSession?.(board,itemId))?.current;
+            const kind=target.dataset.participationKind;
+            const management=kind==='management'||kind!=='execution'&&kanbanTaskType((await service.item(board,itemId)).item)==='coordination';
+            const session=management?await service.planningSession?.(board,itemId):(await service.executionSession?.(board,itemId))?.current;
             const resource=session?.resourceId??session?.sessionId;
             if(!resource)throw Object.assign(new Error('Task Session unavailable'),{code:'DECISION_TASK_SESSION_UNAVAILABLE'});
             await this.options.openSession(resource);return;

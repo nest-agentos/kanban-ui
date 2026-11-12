@@ -12,7 +12,7 @@ async function fixture(){
     await service.create({id:'b',title:'Board',scope:{kind:'system'},members:[{kind:'human',id:'owner',responsibility:'Manage'}]});
     for(const id of ['manager','child'])await service.execute('b',{operationId:'create-'+id,expectedRevision:(await service.read('b')).revision,
         command:{type:'create-item',item:{id,title:id,responsibility:'Work',acceptance:'Done'}}});
-    const item=service.item.bind(service);service.item=async(board,id)=>{const detail=await item(board,id);return id==='manager'?{...detail,item:{...detail.item,taskType:'coordination' as const}}:detail;};
+    const item=service.item.bind(service);service.item=vi.fn(async(board:string,id:string)=>{const detail=await item(board,id);return id==='manager'?{...detail,item:{...detail.item,taskType:'coordination' as const}}:detail;});
     service.records=vi.fn(async()=>({revision:1,total:1,items:[{id:'decision',kind:'decision',title:'Feature',status:'confirmed',createdAt:1,updatedAt:2,itemIds:['manager'],sessionIds:[],
         progress:{state:'running',lastActivityAt:2,groupIds:['manager'],participation:{reason:'running',targets:[
             {itemId:'child',title:'Child',purpose:'execution',phase:'running'},{itemId:'manager',title:'Manager',purpose:'management',phase:'waiting-input'}]}}}]} as any));
@@ -25,14 +25,14 @@ async function fixture(){
     closes.push(()=>view.dispose());await view.start();return {root,service,execution,planning,create,openSession};
 }
 it('reads only the selected existing Session and does not create or read every conversation during rendering',async()=>{
-    const f=await fixture();expect(f.execution).not.toHaveBeenCalled();expect(f.planning).not.toHaveBeenCalled();expect(f.create).not.toHaveBeenCalled();
+    const f=await fixture();vi.mocked(f.service.item).mockClear();expect(f.execution).not.toHaveBeenCalled();expect(f.planning).not.toHaveBeenCalled();expect(f.create).not.toHaveBeenCalled();
     const chooser=f.root.querySelector<HTMLDetailsElement>('[data-decision-participation]')!;chooser.open=true;chooser.dispatchEvent(new Event('toggle'));
     expect(f.execution).not.toHaveBeenCalled();expect(f.planning).not.toHaveBeenCalled();
     chooser.querySelector<HTMLButtonElement>('[data-participation-kind=execution]')!.click();
     await vi.waitFor(()=>expect(f.openSession).toHaveBeenCalledWith('/native/execution'));expect(f.execution).toHaveBeenCalledWith('b','child');expect(f.planning).not.toHaveBeenCalled();
     await vi.waitFor(()=>expect(f.root.hasAttribute('aria-busy')).toBe(false));
     f.root.querySelector<HTMLButtonElement>('[data-participation-kind=management]')!.click();
-    await vi.waitFor(()=>expect(f.openSession).toHaveBeenCalledWith('/native/management'));expect(f.planning).toHaveBeenCalledWith('b','manager');expect(f.create).not.toHaveBeenCalled();
+    await vi.waitFor(()=>expect(f.openSession).toHaveBeenCalledWith('/native/management'));expect(f.planning).toHaveBeenCalledWith('b','manager');expect(f.create).not.toHaveBeenCalled();expect(f.service.item).not.toHaveBeenCalled();
 });
 it('keeps an unavailable binding explicit rather than creating a replacement conversation',async()=>{
     const f=await fixture();f.execution.mockResolvedValue({history:[]} as any);
