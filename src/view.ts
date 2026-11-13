@@ -12,7 +12,7 @@ import {executionFilter} from './session-view';
 export const states: KanbanItem['status'][] = ['proposed', 'backlog', 'open', 'claimed', 'review', 'completed', 'cancelled'];
 export const button = (ui: KanbanPresentation, action: string, key: string, primary = false) => `<button type="button"${primary ? ' class="kanban__primary"' : ''} data-action="${escapeAttr(action)}">${escapeHTML(ui.text(key))}</button>`;
 export function contextTabs(ui: KanbanPresentation, active = 'board',attention?:KanbanBoardSummary['attention'],resources=false): string {
-    return `<nav class="kanban__context-tabs" aria-label="${escapeAttr(ui.text('recordContext'))}">${[['decision', 'tabDecision'], ['board', 'tabBoard'], ['log', 'tabLog'],...(resources?[['worktrees','worktrees']]:[])].map(([value, key]) =>
+    return `<nav class="kanban__context-tabs" aria-label="${escapeAttr(ui.text('recordContext'))}">${[['decision', 'tabDecision'], ['board', 'tabBoard'], ['log', 'tabLog'],...(resources?[['worktrees','initialization']]:[])].map(([value, key]) =>
         `<button type="button" data-context="${value}" ${active === value ? 'aria-current="page"' : ''}>${escapeHTML(ui.text(key))}<span class="kanban__attention" data-context-count="${value}" ${value==='decision'?'data-action="decision-attention"':''} ${(attention?.[value as 'board'|'decision'|'log']??0)>0?'':'hidden'} title="${escapeAttr(ui.text('needsAttention'))}">${attention?.[value as 'board'|'decision'|'log']??0}</span></button>`).join('')}</nav>`;
 }
 export function field(ui: KanbanPresentation, name: string, key: string, value = '', required = true, type = 'text'): string {
