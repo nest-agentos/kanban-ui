@@ -1,3 +1,4 @@
+import {entityTypeIcon} from './entity-identity';
 import {cardSessionId,cardSessionView} from './card-session';
 import {taskStatus, phaseFilter} from './task-state';
 import type {KanbanPresentation} from './ports';
@@ -57,7 +58,7 @@ export function boardView(ui: KanbanPresentation, board: KanbanBoardSummary, pag
 
 function itemCard(ui:KanbanPresentation,board:KanbanBoardSummary,item:KanbanSessionItemPage['items'][number],sessionUrl?: (id:string)=>string,resourceCatalog?:readonly KanbanRecordResource[],group?:NonNullable<KanbanSessionItemPage['groups']>[number],nested=false):string {
     const id=cardSessionId(item),session=id?{id,href:sessionUrl?.(id)}:undefined;
-    return `<article class="kanban__card" data-task-type="${kanbanTaskType(item)}"${nested?' data-managed-child="true"':''} data-item-card="${escapeAttr(item.id)}"${item.planning.parentId?' data-subtask="true"':''}><button type="button" class="kanban__item-open" data-item="${escapeAttr(item.id)}"><small class="kanban__item-reference"><span class="kanban__task-type">${escapeHTML(ui.text('taskType.'+kanbanTaskType(item)))}</span> ${escapeHTML(kanbanReference(board,item))}</small><strong>${escapeHTML(item.title)}</strong></button>
-        <div data-item-summary="${escapeAttr(item.id)}">${taskStatus(ui,item.task,board.items,session)}${nested?'':itemMetadata(ui,item,board,resourceCatalog)}</div>
-        <span data-item-execution="${escapeAttr(item.id)}">${cardSessionView(ui,item,sessionUrl,nested)}</span>${group?`<div class="kanban__managed-items">${group.items.map(child=>itemCard(ui,board,child,sessionUrl,resourceCatalog,undefined,true)).join('')}</div>${group.total>group.items.length?`<button type="button" data-item="${escapeAttr(item.id)}">${escapeHTML(ui.text('children'))} · ${group.total}</button>`:''}`:''}</article>`;
+    return `<article class="kanban__card" data-task-type="${kanbanTaskType(item)}"${nested?' data-managed-child="true"':''} data-item-card="${escapeAttr(item.id)}"${item.planning.parentId?' data-subtask="true"':''}><div class="kanban__entity-row"><button type="button" class="kanban__item-open" data-item="${escapeAttr(item.id)}" title="${escapeAttr(item.title)}">${entityTypeIcon(ui,kanbanTaskType(item))}<small class="kanban__item-reference">${escapeHTML(kanbanReference(board,item))}</small><strong>${escapeHTML(item.title)}</strong></button></div><span data-item-execution="${escapeAttr(item.id)}">${cardSessionView(ui,item,sessionUrl)}</span>
+        <div data-item-summary="${escapeAttr(item.id)}">${taskStatus(ui,item.task,board.items,session)}${itemMetadata(ui,item,board,resourceCatalog)}</div>
+        ${group?`<div class="kanban__managed-items">${group.items.map(child=>itemCard(ui,board,child,sessionUrl,resourceCatalog,undefined,true)).join('')}</div>${group.total>group.items.length?`<button type="button" data-item="${escapeAttr(item.id)}">${escapeHTML(ui.text('children'))} · ${group.total}</button>`:''}`:''}</article>`;
 }

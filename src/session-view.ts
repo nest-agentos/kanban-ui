@@ -2,8 +2,7 @@ import {formatDateTime} from '@nestos/ui-common';
 import type {KanbanPresentation} from './ports';
 import {escapeHTML, escapeAttr} from './html';
 import type {KanbanExecutionSession,KanbanExecutionSessionDetail, KanbanRelatedSession, KanbanSessionExecution} from '@nestos/kanban/contracts';
-import {sessionLink} from './session-links';
-import {suggestionField} from './suggestion-field';
+import {sessionLink,sessionIconLink} from './session-links';
 export function executionBadge(ui: KanbanPresentation, session?:KanbanExecutionSession,sessionUrl?: (id:string)=>string,label='enterSession'):string {
     if(!session) return '';
     const resource=session.resourceId??session.sessionId;
@@ -14,14 +13,19 @@ function activityTime(ui: KanbanPresentation, session:KanbanExecutionSession):st
     const minutes=Math.max(0,Math.floor((Date.now()-session.lastActivityAt)/60000));
     return ui.text('lastActivity')+' · '+(minutes<1?ui.text('justNow'):minutes<60?ui.text('minutesAgo').replace('{count}',String(minutes)):formatDateTime(new Date(session.lastActivityAt)));
 }
-export function executionSessionView(ui: KanbanPresentation, detail:KanbanExecutionSessionDetail,editable:boolean, sessionUrl?: (id: string) => string, clarification = false):string {
+export function executionSessionView(ui: KanbanPresentation, detail:KanbanExecutionSessionDetail, sessionUrl?: (id: string) => string, clarification = false):string {
     const session=detail.current;
-    if(!session&&!editable&&!detail.continuation)return clarification?`<p>${escapeHTML(ui.text('noExecutionSession'))}</p>`:'';
-    return `<section class="kanban__execution-detail"><h4>${escapeHTML(ui.text('executionSession'))}</h4>
-        ${detail.continuation ? `<button type="button" data-action="continue-execution" data-dispatch="${escapeAttr(detail.continuation.previousDispatchId)}">${escapeHTML(ui.text('continueExecution'))}</button>` : ''}
-        ${session?`${executionBadge(ui, session, sessionUrl,clarification?'continueClarification':'enterSession')}${session.observedAt?`<small>${escapeHTML(ui.text('observedAt'))} · ${escapeHTML(formatDateTime(new Date(session.observedAt)))}</small>`:''}${session.code?`<p>${escapeHTML(ui.text('activityReadFailed'))} (${escapeHTML(session.code)})</p>`:''}`:`<p>${escapeHTML(ui.text('noExecutionSession'))}</p>`}
-        ${editable?`<details><summary>${escapeHTML(ui.text(session?'changeExecutionSession':'bindExecutionSession'))}</summary><form data-form="execution-session">${suggestionField({name:'executionSession',label:'executionSession',kind:'session',manual:true,required:true})}<button>${escapeHTML(ui.text('bindExecutionSession'))}</button><p data-execution-error role="alert" hidden></p></form></details>`:''}
-        </section>`;
+    if(!session&&!detail.continuation)return '';
+    const continuation=detail.continuation?`<button type="button" class="kanban__icon-button" data-action="continue-execution" data-dispatch="${escapeAttr(detail.continuation.previousDispatchId)}" title="${escapeAttr(ui.text('continueExecution'))}" aria-label="${escapeAttr(ui.text('continueExecution'))}">${ui.icons.resume??ui.icons.run??ui.icons.more}</button>`:'';
+    return `<span class="kanban__execution-detail" data-execution-state="${escapeAttr(session?.state??'unknown')}" data-stale="${!!session?.stale}">${session?executionEntry(ui,session,sessionUrl,clarification):''}${continuation}</span>`;
+}
+function executionEntry(ui:KanbanPresentation,session:KanbanExecutionSession,sessionUrl:((id:string)=>string)|undefined,clarification:boolean):string {
+    const resource=session.resourceId??session.sessionId,url=sessionUrl?.(resource);
+    const label=ui.text(clarification?'continueClarification':'enterSession');
+    const title=[label,session.title,ui.text('sessionState.'+session.state),activityTime(ui,session),
+        session.stale?ui.text('activityStale'):undefined,session.observedAt?ui.text('observedAt')+' · '+formatDateTime(new Date(session.observedAt)):undefined,
+        session.code?ui.text('activityReadFailed')+' ('+session.code+')':undefined].filter(Boolean).join('\n');
+    return sessionIconLink(ui,resource,label,url,title);
 }
 export function relatedSessionsView(ui: KanbanPresentation, detail: KanbanExecutionSessionDetail, sessionUrl?: (id: string) => string): string {
     const sessions=(detail.sessions??legacySessions(detail)).filter(session=>session.purposes.some(purpose=>purpose!=='planning'));

@@ -13,7 +13,7 @@ function render(value:any,presentation=ui){const root=document.createElement('di
 it('places the stable decision reference before its name in the same link',()=>{
  const root=document.createElement('div');
  root.innerHTML=decisionTable(ui,{items:[],decisionRows:[{kind:'record',value:{...record(),number:4}}]} as any,{number:2} as any);
- expect(root.querySelector('[data-record]')?.textContent).toBe('KBD-2-4 · Delivery');
+ expect(root.querySelector('[data-record]')?.textContent).toBe('KBD-2-4Delivery');
  expect(root.querySelector('td')?.title).toBe('decision');
 });
 it('prioritizes participation and management without repeating historical discussion',()=>{

@@ -215,7 +215,8 @@ it('names each pending task on the decision and enters the host-selected corresp
 
 it('opens a healthy execution through its participation entry without creating coordination',async()=>{
  const f=await fixture();
- await f.service.execute('b',{operationId:'active-task',expectedRevision:(await f.service.read('b')).revision,command:{type:'create-item',item:{id:'active',title:'Active work',responsibility:'Build',acceptance:'Checked',eligiblePrincipals:[{kind:'human',id:'owner'}]}}});
+ await f.service.execute('b',{operationId:'manager',expectedRevision:(await f.service.read('b')).revision,command:{type:'create-item',item:{id:'management-root',taskType:'coordination',title:'Manage work',responsibility:'Coordinate',acceptance:'All children accepted'}}});
+ await f.service.execute('b',{operationId:'active-task',expectedRevision:(await f.service.read('b')).revision,command:{type:'create-item',item:{id:'active',title:'Active work',responsibility:'Build',acceptance:'Checked',eligiblePrincipals:[{kind:'human',id:'owner'}]},planning:{kind:'task',parentId:'management-root',priority:2,dependencies:[],references:[]}}});
  await f.service.execute('b',{operationId:'link-active',expectedRevision:(await f.service.read('b')).revision,command:{type:'link-record',recordId:'shared',itemId:'active'}});
  await f.service.execute('b',{operationId:'confirm-active',expectedRevision:(await f.service.read('b')).revision,command:{type:'review-record',recordId:'shared',accept:true}});
  const execution=vi.fn(async()=>({current:{sessionId:'actual',resourceId:'/native/actual',state:'running',stale:false,recent:false},history:[]}));

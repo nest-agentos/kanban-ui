@@ -1,12 +1,13 @@
 import type {KanbanClient, KanbanExternalReference, KanbanBoardSummary, KanbanItem} from '@nestos/kanban/contracts';
 import type {ContentTitleBarParts} from '@nestos/ui-common';
 export interface KanbanPresentation {
+    typeIcons?: Partial<Record<'execution' | 'coordination' | 'decision' | 'log', string>>;
     settingsAvailable?:boolean;
     resourceRole?(reference:KanbanExternalReference,references:KanbanExternalReference[]):string|undefined;
     resourceLabel?(reference:KanbanExternalReference,resources?:readonly import('@nestos/kanban/contracts').KanbanRecordResource[]):string|undefined;
     resourceOrder?(reference:KanbanExternalReference,references:readonly KanbanExternalReference[]):number;
     text(key: string, values?: Record<string, string | number>): string;
-    icons: {refreshView: string; more: string; close: string; back?: string; copy?: string; link?: string; archive?: string; delete?: string; run?: string; pause?: string; resume?: string; fix?: string; edit?: string; clock?: string; skip?: string};
+    icons: {session?: string; refreshView: string; more: string; close: string; back?: string; copy?: string; link?: string; archive?: string; delete?: string; run?: string; pause?: string; resume?: string; fix?: string; edit?: string; clock?: string; skip?: string};
     statusIcons?: Partial<Record<import('@nestos/kanban/contracts').KanbanTaskProjection['phase'], string>>;
     log?(event: {operationId: string; stage: string; result: 'success' | 'failure'; code?: string; count?: number; errorName?: string; source?: string; durationMs: number}): void;
     referenceUrl?(path: string): string;
@@ -38,5 +39,4 @@ export interface KanbanUIOptions {
     navigate?(path: string): Promise<void>;
     changed?(): void;
     committed?(): void;
-    executionReference?(sessionId: string, bindingId: string): KanbanExternalReference;
 }

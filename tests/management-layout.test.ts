@@ -29,7 +29,8 @@ it('nests unfinished execution tasks in the active management card and retains e
     expect(parent.closest('[data-column]')?.getAttribute('data-column')).toBe('claimed');
     expect(parent.querySelector('[data-item-card=input]')).not.toBeNull();
     expect(parent.querySelector('[data-managed-child]')?.getAttribute('data-item-card')).toBe('input');
-    expect(parent.textContent).toContain('taskType.coordination');expect(parent.textContent).toContain('taskType.execution');
+    expect(parent.querySelector('[data-entity-type=coordination]')?.getAttribute('title')).toBe('taskType.coordination');expect(parent.querySelector('[data-entity-type=execution]')?.getAttribute('title')).toBe('taskType.execution');
+    expect(parent.textContent).not.toContain('taskType.coordination');expect(parent.textContent).not.toContain('taskType.execution');
     expect(f.editor.querySelectorAll('.kanban__column')).toHaveLength(7);
     expect(f.editor.textContent).not.toContain('scrollHint');expect(f.editor.querySelector('[data-action=scroll-left]')).toBeNull();
     parent.querySelector<HTMLButtonElement>('[data-action=open-task-session]')!.click();
@@ -64,18 +65,18 @@ it('creates management and execution tasks with explicit responsibility independ
  const f=await fixture(),board=(await f.service.catalog())[0],root=document.createElement('div');
  root.innerHTML=newItemForm({text:key=>key,icons:{refreshView:'',close:'',more:''}},board);
  const form=root.querySelector('form')!,select=form.querySelector<HTMLSelectElement>('[name=taskType]')!;
- expect(select.value).toBe('execution');select.value='coordination';
+ expect(select.value).toBe('coordination');expect(select.type).toBe('hidden');
  const command=formCommand('item',new FormData(form),board);
- expect(command).toMatchObject({type:'create-item',item:{taskType:'coordination'},planning:{kind:'task'}});
+ expect(command).toMatchObject({type:'create-item',item:{taskType:'coordination'},planning:{execution:'children'}});
 });
 
 it('keeps session navigation beside item metadata and reveals manual reasons only under item details',async()=>{
  const f=await fixture();await f.mount('/board/b/manager');
  await vi.waitFor(()=>expect(f.editor.querySelector('[data-execution-session] [data-session]')).not.toBeNull());
- const meta=f.editor.querySelector('.kanban__item-meta')!;
+ const meta=f.editor.querySelector('.kanban__panel-header .kanban__entity-meta')!;
  expect(meta.querySelector('[data-session]')).not.toBeNull();
- expect(meta.querySelector('time')?.getAttribute('title')).toContain('itemCreatedAt');
- expect(meta.querySelector('time')?.getAttribute('title')).toContain('itemUpdatedAt');
+ expect(meta.querySelector('.kanban__item-times')?.getAttribute('title')).toContain('itemCreatedAt');
+ expect(meta.querySelector('.kanban__item-times')?.getAttribute('title')).toContain('itemUpdatedAt');
  expect(f.editor.querySelector('[data-item-comments]')?.tagName).toBe('DIV');
  const details=f.editor.querySelector<HTMLDetailsElement>('[data-item-details]')!;
  expect(details.hidden).toBe(true);expect(f.editor.textContent).not.toContain('itemActions');

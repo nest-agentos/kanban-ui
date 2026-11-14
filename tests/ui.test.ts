@@ -35,14 +35,16 @@ it('mounts an independent board, completes and restores work entirely through DO
     const header = root.querySelector('[data-panel] .kanban__panel-header')!;
     expect(header.querySelector('.ui-content-titlebar')?.firstElementChild?.getAttribute('data-action')).toBe('close-panel');
     expect(header.querySelector('h3')?.getAttribute('title')).toContain('First');
-    expect(header.querySelector('h3')?.getAttribute('title')).toContain('KBT-1-1');
+    expect(header.querySelector('h3')?.getAttribute('title')).toContain('KBC-1-1');
     expect(header.querySelector('[data-action=copy-link]')?.getAttribute('data-copy')).toBe(`/board/${board.id}/${id}`);
     expect(root.querySelector('[data-panel] .kanban__reference')).toBeNull();
     await click(root, '[data-panel] .kanban__panel-back');
     expect(root.querySelector<HTMLElement>('[data-panel]')!.hidden).toBe(true);
     await click(root, `[data-item="${id}"]`);
+    await click(root,'[data-action=new-child]');fill(root,'title','Execution');fill(root,'responsibility','Do work');fill(root,'acceptance','Verify');await submit(root,'item');
     await click(root, '[data-action=ready]'); await submit(root, 'claim'); fill(root, 'resultRef', 'record:result'); await submit(root, 'submit');
-    expect((await service.item(board.id, id)).item.status).toBe('completed');
+    const child=(await service.read(board.id)).items.find(item=>item.title==='Execution')!;expect(child.status).toBe('completed');
+    await click(root,`[data-panel] [data-item="${id}"]`);
     root.querySelector<HTMLButtonElement>('[data-action=archive]')!.click();await vi.waitFor(()=>expect(document.querySelector('.settings-modal-confirm')).not.toBeNull());document.querySelector<HTMLButtonElement>('.settings-modal-confirm')!.click();await idle(root); expect((await service.item(board.id, id)).archive).toBeDefined();
     await click(root, '[data-action=restore]'); expect((await service.item(board.id, id)).archive).toBeUndefined();
 });
@@ -158,7 +160,8 @@ it('runs a decision on its current board by default and requires an explicit act
 it('renders real Session anchors and preserves modified clicks for browser tabs', async () => {
     const f = await fixture();
     const board = await f.service.create({id: 'links', title: 'Links', scope: {kind: 'system'}, members: [{kind: 'human', id: 'person', responsibility: 'Manage'}]});
-    await f.service.execute(board.id, {operationId: 'task', expectedRevision: board.revision, command: {type: 'create-item', item: {id: 'task', title: 'Task', responsibility: 'Work', acceptance: 'Verified'}}});
+    await f.service.execute('links',{operationId:'management',expectedRevision:1,command:{type:'create-item',item:{id:'management-root',taskType:'coordination',title:'Manage work',responsibility:'Coordinate',acceptance:'All children accepted'}}});
+    await f.service.execute(board.id, {operationId: 'task', expectedRevision: 2, command: {type: 'create-item', item: {id: 'task', title: 'Task', responsibility: 'Work', acceptance: 'Verified'},planning:{kind:'task',parentId:'management-root',priority:2,dependencies:[],references:[]}}});
     Object.assign(f.service, {executionSession: async () => ({current: {sessionId: 'execution', title: 'Execution', state: 'running', observedAt: 1}, history: [{sessionId: 'execution', current: true}]})});
     const {KanbanWorkbench} = await import('../src');
     const editor = document.createElement('main'); document.body.append(editor); const openSession = vi.fn(async () => {});
@@ -206,7 +209,7 @@ it('uses a single locked resource for a task child and keeps decision resource s
     await f.service.execute(board.id,{operationId:'create-parent',expectedRevision:board.revision,command:{type:'create-item',item:{id:'parent',title:'Parent',responsibility:'Work',acceptance:'Reviewed',externalRefs:[reference]}}});
     await f.view.openResource('/board/resource-work/parent');await click(f.root,'[data-action=new-child]');
     const form=f.root.querySelector<HTMLFormElement>('[data-form=item]')!,select=form.querySelector<HTMLSelectElement>('[name=itemResource]')!;
-    expect(select.multiple).toBe(false);expect(select.disabled).toBe(true);expect(new FormData(form).get('kind')).toBe('subtask');
+    expect(select.multiple).toBe(false);expect(select.disabled).toBe(true);expect(new FormData(form).get('kind')).toBe('task');
     expect(JSON.parse(String(new FormData(form).get('itemResource')))).toEqual(reference);
     fill(f.root,'title','Child');fill(f.root,'responsibility','Only child work');fill(f.root,'acceptance','Checked');await submit(f.root,'item');
     const child=(await f.service.read(board.id)).items.find(item=>item.title==='Child')!;
@@ -221,10 +224,12 @@ it('uses a single locked resource for a task child and keeps decision resource s
 it('opens the card execution link directly without opening task details or nesting interactive controls',async()=>{
     const f=await fixture();
     await f.service.create({id:'direct-session',title:'Board',scope:{kind:'system'},members:[{kind:'human',id:'person',responsibility:'Manage'}],policy:{requireEstimate:false}});
-    await f.service.execute('direct-session',{operationId:'create',expectedRevision:1,command:{type:'create-item',item:{id:'task',title:'Task',responsibility:'Work',acceptance:'Verified'}}});
+    await f.service.execute('direct-session',{operationId:'management',expectedRevision:1,command:{type:'create-item',item:{id:'management-root',taskType:'coordination',title:'Manage work',responsibility:'Coordinate',acceptance:'All children accepted'}}});
+    await f.service.execute('direct-session',{operationId:'create',expectedRevision:2,command:{type:'create-item',item:{id:'task',title:'Task',responsibility:'Work',acceptance:'Verified'},planning:{kind:'task',parentId:'management-root',priority:2,dependencies:[],references:[]}}});
     Object.assign(f.service,{queryActivity:async(board:string,query:Parameters<typeof f.service.query>[1])=>{
         const page=await f.service.query(board,query);
-        return {...page,items:page.items.map(item=>({...item,execution:{sessionId:'execution',resourceId:'/native/execution',state:'running',observedAt:1}}))};
+        const decorate=(item:any)=>({...item,execution:{sessionId:'execution',resourceId:'/native/execution',state:'running',observedAt:1}});
+        return {...page,items:page.items.map(decorate),groups:page.groups?.map(group=>({...group,items:group.items.map(decorate)}))};
     }});
     const {KanbanWorkbench}=await import('../src');
     const editor=document.createElement('main');document.body.append(editor);const openSession=vi.fn(async()=>{});
@@ -234,7 +239,7 @@ it('opens the card execution link directly without opening task details or nesti
     const link=editor.querySelector<HTMLAnchorElement>('.kanban__card a[data-session="/native/execution"]')!;
     expect(link.textContent).toBe('direct:enterSession');expect(link.closest('button')).toBeNull();
     expect(editor.querySelector('.kanban__card button[data-item=task]')).not.toBeNull();
-    const title=editor.querySelector<HTMLButtonElement>('.kanban__item-open')!;
+    const title=editor.querySelector<HTMLButtonElement>('.kanban__item-open[data-item=task]')!;
     expect(title.dataset.item).toBe('task');expect(title.dataset.session).toBeUndefined();
     expect(editor.querySelector('[data-item-summary]')?.textContent).not.toContain('direct:itemCreatedAt');
     link.click();await vi.waitFor(()=>expect(openSession).toHaveBeenCalledExactlyOnceWith('/native/execution'));
@@ -292,12 +297,14 @@ it('confirms decision cleanup and sends its displayed revision through the lifec
     document.querySelector<HTMLButtonElement>('.settings-modal-confirm')!.click();
     await vi.waitFor(()=>expect(controlRecord).toHaveBeenCalledWith('cleanup',expect.objectContaining({recordId:'decision',action:'delete',expectedRevision:1})));
 });
-it('shows subtask ownership as a parent link and marks composite parents as summaries',async()=>{
-    const {itemMetadata}=await import('../src/item-summary');
+it('keeps parent links in details and marks composite parents as card summaries',async()=>{
+    const {itemMetadata,itemLineage}=await import('../src/item-summary');
     const board={id:'dev',number:2,items:[{id:'parent',number:12,title:'Parent task'}]} as never;
     const parent={id:'parent',planning:{priority:2,execution:'children'},progress:{completed:1,total:3}} as never;
     const child={id:'child',planning:{priority:2,parentId:'parent'},createdAt:1} as never;
     const root=document.createElement('div');root.innerHTML=itemMetadata(presentation('hierarchy'),child,board);
+    expect(root.querySelector('.kanban__lineage')).toBeNull();
+    root.innerHTML=itemLineage(presentation('hierarchy'),child,board);
     expect(root.querySelector('[data-item=parent]')?.textContent).toContain('KBT-2-12');
     expect(root.querySelector('.kanban__lineage')?.textContent).toContain('Parent task');
     root.innerHTML=itemMetadata(presentation('hierarchy'),parent,board);
@@ -332,7 +339,8 @@ it('orders task identity, state, execution and work content and gives groups no 
     const root=document.createElement('div');root.innerHTML=detailView(presentation('layout'),board,item,undefined,false,[]);
     expect(root.querySelector('[data-titlebar-title] .kanban__panel-reference')?.textContent).toBe('KBT-2-17');
     const state=root.querySelector('.kanban__item-overview')!,session=root.querySelector('[data-execution-session]')!,content=root.querySelector('.kanban__description')!;
-    expect(state.compareDocumentPosition(session)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(session.closest('[data-titlebar]')).not.toBeNull();
+    expect(session.compareDocumentPosition(state)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(session.compareDocumentPosition(content)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(root.querySelector('[data-planning-session]')).toBeNull();
     root.innerHTML=detailView(presentation('layout'),board,{...item,planning:{...(item as any).planning,execution:'children'}} as never,undefined,false,[]);
@@ -429,4 +437,14 @@ it('shows waived settlement and blocks the automatic summary when a step is unkn
     root.innerHTML = itemOperationsView(ui, {automatic: {state: 'completed', stage: 'completed'}, operations: [{id: 'merge', label: 'Merge', state: 'unknown', enabled: false}], waiverHistory: []} as never);
     expect(root.querySelector('[data-operation-id=merge] [role=img]')?.getAttribute('title')).toContain('state:automaticBlocked');
     expect(root.querySelector('[data-operation-id=merge] [role=img]')?.getAttribute('title')).not.toContain('state:automaticFinished');
+});
+
+it('sets P0 and clears decision priority through the menu without displaying an unset badge',async()=>{
+ const f=await fixture();await f.service.create({id:'priority',title:'Priority',scope:{kind:'system'},members:[{kind:'human',id:'person',responsibility:'Review',roles:['coordinator','reviewer']}]});
+ await f.service.execute('priority',{operationId:'decision',expectedRevision:1,command:{type:'append-record',record:{id:'d',kind:'decision',title:'Decision',content:'Scope',rationale:'Evidence',itemIds:[],sources:[]}}});
+ await f.view.openResource('/board/priority/@record/d');expect(f.root.querySelector('[data-priority]')).toBeNull();
+ await click(f.root,'[data-action=record-priority]');fill(f.root,'priority','0');await submit(f.root,'record-priority');
+ expect((await f.service.record('priority','d')).priority).toBe(0);expect(f.root.querySelector('[data-priority="0"]')?.textContent).toBe('P0');
+ await click(f.root,'[data-action=record-priority]');fill(f.root,'priority','');await submit(f.root,'record-priority');
+ expect((await f.service.record('priority','d')).priority).toBeUndefined();expect(f.root.querySelector('[data-priority]')).toBeNull();
 });

@@ -4,7 +4,7 @@ import {randomUUID} from './random';
 export const value = (data: FormData, key: string) => String(data.get(key) ?? '').trim();
 export function readPlan(data: FormData, previous?: KanbanPlanning): KanbanPlanning {
     const area = value(data, 'area'), milestone = value(data, 'milestone'), parentId = value(data, 'parentId'), dueAt = value(data, 'dueAt');
-    return {kind: value(data, 'kind'), ...(previous?.execution ? {execution:previous.execution} : {}), priority: Number(value(data, 'priority')), references: previous?.references ?? [],
+    return {kind: value(data, 'kind'), execution:previous?.execution??(value(data,'taskType')==='coordination'?'children':'direct'), priority: Number(value(data, 'priority')), references: previous?.references ?? [],
         dependencies: [...new Set(data.getAll('dependencies').flatMap(value => String(value).split(',')).map(id => id.trim()).filter(Boolean))],
         ...(area ? {area} : {}), ...(milestone ? {milestone} : {}), ...(parentId ? {parentId} : {}), ...(dueAt ? {dueAt: parseLocalDateTimeInput(dueAt)} : {})};
 }

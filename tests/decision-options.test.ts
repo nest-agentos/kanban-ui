@@ -18,10 +18,10 @@ it('rejects the obsolete manual decision submission route',()=>{
  expect(()=>formCommand('record',data,board)).toThrowError(expect.objectContaining({code:'DECISION_SESSION_REQUIRED'}));
 });
 it('offers a single enter-session action in task details with the original resource identity',()=>{
- const root=document.createElement('div');root.innerHTML=executionSessionView(ui,{current:{sessionId:'node',resourceId:'/native/original',state:'idle',stale:false,recent:false},history:[]} as any,false,id=>'#/workbench/'+encodeURIComponent(id));
+ const root=document.createElement('div');root.innerHTML=executionSessionView(ui,{current:{sessionId:'node',resourceId:'/native/original',state:'idle',stale:false,recent:false},history:[]} as any,id=>'#/workbench/'+encodeURIComponent(id));
  const links=root.querySelectorAll('[data-session]');expect(links).toHaveLength(1);
- expect(links[0].textContent).toBe('enterSession');expect(links[0].getAttribute('data-session')).toBe('/native/original');
- expect(root.textContent).toContain('sessionState.idle');
+ expect(links[0].getAttribute('aria-label')).toBe('enterSession');expect(links[0].textContent).toBe('');expect(links[0].getAttribute('data-session')).toBe('/native/original');
+ expect(links[0].getAttribute('title')).toContain('sessionState.idle');expect(root.querySelector('form')).toBeNull();
 });
 it('selects one primary project and only allows secondary projects from its Cell',()=>{
  const root=document.createElement('div'),reference=(id:string)=>({system:'projects',id});

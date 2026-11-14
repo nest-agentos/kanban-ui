@@ -8,12 +8,13 @@ import type {KanbanClient, KanbanSessionItemPage, KanbanExecutionSessionDetail} 
 const closes: Array<() => Promise<void>> = [];
 afterEach(async () => {for (const close of closes.splice(0).reverse()) await close(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); document.body.replaceChildren();});
 function deferred<T>() {let resolve!: (value: T) => void; const promise = new Promise<T>(done => {resolve = done;}); return {promise, resolve};}
-async function fixture() {
+async function fixture(management=false) {
     const {manager} = await createVFS({rootBackend: new MemoryBackend()}); closes.push(() => manager.dispose());
     const store = await SeqKanbanStore.open(await manager.openFileSystem('/'));
     const service: KanbanClient = createKanbanModule({store, actor: {kind: 'human', id: 'owner'}, authorize: async () => {}, log: vi.fn()});
     await service.create({id: 'work', title: 'Work', scope: {kind: 'system'}, members: [{kind: 'human', id: 'owner', responsibility: 'Manage'}]});
-    await service.execute('work', {operationId: 'create', expectedRevision: 1, command: {type: 'create-item', item: {id: 'one', title: 'Primary task', responsibility: 'Work', acceptance: 'Reviewed'}}});
+    await service.execute('work',{operationId:'management',expectedRevision:1,command:{type:'create-item',item:{id:'management-root',taskType:'coordination',title:'Manage work',responsibility:'Coordinate',acceptance:'All children accepted'}}});
+    await service.execute('work', {operationId: 'create', expectedRevision: 2, command: {type: 'create-item', item: {id: 'one', title: 'Primary task', responsibility: 'Work', acceptance: 'Reviewed'},planning:{kind:'task',parentId:management?undefined:'management-root',priority:2,dependencies:[],references:[]}}});
     const editor = document.createElement('main'); document.body.append(editor); const log = vi.fn();
     const mount = async (path = '/board/work/one', getBoardSnapshot?: import('../src/ports').KanbanUIOptions['getBoardSnapshot']) => {
         const view = new KanbanWorkbench({editor, service, presentation: {resourceLabel:(ref,resources)=>ref.system==='project'?resources?.find(row=>row.reference.id===ref.id)?.label??'projectNamesUnavailable':undefined,text: key => key, icons: {refreshView: '', more: '', close: ''}, log}, selected: vi.fn(), openSession: vi.fn(), sessionUrl: id => '#/workbench/' + encodeURIComponent(id), initialResource: path, getBoardSnapshot});
@@ -107,14 +108,15 @@ it('loads the related Session list only on expansion, links the native Session, 
     await vi.waitFor(()=>expect(execution.mock.calls.filter(([, , query])=>query?.includeRelated)).toHaveLength(2));
 });
 it('shows an unfiltered board before activity is available and preserves card DOM on activity updates', async () => {
-    const f = await fixture(), page = await f.service.query('work', {view: 'all', limit: 50}), gate = deferred<KanbanSessionItemPage>();
+    const f = await fixture(), page = await f.service.query('work', {view: 'all',excludeArchived:true,groupBy:'management', limit: 50}), gate = deferred<KanbanSessionItemPage>();
     f.service.queryActivity = vi.fn(() => gate.promise);
     await f.mount('/board/work');
     const card = f.editor.querySelector('[data-item=one]')!;
     expect(card).not.toBeNull(); expect(f.editor.hasAttribute('aria-busy')).toBe(false);
-    gate.resolve({...page, items: page.items.map(item => ({...item, execution: {sessionId: 'original', resourceId: '/native/original', state: 'running', stale: false, recent: true}}))});
+    const decorate=(item:any)=>({...item,execution:{sessionId:'original',resourceId:'/native/original',state:'running',stale:false,recent:true}});
+    gate.resolve({...page,items:page.items.map(decorate),groups:page.groups?.map(group=>({...group,items:group.items.map(decorate)}))});
     await vi.waitFor(() => expect(f.editor.querySelector('[data-session="/native/original"]')).not.toBeNull());
-    expect(f.editor.querySelector('.kanban__item-open')).toBe(card);
+    expect(f.editor.querySelector('.kanban__item-open[data-item=one]')).toBe(card);
 });
 it('keeps background refresh nonblocking and discards a late snapshot after editing begins', async () => {
     const f = await fixture(), view = await f.mount('/board/work'), boards = await f.service.catalog(), gate = deferred<typeof boards>();
@@ -262,7 +264,7 @@ it('shows the original execution session as the clarification entry instead of a
     vi.spyOn(f.service,'item').mockImplementation(async(...args)=>{const value=await item(...args);return {...value,item:{...value.item,issues:[{id:'q',attemptId:'attempt',type:'clarification'}]}};});
     f.service.executionSession=vi.fn(async()=>({current:{sessionId:'original',resourceId:'/native/original',state:'idle',stale:false,recent:false},history:[]}));
     await f.mount();
-    await vi.waitFor(()=>expect(f.editor.querySelector('[data-execution-session]')?.textContent).toContain('continueClarification'));
+    await vi.waitFor(()=>expect(f.editor.querySelector('[data-execution-session] [data-session]')?.getAttribute('aria-label')).toBe('continueClarification'));
     expect(f.editor.querySelector('[data-form="task-reply"]')).toBeNull();
 });
 it('shows a decision before planning metadata arrives, then links its original conversation',async()=>{
@@ -286,9 +288,9 @@ it('opens task details from a card without creating a planning-session shortcut'
     const f=await fixture(),page=await f.service.query('work',{view:'all',limit:50});
     f.service.queryActivity=async()=>page;
     await f.mount('/board/work');
-    await vi.waitFor(()=>expect(f.editor.querySelector('.kanban__item-open')).not.toBeNull());
-    expect(f.editor.querySelector('.kanban__item-open')?.getAttribute('data-session')).toBeNull();
-    expect(f.editor.querySelector('.kanban__item-open')?.getAttribute('data-item')).toBe('one');
+    await vi.waitFor(()=>expect(f.editor.querySelector('.kanban__item-open[data-item=one]')).not.toBeNull());
+    expect(f.editor.querySelector('.kanban__item-open[data-item=one]')?.getAttribute('data-session')).toBeNull();
+    expect(f.editor.querySelector('.kanban__item-open[data-item=one]')?.getAttribute('data-item')).toBe('one');
     expect(f.editor.querySelector('[data-card-details]')).toBeNull();
 });
 
@@ -326,7 +328,7 @@ it('keeps catalog failure visible and recovers card labels on explicit refresh',
 });
 
 it('resolves project names on nested child cards opened through a direct parent URL',async()=>{
- const f=await fixture();
+ const f=await fixture(true);
  await f.service.execute('work',{operationId:'nested-child',expectedRevision:(await f.service.read('work')).revision,command:{type:'create-item',
   item:{id:'child',title:'Nested task',responsibility:'Child work',acceptance:'Checked',externalRefs:[{system:'project',id:'cx1'}]},
   planning:{kind:'subtask',parentId:'one',priority:2,dependencies:[],references:[]}}});

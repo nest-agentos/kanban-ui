@@ -7,7 +7,7 @@ const record={id:'decision',kind:'decision',title:'Decision',status:'draft',orig
     itemIds:['fallback'],content:'Scope',sources:[{sessionId:'/native/source',messageId:'private-message',revision:'private-revision',role:'assistant'}],discussionSessionId:'/native/discussion'} as any;
 it('uses the original discussion before confirmation and readable source anchors without implementation metadata',()=>{
     const root=document.createElement('div');root.innerHTML=recordDetail(ui as any,record,board,[],false,[],id=>'#/session/'+encodeURIComponent(id));
-    expect(root.querySelector('[data-decision-entry=discussion] a')?.getAttribute('data-session')).toBe('/native/discussion');
+    expect(root.querySelector('.kanban__entity-meta a[data-session]')?.getAttribute('data-session')).toBe('/native/discussion');
     expect(root.querySelector('[data-source-context] a')?.getAttribute('href')).toBe('#/session/%2Fnative%2Fsource');
     expect(root.querySelector('[data-source-context]')?.textContent).not.toMatch(/private-message|private-revision|assistant|native\/source/);
 });
@@ -20,9 +20,10 @@ it('uses the existing cross-board root after confirmation and keeps coordination
     expect(managementTasks(record,[run,{...run,id:'older',archivedAt:1}],board.id)).toEqual([{boardId:'target',itemId:'manager'}]);
 });
 
-it('keeps confirmed decision discussion in detail sources without duplicate links or an empty-source hint',()=>{
+it('keeps confirmed decision discussion in the header without duplicate links or an empty-source hint',()=>{
     const root=document.createElement('div');root.innerHTML=recordDetail(ui as any,{...record,status:'confirmed',sources:[{sessionId:'/native/discussion'}]},board,[]);
     const sources=root.querySelector('[data-source-context]')!;
-    expect(sources.querySelectorAll('[data-session="/native/discussion"]')).toHaveLength(1);
-    expect(sources.textContent).toContain('enterDecisionSession');expect(sources.textContent).not.toContain('noSources');
+    expect(root.querySelectorAll('[data-session="/native/discussion"]')).toHaveLength(1);
+    expect(root.querySelector('.kanban__entity-meta [data-session]')?.getAttribute('aria-label')).toBe('enterDecisionSession');
+    expect(sources.textContent).not.toContain('enterDecisionSession');expect(sources.textContent).not.toContain('noSources');
 });

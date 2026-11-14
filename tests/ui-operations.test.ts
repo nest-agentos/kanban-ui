@@ -11,7 +11,8 @@ async function fixture(review=false) {
     const store = await SeqKanbanStore.open(await manager.openFileSystem('/'));
     const service: KanbanClient = createKanbanModule({store, actor: {kind: 'human', id: 'owner'}, authorize: async () => {}, log: vi.fn()});
     await service.create({id: 'work', title: 'Work', scope: {kind: 'system'}, members: [{kind: 'human', id: 'owner', responsibility: 'Manage'}]});
-    await service.execute('work', {operationId: 'create', expectedRevision: 1, command: {type: 'create-item', item: {id: 'one', title: 'Task', responsibility: 'Work', acceptance: 'Reviewed'}}});
+    await service.execute('work',{operationId:'management',expectedRevision:1,command:{type:'create-item',item:{id:'management-root',taskType:'coordination',title:'Manage work',responsibility:'Coordinate',acceptance:'All children accepted'}}});
+    await service.execute('work', {operationId: 'create', expectedRevision: 2, command: {type: 'create-item', item: {id: 'one', title: 'Task', responsibility: 'Work', acceptance: 'Reviewed'},planning:{kind:'task',parentId:'management-root',priority:2,dependencies:[],references:[]}}});
     if(review){const read=service.item.bind(service);service.item=async(...args)=>{const detail=await read(...args);
         return {...detail,item:{...detail.item,status:'review'},task:{...detail.task!,phase:'review',actions:[]}};};}
     const editor = document.createElement('main'); document.body.append(editor); const openSession = vi.fn(async () => {});

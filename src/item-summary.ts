@@ -4,18 +4,22 @@ import type {KanbanPresentation} from './ports';
 import {escapeHTML,escapeAttr} from './html';
 import {resourceSummary} from './decision-resources';
 
-export function itemMetadata(ui:KanbanPresentation,item:KanbanItemSummary,board?:KanbanBoardSummary,resources?:readonly KanbanRecordResource[]):string {
+export function itemMetadata(ui:KanbanPresentation,item:KanbanItemSummary,_board?:KanbanBoardSummary,resources?:readonly KanbanRecordResource[]):string {
     const fields=item.planning.execution==='children'||!item.assignee?[]:[['owner',item.assignee.id]];
     const plan=[`P${item.planning.priority}`,item.planning.area,item.planning.milestone].filter(Boolean).join(' · ');
-    return `${itemLineage(ui,item,board)}${resourceSummary(ui,item.externalRefs,resources)}${groupStatusCounts(ui,item)}<div class="kanban__card-meta"><small>${escapeHTML(plan)}${item.progress&&item.planning.execution!=='children'?' · '+item.progress.completed+'/'+item.progress.total:''}</small>${fields.map(([key,value])=>`<small>${escapeHTML(ui.text(key))} · ${escapeHTML(value)}</small>`).join('')}</div>`;
+    return `${groupProgress(item)}${resourceSummary(ui,item.externalRefs,resources)}${groupStatusCounts(ui,item)}<div class="kanban__card-meta"><small>${escapeHTML(plan)}${item.progress&&item.planning.execution!=='children'?' · '+item.progress.completed+'/'+item.progress.total:''}</small>${fields.map(([key,value])=>`<small>${escapeHTML(ui.text(key))} · ${escapeHTML(value)}</small>`).join('')}</div>`;
 }
 export function date(value?:number):string {return value===undefined?'—':formatDateTime(new Date(value));}
 
 export function itemLineage(ui:KanbanPresentation,item:Pick<KanbanItemSummary,'planning'|'progress'>,board?:KanbanBoardSummary):string {
     const parent=board?.items.find(row=>row.id===item.planning.parentId);
     if(item.planning.parentId&&board){const title=parent?kanbanReference(board,parent)+' · '+parent.title:item.planning.parentId;
-        return `<div class="kanban__lineage"><small>${escapeHTML(ui.text('subtaskOf'))}</small><button type="button" data-item="${escapeAttr(item.planning.parentId)}" title="${escapeAttr(title)}">${escapeHTML(title)}</button></div>`;}
-    return item.planning.execution==='children'?`<small class="kanban__aggregate">${item.progress?item.progress.completed+'/'+item.progress.total:''}</small>`:'';
+        const label=escapeAttr(ui.text('subtaskOf'));
+        return `<div class="kanban__lineage"><span class="kanban__type-icon" role="img" title="${label}" aria-label="${label}">${ui.typeIcons?.coordination??ui.icons.back??ui.icons.more}</span><button type="button" data-item="${escapeAttr(item.planning.parentId)}" title="${escapeAttr(title)}">${escapeHTML(title)}</button></div>`;}
+    return groupProgress(item);
+}
+function groupProgress(item:Pick<KanbanItemSummary,'planning'|'progress'>):string {
+    return item.planning.execution==='children'&&item.progress?`<small class="kanban__aggregate">${item.progress.completed}/${item.progress.total}</small>`:'';
 }
 
 function groupStatusCounts(ui:KanbanPresentation,item:KanbanItemSummary):string {
