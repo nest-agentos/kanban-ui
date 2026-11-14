@@ -472,3 +472,25 @@
 .kanban [data-context-help]:focus-visible { outline: 2px solid var(--kanban-color-primary, #5277dd); outline-offset: 2px; }
 @media (max-width: 600px) { .kanban .kanban__time-help, .kanban .kanban__indicator-button { min-height: 44px; } }
 .kanban .kanban__decision-time { color: inherit; font: inherit; white-space: nowrap; }
+
+/* Keep status, diagnostics and session actions visible on narrow decision pages. */
+@media (max-width: 600px) {
+    .kanban__decision-table { display: block; min-width: 0; }
+    .kanban__decision-table thead, .kanban__decision-table tbody { display: block; }
+    .kanban__decision-table thead tr { display: flex; flex-wrap: wrap; }
+    .kanban__decision-table th:nth-child(n) { width: auto; flex: 1 1 auto; }
+    .kanban__decision-table th:nth-child(4), .kanban__decision-table th:nth-child(5), .kanban__decision-table th:nth-child(8) { display: none; }
+    .kanban__decision-table th button { min-height: 44px; }
+    .kanban__decision-table tr[data-decision-row] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: 12px; gap: 8px 12px; border-bottom: 1px solid var(--kanban-border-color, #dce1e8); }
+    .kanban__decision-table td { min-width: 0; padding: 0; border: 0; grid-column: 1 / -1; }
+    .kanban__decision-table td:nth-child(1) { grid-row: 1; }
+    .kanban__decision-table td:nth-child(3) { grid-row: 2; }
+    .kanban__decision-table td:nth-child(4) { grid-row: 3; }
+    .kanban__decision-table td:nth-child(5) { grid-row: 4; }
+    .kanban__decision-table td:nth-child(2) { grid-row: 5; }
+    .kanban__decision-table td:nth-child(6) { grid-column: 1; }
+    .kanban__decision-table td:nth-child(7) { grid-column: 2; }
+    .kanban__decision-table td:nth-child(6)::before, .kanban__decision-table td:nth-child(7)::before { content: attr(data-label); display: block; color: var(--kanban-text-secondary, #666); font-size: 12px; }
+    .kanban__decision-table td button, .kanban__decision-table td a { min-height: 44px; }
+    .kanban__decision-table .kanban__decision-table-actions { flex-direction: row; flex-wrap: wrap; }
+}
