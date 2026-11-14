@@ -1,7 +1,7 @@
 import type {KanbanClient,KanbanExternalReference,KanbanRecordConversation,KanbanRecordPage,KanbanRecordSummary} from '@nestos/kanban/contracts';
 import {decisionRowState,decisionRowPriority} from './decision-row-state';
 import {sameResource} from './decision-navigation';
-import {compareDecisionRows,type DecisionSort} from './decision-sort';
+import {DEFAULT_DECISION_SORT,compareDecisionRows,type DecisionSort} from './decision-sort';
 
 export type DecisionTableRow={kind:'record';value:KanbanRecordSummary;conversation?:KanbanRecordConversation;conversations?:KanbanRecordConversation[]}|{kind:'conversation';value:KanbanRecordConversation};
 export interface DecisionTablePage extends KanbanRecordPage {decisionRows:DecisionTableRow[];conversationCode?:string;conversationSignature?:string;attentionTotal?:number;dismissAvailable?:boolean;dismissConversationAvailable?:boolean;archiveView?:import('./decision-archive').DecisionArchiveView}
@@ -14,7 +14,7 @@ export function decisionProjectReferences(row:DecisionTableRow):KanbanExternalRe
 }
 
 /** Decision metadata is bounded by the domain's 200-record limit; dialogue history is never loaded. */
-export async function readDecisionTablePage(service:KanbanClient,boardId:string,resource?:KanbanExternalReference,cursor?:string,onConversationError?:(error:unknown)=>void,loadedConversations?:KanbanRecordConversation[],sort:DecisionSort='activity-desc',attentionOnly=false,archived=false,projectLabel?:(row:DecisionTableRow)=>string):Promise<DecisionTablePage> {
+export async function readDecisionTablePage(service:KanbanClient,boardId:string,resource?:KanbanExternalReference,cursor?:string,onConversationError?:(error:unknown)=>void,loadedConversations?:KanbanRecordConversation[],sort:DecisionSort=DEFAULT_DECISION_SORT,attentionOnly=false,archived=false,projectLabel?:(row:DecisionTableRow)=>string):Promise<DecisionTablePage> {
     const [records,conversations]=await Promise.allSettled([service.records(boardId,{kind:'decision',includeArchived:archived,limit:200,...(resource?{resource}:{})}),loadedConversations?Promise.resolve(loadedConversations):service.recordConversations?.(boardId)??Promise.resolve([])]);
     if(records.status==='rejected')throw records.reason;
     if(records.value.nextCursor)throw Object.assign(Error('Decision metadata page incomplete'),{code:'DECISION_RECORD_PAGE_INCOMPLETE'});

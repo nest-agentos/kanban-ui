@@ -5,7 +5,7 @@ import {operationFeedback} from './operation-feedback';
 import {boardSettingsForm} from './settings';
 import {decisionFailure} from './decision-conversations';
 import {readDecisionTablePage,decisionProjectReferences,type DecisionTableRow} from './decision-table-data';
-import {decisionSort,decisionSortPreference,type DecisionSort} from './decision-sort';
+import {DEFAULT_DECISION_SORT,decisionSort,decisionSortPreference,type DecisionSort} from './decision-sort';
 import {boardWorkResourcesView,boardResourceRow} from './board-work-resources';
 import {commentsView} from './detail-content';
 import {recoveryView} from './recovery';
@@ -84,7 +84,7 @@ export class KanbanWorkbench {
     private decisionSelectionScope='';
     private readonly decisionSelection=new DecisionArchiveSelection();
     private decisionBadge?:{scope:string;count:number;revision?:number};
-    private decisionSort:DecisionSort='activity-desc';
+    private decisionSort:DecisionSort=DEFAULT_DECISION_SORT;
     private suggestions!: KanbanSuggestions;
     private drawer!: KanbanDrawer;
     private itemId = '';
@@ -1284,5 +1284,5 @@ export type {KanbanUIOptions, KanbanPresentation, KanbanReviewGuidance} from './
 export {boardSettingsFields} from './settings';
 
 function decisionQueryKey(query:import('@nestos/kanban/contracts').KanbanDecisionQuery):string {
-    return JSON.stringify([query.resource??null,query.cursor??null,query.sort??'activity-desc',!!query.attentionOnly,!!query.archived,[...query.sections??['page']].sort(),query.locale??null]);
+    return JSON.stringify([query.resource??null,query.cursor??null,query.sort??DEFAULT_DECISION_SORT,!!query.attentionOnly,!!query.archived,[...query.sections??['page']].sort(),query.locale??null]);
 }

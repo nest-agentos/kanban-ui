@@ -4,7 +4,7 @@ import {decisionArchiveToolbar} from './decision-archive';
 import {formatDateTime} from '@nestos/ui-common';
 import {decisionEntry,managementTaskLink} from './decision-entry';
 import {decisionTable} from './decision-table';
-import {type DecisionSort} from './decision-sort';
+import {DEFAULT_DECISION_SORT,type DecisionSort} from './decision-sort';
 import type {DecisionTablePage} from './decision-table-data';
 import {menuButton} from './references';
 import {resourceSummary} from './decision-resources';
@@ -20,7 +20,7 @@ import {suggestionField, selectedItems} from './suggestion-field';
 import {escapeHTML, escapeAttr} from './html';
 import type {KanbanBoardSummary, KanbanItem, KanbanProjectRecord, KanbanRecordPage, KanbanSourceRef} from '@nestos/kanban/contracts';
 import {button, field, textarea, contextTabs, boardHeader} from './view';
-export function recordsView(ui: KanbanPresentation, page: KanbanRecordPage, kind: KanbanProjectRecord['kind'], hasPrevious: boolean, board?: KanbanBoardSummary,resources=false,filter?:{resources:import('@nestos/kanban/contracts').KanbanRecordResource[]|undefined;selected?:import('@nestos/kanban/contracts').KanbanExternalReference},sort:DecisionSort='activity-desc',attentionOnly=false): string {
+export function recordsView(ui: KanbanPresentation, page: KanbanRecordPage, kind: KanbanProjectRecord['kind'], hasPrevious: boolean, board?: KanbanBoardSummary,resources=false,filter?:{resources:import('@nestos/kanban/contracts').KanbanRecordResource[]|undefined;selected?:import('@nestos/kanban/contracts').KanbanExternalReference},sort:DecisionSort=DEFAULT_DECISION_SORT,attentionOnly=false): string {
     return `${board ? boardHeader(ui, board, kind) : `<header class="kanban__toolbar"><h2>${escapeHTML(ui.text(kind))}</h2></header>`}
         ${contextTabs(ui,kind,board?.attention,resources)}${kind==='decision'?`<div class="kanban__decision-filters">${decisionArchiveToolbar(ui,(page as DecisionTablePage).archiveView)}${filter?decisionResourceFilter(ui,filter.resources,filter.selected):''}<button type="button" data-action="decision-attention-filter" aria-pressed="${attentionOnly}">${escapeHTML(ui.text(attentionOnly?'showAllDecisions':'onlyAttentionDecisions'))}</button></div>${decisionTable(ui,page as DecisionTablePage,board,filter?.selected,undefined,filter?.resources,sort)}`:`<p>${escapeHTML(ui.text('recordHelp'))}</p><div class="kanban__record-list" tabindex="0" aria-label="${escapeAttr(ui.text(kind))}">${recordLinks(ui,page,board)}${!page.total?`<p>${escapeHTML(ui.text('emptyRecords'))}</p>`:''}</div>`}
         <footer class="kanban__toolbar">${hasPrevious ? button(ui, 'records-first', 'first') : ''}${page.nextCursor ? button(ui, 'records-next', 'next') : ''}</footer>`;

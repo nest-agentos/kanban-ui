@@ -13,22 +13,21 @@ import {resourceSummary} from './decision-resources';
 import {decisionFailure} from './decision-conversations';
 import {sessionLink} from './session-links';
 import {decisionRowState,decisionRowPriority} from './decision-row-state';
-import type {DecisionSort} from './decision-sort';
+import {DEFAULT_DECISION_SORT,type DecisionSort} from './decision-sort';
 import {decisionTaskProgress} from './decision-task-progress';
 import {decisionParticipation} from './decision-participation';
 
-export function decisionTable(ui:KanbanPresentation,page:DecisionTablePage,board?:KanbanBoardSummary,_selected?:KanbanExternalReference,url?:(id:string)=>string,resources?:readonly KanbanRecordResource[],sort:DecisionSort='activity-desc'):string {
+export function decisionTable(ui:KanbanPresentation,page:DecisionTablePage,board?:KanbanBoardSummary,_selected?:KanbanExternalReference,url?:(id:string)=>string,resources?:readonly KanbanRecordResource[],sort:DecisionSort=DEFAULT_DECISION_SORT):string {
     const rows=page.decisionRows??page.items.map(value=>({kind:'record' as const,value}));
     const selection=decisionArchiveHeader(ui,page.items,page.archiveView);
     const columns=['name','resourceProjects','decisionTable.status','decisionTable.phase','decisionTable.sessions','itemCreatedAt','lastActivity','decisionTable.actions'];
     return `${page.conversationCode?`<p role="alert">${escapeHTML(ui.text('decisionTable.draftsReadFailed'))} ${escapeHTML(decisionFailure(ui,page.conversationCode))} <button type="button" data-action="refresh">${escapeHTML(ui.text('retry'))}</button></p>`:''}<div class="kanban__decision-scroll" tabindex="0" aria-label="${escapeAttr(ui.text('decision'))}"><table class="kanban__decision-table"><thead><tr>${columns.map(key=>sortHeader(ui,key,sort,selection)).join('')}</tr></thead><tbody>${rows.map(row=>tableRow(ui,row,board,url,resources,page.dismissAvailable,page.archiveView,page.dismissConversationAvailable)).join('')||`<tr><td colspan="8">${escapeHTML(ui.text('emptyRecords'))}</td></tr>`}</tbody></table></div>`;
 }
 function sortHeader(ui:KanbanPresentation,key:string,sort:DecisionSort,selection:string):string {
-    if(key==='name')return `<th scope="col">${selection}${escapeHTML(ui.text(key))}</th>`;
-    const field=key==='lastActivity'?'activity':key==='itemCreatedAt'?'created':key==='decisionTable.status'?'progress':key==='resourceProjects'?'project':undefined;
+    const field=key==='name'?'title':key==='lastActivity'?'activity':key==='itemCreatedAt'?'created':key==='decisionTable.status'?'progress':key==='resourceProjects'?'project':undefined;
     if(!field)return `<th scope="col">${escapeHTML(ui.text(key))}</th>`;
-    const selected=sort.startsWith(field+'-'),direction=selected&&sort.endsWith('asc')?'ascending':'descending',next=field+'-'+(selected&&direction==='descending'?'asc':'desc');
-    return `<th scope="col" aria-sort="${selected?direction:'none'}"><button type="button" data-action="decision-sort-column" data-sort="${next}">${escapeHTML(ui.text(key))}<span class="kanban__sort-indicator" aria-hidden="true"></span></button></th>`;
+    const selected=sort.startsWith(field+'-'),direction=selected&&sort.endsWith('asc')?'ascending':'descending',next=field+'-'+(selected?(direction==='descending'?'asc':'desc'):field==='title'?'asc':'desc');
+    return `<th scope="col" aria-sort="${selected?direction:'none'}">${key==='name'?selection:''}<button type="button" data-action="decision-sort-column" data-sort="${next}">${escapeHTML(ui.text(key))}<span class="kanban__sort-indicator" aria-hidden="true"></span></button></th>`;
 }
 function tableRow(ui:KanbanPresentation,row:DecisionTableRow,board?:KanbanBoardSummary,url?:(id:string)=>string,resources?:readonly KanbanRecordResource[],dismiss=false,archiveView?:DecisionArchiveView,dismissConversation=false):string {
     const value=row.value,record=row.kind==='record'?row.value:undefined,progress=decisionRowState(row);

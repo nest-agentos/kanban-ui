@@ -10,7 +10,7 @@ async function fixture(seed=false){
  const decisionSnapshot=vi.fn(async(_board:string,query:any)=>({page,boards:query.sections.includes('catalog')?boards:undefined,resources:query.sections.includes('projects')?[]:undefined,observedAt:3}));
  const service={decisionSnapshot,records:vi.fn(),recordConversations:vi.fn(),recordResources:vi.fn(),catalog:vi.fn()},catalogPrepared=vi.fn();
  const editor=document.createElement('main');document.body.append(editor);
- const initialDecision=seed?{boardId:'b',query:{sort:'activity-desc',attentionOnly:false,archived:false,sections:['page','catalog','projects'],locale:navigator.language},value:{page,boards,resources:[],observedAt:3}}:undefined;
+ const initialDecision=seed?{boardId:'b',query:{sort:'title-asc',attentionOnly:false,archived:false,sections:['page','catalog','projects'],locale:navigator.language},value:{page,boards,resources:[],observedAt:3}}:undefined;
  const view=new KanbanWorkbench({initialDecision:initialDecision as never,editor,service:service as never,catalogPrepared,initialResource:'/board/b/@decision',selected:vi.fn(),openSession:vi.fn(),presentation:{text:key=>key,icons:{close:'',refreshView:'',more:''}}});
  releases.push(()=>view.dispose());await view.start();return {view,editor,service,catalogPrepared};
 }

@@ -41,7 +41,7 @@ it('keeps decision attention counts across tabs and filters exactly the visibly 
 });
 it('changes the complete decision order, retains project filtering and restores the browser preference',async()=>{
  const f=await fixture();
- expect(f.editor.querySelector('th:nth-child(7)')?.getAttribute('aria-sort')).toBe('descending');
+ expect(f.editor.querySelector('th:first-child')?.getAttribute('aria-sort')).toBe('ascending');
  f.editor.querySelector<HTMLButtonElement>('[data-sort=created-desc]')!.click();await idle(f.editor);f.editor.querySelector<HTMLButtonElement>('[data-sort=created-asc]')!.click();await idle(f.editor);
  expect(f.editor.querySelector('[data-record]')?.getAttribute('data-record')).toBe('shared');
  await filter(f,'two');expect(f.editor.querySelector('th:nth-child(6)')?.getAttribute('aria-sort')).toBe('ascending');
@@ -76,7 +76,7 @@ it('sorts overall progress in both directions without changing attention filteri
 it('keeps sorting usable when preference storage is unavailable',async()=>{
  vi.spyOn(preferences,'getItem').mockImplementation(()=>{throw new DOMException('PRIVATE_DETAIL','SecurityError');});
  vi.spyOn(preferences,'setItem').mockImplementation(()=>{throw new DOMException('PRIVATE_DETAIL','SecurityError');});
- const f=await fixture();expect(f.editor.querySelector('th:nth-child(7)')?.getAttribute('aria-sort')).toBe('descending');
+ const f=await fixture();expect(f.editor.querySelector('th:first-child')?.getAttribute('aria-sort')).toBe('ascending');
  f.editor.querySelector<HTMLButtonElement>('[data-sort=created-desc]')!.click();await idle(f.editor);f.editor.querySelector<HTMLButtonElement>('[data-sort=created-asc]')!.click();await idle(f.editor);
  expect(f.editor.querySelector('[data-record]')?.getAttribute('data-record')).toBe('shared');
  expect(f.editor.textContent).not.toContain('PRIVATE_DETAIL');expect(f.editor.querySelector('[data-error]')?.textContent).toBe('');
@@ -265,4 +265,15 @@ it('offers retaining an unavailable discussion without cancelling an item or cha
  expect(cancel.textContent).toBe('keepConversationReference');cancel.click();
  await idle(f.editor);expect(control).not.toHaveBeenCalled();
  expect(f.editor.querySelector('[data-conversation-id=orphan] [data-decision-attention]')).not.toBeNull();
+});
+
+it('defaults to ascending titles and toggles the title column while preserving project filters and the chosen preference',async()=>{
+ const f=await fixture(),order=()=>[...f.editor.querySelectorAll('[data-record]')].map(row=>row.getAttribute('data-record'));
+ expect(f.editor.querySelector('th:first-child')?.getAttribute('aria-sort')).toBe('ascending');expect(order()).toEqual(['only-one','only-two','shared']);
+ f.editor.querySelector<HTMLButtonElement>('[data-sort=title-desc]')!.click();await idle(f.editor);
+ expect(order()).toEqual(['shared','only-two','only-one']);expect(f.editor.querySelector('th:first-child')?.getAttribute('aria-sort')).toBe('descending');
+ await filter(f,'two');expect(order()).toEqual(['shared','only-two']);
+ const next=await fixture();expect(next.editor.querySelector('th:first-child')?.getAttribute('aria-sort')).toBe('descending');
+ next.editor.querySelector<HTMLButtonElement>('[data-sort=title-asc]')!.click();await idle(next.editor);
+ expect([...next.editor.querySelectorAll('[data-record]')].map(row=>row.getAttribute('data-record'))).toEqual(['only-one','only-two','shared']);
 });
