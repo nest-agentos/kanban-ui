@@ -1,6 +1,6 @@
-import {decisionSort,type DecisionSort} from '@nestos/kanban/contracts';
+import {DECISION_SORT_PREFERENCE_KEY,decisionSort,type DecisionSort} from '@nestos/kanban/contracts';
 export {decisionSorts,decisionSort,compareDecisionRows,type DecisionSort} from '@nestos/kanban/contracts';
-const preferenceKey='kanban.decision-sort.v1';
+const preferenceKey=DECISION_SORT_PREFERENCE_KEY;
 /** Sorting remains available when browser preference storage is disabled. */
 export function decisionSortPreference(editor:HTMLElement,report:(error:unknown)=>void,value?:DecisionSort):DecisionSort {
     try {

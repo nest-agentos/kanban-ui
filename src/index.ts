@@ -597,13 +597,22 @@ export class KanbanWorkbench {
             return this.options.service!.records(boardId, {kind, includeArchived, limit:50,...(resource?{resource}:{})});
         }
     }
+    private preparedDecisionConsumed=false;
+    private consumePreparedDecision(query:import('@nestos/kanban/contracts').KanbanDecisionQuery):import('@nestos/kanban/contracts').KanbanDecisionSnapshot|undefined {
+        const seed=this.options.initialDecision;if(this.preparedDecisionConsumed||!seed)return;
+        this.preparedDecisionConsumed=true;
+        if(seed.boardId!==this.boardId||decisionQueryKey(seed.query)!==decisionQueryKey(query))return;
+        if(seed.code)throw Object.assign(new Error('Initial decision read failed'),{code:seed.code});
+        return seed.value;
+    }
     private async readDecisionSnapshot(includeCatalog:boolean):Promise<import('@nestos/kanban/contracts').KanbanDecisionSnapshot & {page:import('@nestos/kanban/contracts').KanbanDecisionPage}> {
         const started=Date.now(),operationId=randomUUID(),generation=this.generation;
-        const read=()=>this.options.service!.decisionSnapshot!(this.boardId,{resource:this.recordResource,cursor:this.recordCursor,sort:this.decisionSort,
-            attentionOnly:this.decisionAttentionOnly,archived:this.decisionArchived,sections:includeCatalog?['page','catalog','projects']:['page'],locale:this.options.editor.ownerDocument.defaultView?.navigator.language});
+        const query:import('@nestos/kanban/contracts').KanbanDecisionQuery={resource:this.recordResource,cursor:this.recordCursor,sort:this.decisionSort,
+            attentionOnly:this.decisionAttentionOnly,archived:this.decisionArchived,sections:includeCatalog?['page','catalog','projects']:['page'],locale:this.options.editor.ownerDocument.defaultView?.navigator.language};
+        const read=()=>this.consumePreparedDecision(query)??this.options.service!.decisionSnapshot!(this.boardId,query);
         try {
             let snapshot;
-            try {snapshot=await read();}catch(error){if((error as {code?:string}).code!=='CURSOR_STALE'||!this.recordCursor)throw error;this.recordCursor=undefined;snapshot=await read();}
+            try {snapshot=await read();}catch(error){if((error as {code?:string}).code!=='CURSOR_STALE'||!this.recordCursor)throw error;this.recordCursor=undefined;query.cursor=undefined;snapshot=await read();}
             if(!snapshot.page)throw Object.assign(new Error('Decision page missing'),{code:'DECISION_PAGE_MISSING'});
             if(this.alive(generation)) {
                 if(snapshot.resources!==undefined||snapshot.resourceCode)this.resources.accept(snapshot.resources,snapshot.resourceCode);
@@ -1272,3 +1281,7 @@ export type {SuggestionField} from './suggestion-field';
 export type {KanbanUIOptions, KanbanPresentation, KanbanReviewGuidance} from './ports';
 
 export {boardSettingsFields} from './settings';
+
+function decisionQueryKey(query:import('@nestos/kanban/contracts').KanbanDecisionQuery):string {
+    return JSON.stringify([query.resource??null,query.cursor??null,query.sort??'activity-desc',!!query.attentionOnly,!!query.archived,[...query.sections??['page']].sort(),query.locale??null]);
+}

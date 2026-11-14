@@ -3,14 +3,15 @@ import {afterEach,expect,it,vi} from 'vitest';
 import {KanbanWorkbench} from '../src';
 const releases:Array<()=>Promise<void>>=[];
 afterEach(async()=>{for(const close of releases.splice(0))await close();vi.useRealTimers();document.body.replaceChildren();});
-async function fixture(){
+async function fixture(seed=false){
  const record={id:'decision',kind:'decision',title:'Delivery',status:'confirmed',createdAt:1,updatedAt:2,itemIds:[],sessionIds:[],progress:{state:'waiting',lastActivityAt:2}};
  const boards=[{id:'b',number:1,title:'Board',items:[],revision:1,members:[],scope:{kind:'system'},policy:{}}];
  const page={revision:1,total:1,items:[record],decisionRows:[{kind:'record',value:record}],attentionTotal:0};
  const decisionSnapshot=vi.fn(async(_board:string,query:any)=>({page,boards:query.sections.includes('catalog')?boards:undefined,resources:query.sections.includes('projects')?[]:undefined,observedAt:3}));
  const service={decisionSnapshot,records:vi.fn(),recordConversations:vi.fn(),recordResources:vi.fn(),catalog:vi.fn()},catalogPrepared=vi.fn();
  const editor=document.createElement('main');document.body.append(editor);
- const view=new KanbanWorkbench({editor,service:service as never,catalogPrepared,initialResource:'/board/b/@decision',selected:vi.fn(),openSession:vi.fn(),presentation:{text:key=>key,icons:{close:'',refreshView:'',more:''}}});
+ const initialDecision=seed?{boardId:'b',query:{sort:'activity-desc',attentionOnly:false,archived:false,sections:['page','catalog','projects'],locale:navigator.language},value:{page,boards,resources:[],observedAt:3}}:undefined;
+ const view=new KanbanWorkbench({initialDecision:initialDecision as never,editor,service:service as never,catalogPrepared,initialResource:'/board/b/@decision',selected:vi.fn(),openSession:vi.fn(),presentation:{text:key=>key,icons:{close:'',refreshView:'',more:''}}});
  releases.push(()=>view.dispose());await view.start();return {view,editor,service,catalogPrepared};
 }
 it('renders one composed response and requests only page facts during periodic reconciliation',async()=>{
@@ -25,4 +26,9 @@ it('coalesces a same-turn event burst into one fresh composed read',async()=>{
  const f=await fixture();f.view.invalidateFromEvents();f.view.invalidateFromEvents();f.view.invalidateFromEvents();
  await vi.waitFor(()=>expect(f.service.decisionSnapshot).toHaveBeenCalledTimes(2));
  await Promise.resolve();expect(f.service.decisionSnapshot).toHaveBeenCalledTimes(2);
+});
+
+it('consumes the matching bootstrap response once and uses a fresh query after invalidation',async()=>{
+ const f=await fixture(true);expect(f.editor.querySelector('[data-record=decision]')).not.toBeNull();expect(f.service.decisionSnapshot).not.toHaveBeenCalled();
+ f.view.invalidateFromEvents();await vi.waitFor(()=>expect(f.service.decisionSnapshot).toHaveBeenCalledOnce());
 });
