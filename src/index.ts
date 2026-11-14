@@ -824,6 +824,7 @@ export class KanbanWorkbench {
                 const path=`/board/${encodeURIComponent(board)}/${encodeURIComponent(itemId)}`;
                 if(this.options.navigate)await this.options.navigate(path);else {this.boardId=board;this.itemId=itemId;this.recordKind=undefined;await this.refresh();}return;
             }
+            if(target.dataset.sessionResource){await this.options.openSession(target.dataset.sessionResource);return;}
             const kind=target.dataset.participationKind;
             const management=kind==='management'||kind!=='execution'&&kanbanTaskType((await service.item(board,itemId)).item)==='coordination';
             const session=management?await service.planningSession?.(board,itemId):(await service.executionSession?.(board,itemId))?.current;

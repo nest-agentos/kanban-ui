@@ -5,7 +5,7 @@ import {createKanbanModule,SeqKanbanStore} from '@nestos/kanban';
 import {KanbanWorkbench} from '../src';
 const closes:Array<()=>Promise<void>>=[];
 afterEach(async()=>{for(const close of closes.splice(0).reverse())await close();document.body.replaceChildren();});
-async function fixture(){
+async function fixture(resourceId?:string){
     const {manager}=await createVFS({rootBackend:new MemoryBackend()});closes.push(()=>manager.dispose());
     const store=await SeqKanbanStore.open(await manager.openFileSystem('/'));
     const service=createKanbanModule({store,actor:{kind:'human',id:'owner'},authorize:async()=>{},log:vi.fn()});
@@ -15,7 +15,7 @@ async function fixture(){
     const item=service.item.bind(service);service.item=vi.fn(async(board:string,id:string)=>{const detail=await item(board,id);return id==='manager'?{...detail,item:{...detail.item,taskType:'coordination' as const}}:detail;});
     service.records=vi.fn(async()=>({revision:1,total:1,items:[{id:'decision',kind:'decision',title:'Feature',status:'confirmed',createdAt:1,updatedAt:2,itemIds:['manager'],sessionIds:[],
         progress:{state:'running',lastActivityAt:2,groupIds:['manager'],participation:{reason:'running',targets:[
-            {itemId:'child',title:'Child',purpose:'execution',phase:'running'},{itemId:'manager',title:'Manager',purpose:'management',phase:'waiting-input'}]}}}]} as any));
+            {itemId:'child',title:'Child',purpose:'execution',phase:'running',resourceId},{itemId:'manager',title:'Manager',purpose:'management',phase:'waiting-input'}]}}}]} as any));
     service.recordConversations=vi.fn(async()=>[]);
     const execution=vi.fn(async()=>({current:{sessionId:'execution',resourceId:'/native/execution',state:'running',stale:false,recent:true},history:[]} as any));
     const planning=vi.fn(async()=>({sessionId:'management',resourceId:'/native/management',state:'completed',stale:false,recent:false} as any));
@@ -39,4 +39,12 @@ it('keeps an unavailable binding explicit rather than creating a replacement con
     f.root.querySelector<HTMLButtonElement>('[data-participation-kind=execution]')!.click();
     await vi.waitFor(()=>expect(f.root.textContent).toContain('DECISION_TASK_SESSION_UNAVAILABLE'));
     expect(f.openSession).not.toHaveBeenCalled();expect(f.create).not.toHaveBeenCalled();
+});
+
+it('opens the projected bound resource without another task or Session lookup',async()=>{
+    const f=await fixture('/native/projected');vi.mocked(f.service.item).mockClear();
+    f.root.querySelector<HTMLButtonElement>('[data-participation-kind=execution]')!.click();
+    await vi.waitFor(()=>expect(f.openSession).toHaveBeenCalledWith('/native/projected'));
+    expect(f.execution).not.toHaveBeenCalled();expect(f.planning).not.toHaveBeenCalled();
+    expect(f.service.item).not.toHaveBeenCalled();expect(f.create).not.toHaveBeenCalled();
 });

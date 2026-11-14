@@ -2,8 +2,8 @@ import type {KanbanRecordProgress,KanbanRecordParticipationTarget} from '@nestos
 import type {KanbanPresentation} from './ports';
 import {escapeAttr,escapeHTML} from './html';
 
-type Target=Pick<KanbanRecordParticipationTarget,'itemId'|'title'>&{purpose?:KanbanRecordParticipationTarget['purpose']};
-/** Task targets resolve their actual existing Session only on an explicit click. */
+type Target=Pick<KanbanRecordParticipationTarget,'itemId'|'title'|'resourceId'>&{purpose?:KanbanRecordParticipationTarget['purpose']};
+/** Prefer the current bound resource supplied by the backend read model. */
 export function decisionParticipation(ui:KanbanPresentation,progress:KanbanRecordProgress,groups:string[],boardId:string):string {
     const targets:Target[]=progress.participation?.targets??fallbackTargets(progress,groups);
     if(!targets.length)return `<small>${escapeHTML(ui.text('decisionTable.participationPending'))}</small>`;
@@ -17,5 +17,5 @@ function fallbackTargets(progress:KanbanRecordProgress,groups:string[]):Target[]
 }
 function entry(ui:KanbanPresentation,target:Target,board:string,multiple=false):string {
     const label=ui.text('decisionTable.participate.'+(target.purpose??'task'));
-    return `<button type="button" data-action="open-decision-task-session" data-participation-kind="${escapeAttr(target.purpose??'task')}" data-progress-item="${escapeAttr(target.itemId)}" data-progress-board="${escapeAttr(board)}" title="${escapeAttr(target.title||label)}">${escapeHTML(label)}${multiple&&target.title?' · '+escapeHTML(target.title):''}</button>`;
+    return `<button type="button" data-action="open-decision-task-session" ${target.resourceId?`data-session-resource="${escapeAttr(target.resourceId)}"`:""} data-participation-kind="${escapeAttr(target.purpose??'task')}" data-progress-item="${escapeAttr(target.itemId)}" data-progress-board="${escapeAttr(board)}" title="${escapeAttr(target.title||label)}">${escapeHTML(label)}${multiple&&target.title?' · '+escapeHTML(target.title):''}</button>`;
 }
