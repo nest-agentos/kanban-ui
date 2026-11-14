@@ -251,7 +251,16 @@ export class KanbanWorkbench {
         this.refreshInBackground();
     }
     setVisible(visible: boolean): void {this.visible = visible; if (visible && this.invalid) this.invalidateFromEvents();}
-    private refreshInBackground(activityOnly = false): void {
+    private backgroundScheduled=false;
+    private backgroundFull=false;
+    private refreshInBackground(activityOnly=false):void {
+        if(this.abort.signal.aborted)return;
+        this.backgroundFull ||= !activityOnly;
+        if(this.backgroundScheduled)return;
+        this.backgroundScheduled=true;
+        queueMicrotask(()=>{const full=this.backgroundFull;this.backgroundFull=false;this.backgroundScheduled=false;this.runBackground(!full);});
+    }
+    private runBackground(activityOnly = false): void {
         if (this.unavailable || this.background || this.busy || this.dirty || !this.visible || this.abort.signal.aborted || this.options.editor.querySelector('[data-form=decision-conversation]')) return;
         if (document.activeElement?.closest('form') && this.options.editor.contains(document.activeElement)) return;
         const started = Date.now(), operationId = randomUUID();
@@ -306,7 +315,7 @@ export class KanbanWorkbench {
     }
     private async refreshAttention(generation:number):Promise<void> {
         if(this.recordKind==='decision'){
-            const conversations=await this.readDecisionReports(generation),page=await this.readRecords(conversations);
+            const page=await this.readRecords();
             if(!this.alive(generation)||this.dirty)return;
             if(JSON.stringify(page)!==JSON.stringify(this.recordPage))await this.showRecords(generation,page);
             return;
@@ -361,6 +370,7 @@ export class KanbanWorkbench {
     }
     private readSnapshot(fromNavigation: boolean) {
         const service = this.options.service!;
+        if(this.recordKind==='decision'&&this.boardId&&service.decisionSnapshot)return this.readDecisionSnapshot(true).then(snapshot=>[snapshot.boards??[],undefined,undefined,undefined,snapshot.page,undefined] as const);
         const catalogRequest = this.readCatalog(fromNavigation), context = this.worktreeView || this.recordKind;
         const pageRequest = this.boardId && !context ? this.queryPage() : undefined;
         const itemRequest = this.boardId && this.itemId ? service.item(this.boardId, this.itemId) : undefined;
@@ -574,6 +584,7 @@ export class KanbanWorkbench {
         const boardId = this.boardId, kind = this.recordKind!, cursor = this.recordCursor, includeArchived = false;
         const resource=kind==='decision'?this.recordResource:undefined;
         if(kind==='decision'){
+            if(this.options.service!.decisionSnapshot)return (await this.readDecisionSnapshot(false)).page;
             if(this.decisionSort.startsWith('project-')&&!this.resourceCatalog&&!this.resourceCatalogError)await this.readRecordResources();
             const started=Date.now(),report=(error:unknown)=>this.reportRead('ui.record.conversations',error,randomUUID(),started);
             try{return await readDecisionTablePage(this.options.service!,boardId,resource,cursor,report,conversations,this.decisionSort,this.decisionAttentionOnly,this.decisionArchived,row=>this.projectSortLabel(row));}
@@ -585,6 +596,22 @@ export class KanbanWorkbench {
             if (boardId === this.boardId && kind === this.recordKind && cursor === this.recordCursor) this.recordCursor = undefined;
             return this.options.service!.records(boardId, {kind, includeArchived, limit:50,...(resource?{resource}:{})});
         }
+    }
+    private async readDecisionSnapshot(includeCatalog:boolean):Promise<import('@nestos/kanban/contracts').KanbanDecisionSnapshot & {page:import('@nestos/kanban/contracts').KanbanDecisionPage}> {
+        const started=Date.now(),operationId=randomUUID(),generation=this.generation;
+        const read=()=>this.options.service!.decisionSnapshot!(this.boardId,{resource:this.recordResource,cursor:this.recordCursor,sort:this.decisionSort,
+            attentionOnly:this.decisionAttentionOnly,archived:this.decisionArchived,sections:includeCatalog?['page','catalog','projects']:['page'],locale:this.options.editor.ownerDocument.defaultView?.navigator.language});
+        try {
+            let snapshot;
+            try {snapshot=await read();}catch(error){if((error as {code?:string}).code!=='CURSOR_STALE'||!this.recordCursor)throw error;this.recordCursor=undefined;snapshot=await read();}
+            if(!snapshot.page)throw Object.assign(new Error('Decision page missing'),{code:'DECISION_PAGE_MISSING'});
+            if(this.alive(generation)) {
+                if(snapshot.resources!==undefined||snapshot.resourceCode)this.resources.accept(snapshot.resources,snapshot.resourceCode);
+                if(snapshot.boards)this.options.catalogPrepared?.(snapshot.boards);
+            }
+            this.presentation.log?.({operationId,stage:'ui.decision.snapshot',result:'success',count:snapshot.page.decisionRows.length,durationMs:Date.now()-started});
+            return {...snapshot,page:snapshot.page};
+        }catch(error){this.reportRead('ui.decision.snapshot',error,operationId,started);throw error;}
     }
     private projectSortLabel(row:DecisionTableRow):string {
         if(row.kind==='conversation'&&row.value.unavailable?.kind==='project')return this.ui.label('decisionTable.projectRemoved');

@@ -13,6 +13,10 @@ export class ResourceCatalog {
         this.presentation={...base,resourceLabel:(reference,resources)=>this.label(reference,resources??this.resources)};
     }
     invalidate():void {this.generation++;this.resources=undefined;this.error=undefined;this.pending=undefined;}
+    accept(resources:KanbanRecordResource[]|undefined,code?:string):void {
+        this.generation++;this.pending=undefined;this.resources=resources;
+        this.error=code?Object.assign(new Error('Resource catalog unavailable'),{code}):undefined;
+    }
     read():Promise<KanbanRecordResource[]|undefined> {
         if(this.resources)return Promise.resolve(this.resources);
         if(this.pending)return this.pending;

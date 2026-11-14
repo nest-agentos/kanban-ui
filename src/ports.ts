@@ -32,6 +32,7 @@ export interface KanbanUIOptions {
     mountTitleBar?(container: HTMLElement, parts: ContentTitleBarParts): () => void;
     initialResource?: string;
     /** Read-only host projection for sibling navigation; commands retain server authorization. */
+    catalogPrepared?(boards: import('@nestos/kanban/contracts').KanbanBoardSummary[]): void;
     getBoardSnapshot?(id: string): KanbanBoardSummary | undefined;
     navigate?(path: string): Promise<void>;
     changed?(): void;

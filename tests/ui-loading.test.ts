@@ -119,7 +119,7 @@ it('shows an unfiltered board before activity is available and preserves card DO
 it('keeps background refresh nonblocking and discards a late snapshot after editing begins', async () => {
     const f = await fixture(), view = await f.mount('/board/work'), boards = await f.service.catalog(), gate = deferred<typeof boards>();
     const catalog = vi.spyOn(f.service, 'catalog').mockReturnValue(gate.promise);
-    view.invalidateFromEvents(); view.invalidateFromEvents();
+    view.invalidateFromEvents(); view.invalidateFromEvents(); await Promise.resolve();
     expect(catalog).toHaveBeenCalledOnce(); expect(f.editor.hasAttribute('aria-busy')).toBe(false); expect(f.editor.inert).not.toBe(true);
     f.editor.querySelector<HTMLButtonElement>('[data-action=new-item]')!.click();
     await vi.waitFor(() => expect(f.editor.querySelector('[data-form=item]')).not.toBeNull());
