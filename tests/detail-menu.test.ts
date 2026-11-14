@@ -11,7 +11,8 @@ it('renders decision menus with only labeled actions, leaving scope and cleanup 
  const root=document.createElement('div');root.innerHTML=recordDetail(ui,{id:'mail',number:5,kind:'decision',title:'Mail read state',content:'Complete scope',rationale:'Reason',itemIds:[],sources:[],status:'confirmed',author:{id:'owner'},createdAt:1,origin:'manual'} as any,board,[],true);
  const menu=root.querySelector('.kanban__menu-content')!;
  expect([...menu.children].every(node=>node.tagName==='BUTTON')).toBe(true);
- expect(menu.querySelectorAll('button')).toHaveLength(4);
+ expect(menu.querySelectorAll('button')).toHaveLength(5);
+ expect(menu.querySelector('[data-action=refresh]')).not.toBeNull();
  for(const button of menu.querySelectorAll('button')){expect(button.querySelector('svg')).not.toBeNull();expect(button.querySelector('[data-action-label]')?.textContent).toBeTruthy();}
  expect(menu.textContent).not.toContain('Mail read state');expect(menu.textContent).not.toContain('KBD-2-5');expect(menu.textContent).not.toContain('recordCleanupHelp');
  expect(root.textContent).toContain('Complete scope');
@@ -32,7 +33,7 @@ it('keeps task cleanup visible with domain eligibility and puts help and session
  expect(root.querySelector<HTMLButtonElement>('[data-action=archive]')?.disabled).toBe(false);expect(root.querySelector<HTMLButtonElement>('[data-action=task-delete]')?.disabled).toBe(false);
  const help=root.querySelector<HTMLDetailsElement>('.kanban__review-help details')!;expect(help.open).toBe(false);expect(help.querySelector('summary')?.textContent).toBe('?');
  expect(root.querySelectorAll('[data-form=message]')).toHaveLength(1);expect(root.querySelector('.kanban__comments [data-form=message]')).not.toBeNull();
- expect(root.querySelector('[data-form=session]')?.closest('.kanban__detail-section')?.querySelector('summary')?.textContent).toBe('technicalDetails');
+ expect(root.querySelector('[data-form=session]')?.closest('.kanban__detail-section')?.querySelector('summary')?.textContent).toBe('itemDetails');
  expect(root.querySelector('a[data-item=task]')?.getAttribute('href')).toContain('/board/development/task');
  root.innerHTML=detailView(ui,board,item,undefined,false,[],true,undefined,true,{phase:'running',actions:['pause'],cleanupAllowed:false} as any);
  expect(root.querySelector<HTMLButtonElement>('[data-action=archive]')?.disabled).toBe(true);expect(root.querySelector<HTMLButtonElement>('[data-action=task-delete]')?.disabled).toBe(true);

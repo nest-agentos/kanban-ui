@@ -4,8 +4,7 @@ import {escapeHTML} from './html';
 
 export function groupDeliveryLayout(ui:KanbanPresentation,item:KanbanItem):string {
     if(item.planning?.execution!=='children')return '';
-    return `<section class="kanban__delivery-section" data-group-result><h4>${escapeHTML(ui.text('taskResult'))}</h4><div class="kanban__group-records"><details${item.status==='completed'?'':' open'}><summary>${escapeHTML(ui.text('children'))}</summary><section data-children></section></details></div></section>
-        <section class="kanban__delivery-section" data-group-finalization><header><h4>${escapeHTML(ui.text('workspaceFinalization'))}</h4><div data-finalization-status></div></header><section data-work-resource-section></section></section>`;
+    return `<details class="kanban__delivery-section" data-group-finalization${['completed','cancelled'].includes(item.status)?' open':''}><summary><strong>${escapeHTML(ui.text('workspaceFinalization'))}</strong><span data-finalization-status></span></summary><section data-work-resource-section></section></details>`;
 }
 export function finalizationStatus(ui:KanbanPresentation,view?:KanbanItemOperations,resources?:KanbanWorkResource[]):string {
     const ignored=resources?.filter(row=>row.resolution?.kind==='ignored').length??0;

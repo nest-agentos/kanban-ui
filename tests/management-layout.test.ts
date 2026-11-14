@@ -37,25 +37,25 @@ it('nests unfinished execution tasks in the active management card and retains e
 });
 it('places coordination and actionable child attention before definitions without creating a Session on read',async()=>{
     const f=await fixture(),create=vi.fn();f.service.openTaskCoordination=create;await f.mount('/board/b/manager');
-    await vi.waitFor(()=>expect(f.editor.querySelector('[data-participation] [data-session="/native/manager"]')).not.toBeNull());
+    await vi.waitFor(()=>expect(f.editor.querySelector('[data-execution-session] [data-session="/native/manager"]')).not.toBeNull());
     const participation=f.editor.querySelector('[data-participation=coordination]')!,definition=f.editor.querySelector('[data-detail-text=responsibility]')!;
     expect(participation.compareDocumentPosition(definition)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    await vi.waitFor(()=>expect(participation.querySelector('.kanban__group-attention [data-item=input]')).not.toBeNull());
+    await vi.waitFor(()=>expect(participation.querySelector('[data-child-id=input] [data-item=input]')).not.toBeNull());
     expect(f.editor.querySelector<HTMLDetailsElement>('[data-detail-text=responsibility]')!.closest('details')?.open).toBe(false);
     expect(create).not.toHaveBeenCalled();expect(f.service.executionSession).not.toHaveBeenCalledWith('b','manager');
 });
 it('prioritizes the original execution Session and preserves concrete read failures and retry actions',async()=>{
     const f=await fixture();await f.mount('/board/b/input');
-    await vi.waitFor(()=>expect(f.editor.querySelector('[data-participation=execution] [data-session="/native/input"]')).not.toBeNull());
+    await vi.waitFor(()=>expect(f.editor.querySelector('[data-execution-session] [data-session="/native/input"]')).not.toBeNull());
     expect(f.editor.querySelector('[data-participation]')?.textContent).not.toContain('taskClarificationSessionHelp');
-    await (f.editor.querySelector('[data-participation]')!.querySelector<HTMLAnchorElement>('a')!).click();
+    await (f.editor.querySelector('[data-execution-session]')!.querySelector<HTMLAnchorElement>('a')!).click();
     await vi.waitFor(()=>expect(f.openSession).toHaveBeenCalledWith('/native/input'));
 });
 it('shows a specific missing-session state or sanitized failure near participation and never creates during reads',async()=>{
     const f=await fixture();f.service.planningSession=vi.fn(async()=>{throw Object.assign(new Error('PRIVATE_BODY'),{code:'EACCES'});});
     f.service.openTaskCoordination=vi.fn();await f.mount('/board/b/manager');
-    await vi.waitFor(()=>expect(f.editor.querySelector('[data-participation] [data-read-error]')?.textContent).toContain('EACCES'));
-    expect(f.editor.querySelector('[data-participation] [data-action=retry-read-section]')).not.toBeNull();
+    await vi.waitFor(()=>expect(f.editor.querySelector('[data-execution-session] [data-read-error]')?.textContent).toContain('EACCES'));
+    expect(f.editor.querySelector('[data-execution-session] [data-action=retry-read-section]')).not.toBeNull();
     expect(JSON.stringify(f.log.mock.calls)).not.toContain('PRIVATE_BODY');expect(f.service.openTaskCoordination).not.toHaveBeenCalled();
 });
 
@@ -67,4 +67,33 @@ it('creates management and execution tasks with explicit responsibility independ
  expect(select.value).toBe('execution');select.value='coordination';
  const command=formCommand('item',new FormData(form),board);
  expect(command).toMatchObject({type:'create-item',item:{taskType:'coordination'},planning:{kind:'task'}});
+});
+
+it('keeps session navigation beside item metadata and reveals manual reasons only under item details',async()=>{
+ const f=await fixture();await f.mount('/board/b/manager');
+ await vi.waitFor(()=>expect(f.editor.querySelector('[data-execution-session] [data-session]')).not.toBeNull());
+ const meta=f.editor.querySelector('.kanban__item-meta')!;
+ expect(meta.querySelector('[data-session]')).not.toBeNull();
+ expect(meta.querySelector('time')?.getAttribute('title')).toContain('itemCreatedAt');
+ expect(meta.querySelector('time')?.getAttribute('title')).toContain('itemUpdatedAt');
+ expect(f.editor.querySelector('[data-item-comments]')?.tagName).toBe('DIV');
+ const details=f.editor.querySelector<HTMLDetailsElement>('[data-item-details]')!;
+ expect(details.hidden).toBe(true);expect(f.editor.textContent).not.toContain('itemActions');
+ f.editor.querySelector<HTMLButtonElement>('[data-action=show-item-details]')!.click();
+ await vi.waitFor(()=>expect(details.hidden).toBe(false));expect(details.open).toBe(true);
+ const form=details.querySelector('[data-form=block]')!;
+ expect(form.closest('details')?.open).toBe(false);
+});
+
+it('opens time context through delegated clicks and dismisses it without closing the item',async()=>{
+ const f=await fixture();await f.mount('/board/b/manager');
+ await vi.waitFor(()=>expect(f.editor.querySelector('.kanban__child-activity')).not.toBeNull());
+ const activity=f.editor.querySelector<HTMLButtonElement>('.kanban__child-activity')!;
+ activity.querySelector('time')!.click();
+ await vi.waitFor(()=>expect(document.querySelector('.kanban__context-hint')?.textContent).toContain('itemCreatedAt'));
+ expect(document.querySelector('.kanban__context-hint')?.textContent).toContain('lastActivity');
+ activity.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+ expect(document.querySelector('.kanban__context-hint')).toBeNull();
+ expect(f.editor.querySelector<HTMLElement>('[data-panel]')?.hidden).toBe(false);
+ expect(f.openSession).not.toHaveBeenCalled();
 });

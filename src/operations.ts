@@ -11,34 +11,23 @@ export function operationEntries(view:KanbanItemOperations|undefined):KanbanItem
     if(view?.plugins)return view.plugins.flatMap(plugin=>operationEntries(plugin.view));
     return view?.scopes?view.scopes.flatMap(scope=>operationEntries(scope.view)):view?.operations??[];
 }
-export function itemOperationsView(ui: KanbanPresentation, view: KanbanItemOperations, sessionUrl?: (id: string) => string, focusCurrent=false): string {
+export function itemOperationsView(ui: KanbanPresentation, view: KanbanItemOperations, sessionUrl?: (id: string) => string, focusCurrent=false, scopeChild=false): string {
     if(view.plugins)return view.plugins.map(plugin=>`<section data-operation-plugin="${escapeAttr(plugin.id)}"><h4>${escapeHTML(plugin.label)}</h4>${itemOperationsView(ui,plugin.view,sessionUrl,focusCurrent)}</section>`).join('');
     const owner=view.owner?`<p><a data-action="open-decision-task" data-progress-board="${escapeAttr(view.owner.boardId)}" data-progress-item="${escapeAttr(view.owner.itemId)}" href="${escapeAttr(ui.referenceUrl?.(`/board/${encodeURIComponent(view.owner.boardId)}/${encodeURIComponent(view.owner.itemId)}`)??'#')}">${escapeHTML(ui.text('viewCoordinationTask'))}</a></p>`:'';
-    if(view.owner)return owner+(view.code?`<p role="alert">${escapeHTML(ui.text('errors.'+view.code))}</p>`:'')+(view.operations.length?`<button type="button" data-action="refresh-item-operations">${escapeHTML(ui.text('operationRefresh'))}</button><ol class="kanban__operations">${view.operations.map(row=>operationCard(ui,view,row,sessionUrl)).join('')}</ol>`:'');
-    if(view.scopes)return view.scopes.map(scope=>`<section class="kanban__operation-scope" data-operation-scope="${escapeAttr(scope.id)}"><h4>${escapeHTML(scope.label)}</h4><ul>${scope.contributors.map(item=>`<li><button type="button" data-item="${escapeAttr(item.itemId)}">${escapeHTML(item.title)}</button></li>`).join('')}</ul>${itemOperationsView(ui,scope.view,sessionUrl,true)}</section>`).join('');
-    const grouped=operationGroups(view.operations);
-    const groups=focusCurrent?grouped.flatMap(group=>group[0].group?[group]:group.map(row=>[row])):grouped;
-    const current=focusCurrent?currentGroup(groups):undefined;
-    const render=(group:KanbanItemOperation[])=>operationGroupView(ui,view,group,sessionUrl,groups.indexOf(group));
-    const remaining=groups.filter(group=>group!==current).map(render).join('');
-    const refresh=`<button type="button" data-action="refresh-item-operations">${escapeHTML(ui.text('operationRefresh'))}</button>`;
-    const automatic=view.automatic?`<p class="kanban__automatic-badge">${escapeHTML(ui.text('automaticCompletion'))} · ${escapeHTML(automaticStatus(ui,view))}${view.automatic.code?` · ${escapeHTML(ui.text('errors.'+view.automatic.code))}`:''}</p>`:'';
+    if(view.scopes)return view.scopes.map(scope=>`<section class="kanban__operation-scope" data-operation-scope="${escapeAttr(scope.id)}" aria-label="${escapeAttr(scope.label)}"><header class="kanban__scope-heading" title="${escapeAttr(ui.text('operationScopeHelp'))}"><strong tabindex="0" role="button" data-context-help="${escapeAttr(ui.text('operationScopeHelp'))}">${escapeHTML(scope.label)}</strong><span>${scope.contributors.map(item=>`<button type="button" data-item="${escapeAttr(item.itemId)}" title="${escapeAttr(item.title)}">${escapeHTML(item.title)}</button>`).join('')}</span><span class="kanban__scope-controls">${refreshOperations(ui)}</span></header><div class="kanban__scope-operations">${itemOperationsView(ui,scope.view,sessionUrl,true,true)}</div></section>`).join('');
+    const groups=operationGroups(view.operations);
     const error=view.code?`<p role="alert">${escapeHTML(ui.text('errors.'+view.code))}</p>`:'';
-    return owner+error+(focusCurrent
-        ? `${view.code?refresh:''}${current?`<div class="kanban__current-operation" data-current-operation>${render(current)}</div>`:''}<details data-operation-history><summary>${escapeHTML(ui.text('operationsTitle'))}</summary>${automatic}${refresh}${remaining}${waiverHistory(ui,view)}</details>`
-        : `${automatic}${refresh}<h4>${escapeHTML(ui.text('operationsTitle'))}</h4>${remaining}${waiverHistory(ui,view)}`);
+    if(view.owner&&!view.operations.length)return owner+error;
+    return owner+error+(scopeChild?'':`<div class="kanban__operation-toolbar">${refreshOperations(ui)}</div>`)
+        +groups.map((group,index)=>operationGroupView(ui,view,group,sessionUrl,index)).join('')+waiverHistory(ui,view);
 }
-
-/** Backend readiness and progress select the visible step; UI never grants eligibility. */
-function currentGroup(groups:KanbanItemOperation[][]):KanbanItemOperation[]|undefined {
-    return groups.find(group=>group.some(row=>row.progress||['running','unknown','cancelling'].includes(row.state)))
-        ??groups.find(group=>group.some(row=>row.enabled&&!row.hideRun&&!['succeeded','skipped'].includes(row.state)))
-        ??groups.find(group=>group.some(row=>['failed','cancelled'].includes(row.state)||row.configurable&&!row.binding));
+function refreshOperations(ui:KanbanPresentation):string {
+    return `<button type="button" class="kanban__icon-button" data-action="refresh-item-operations" title="${escapeAttr(ui.text('operationRefresh'))}" aria-label="${escapeAttr(ui.text('operationRefresh'))}">${ui.icons.refreshView}</button>`;
 }
 
 function operationGroupView(ui:KanbanPresentation,view:KanbanItemOperations,group:KanbanItemOperation[],url?: (id:string)=>string,index=0):string {
     const presentation=group[0].group;
-    if(!presentation)return `<section data-operation-group="${escapeAttr(group.map(row=>row.id).join(','))}"><p>${escapeHTML(group.map(row=>row.label).join(' → '))}</p><ol class="kanban__operations">${group.map(op=>operationCard(ui,view,op,url)).join('')}</ol></section>`;
+    if(!presentation)return `<section data-operation-group="${escapeAttr(group.map(row=>row.id).join(','))}"><ol class="kanban__operations">${group.map(op=>operationCard(ui,view,op,url)).join('')}</ol></section>`;
     const active=group.find(row=>row.progress)||group.find(row=>['running','unknown','cancelling','failed'].includes(row.state));
     const current=active??group.find(row=>!['succeeded','skipped'].includes(row.state))??group.at(-1)!;
     const operation={...current,label:presentation.label,runLabel:current.runLabel??current.label};
@@ -71,21 +60,42 @@ function connectedOperations(operations:KanbanItemOperation[],remaining:Set<stri
 function operationCard(ui: KanbanPresentation, view: KanbanItemOperations, operation: KanbanItemOperation, url?: (id: string) => string, phase?:string): string {
     const automatic=view.automatic?.state==='running'&&!view.automatic.waitingForUser&&operation.state==='waiting-confirmation'&&!operation.fields?.length;
     const historical=!!operation.waiver||operation.state==='cancelled';
-    const reason = operation.code ? ui.text('errors.' + operation.code) : '';
-    const expanded=(operation.enabled&&operation.state!=='succeeded')||['running','unknown','cancelling','failed','cancelled'].includes(operation.state);
-    return `<li data-operation-id="${escapeAttr(operation.id)}"><details${expanded?' open':''}><summary><strong>${escapeHTML(operation.label)}</strong> · ${escapeHTML(ui.text('operationState.' + operation.state))}${operation.waiver?' · '+escapeHTML(ui.text(operation.waiver.cause==='direct'?'operationSkipDirect':'operationSkipDependency')):''}</summary>
-        ${phase&&!operation.enabled?`<p data-operation-phase="${escapeAttr(operation.id)}">${escapeHTML(phase)}</p>`:''}${operation.waiver?`<p>${escapeHTML(ui.text(operation.waiver.cause==='direct'?'operationSkipDirect':'operationSkipDependency'))} · ${operation.waiver.cause==='dependency'?escapeHTML(ui.text('operationAction.'+operation.waiver.action))+' · ':''}${escapeHTML(operation.waiver.reason)}</p>`:''}${operation.reason ? `<p>${escapeHTML(operation.reason)}</p>` : ''}${operation.code ? `<p${historical?'':' role="alert"'}>${historical?escapeHTML(ui.text('operationPreviousFailure'))+' · ':''}${escapeHTML(reason.endsWith('errors.' + operation.code) ? operation.code : reason)}</p>` : ''}
-        ${operation.progress?`<p class="kanban__operation-progress" role="status" aria-live="polite" data-operation-progress="${escapeAttr(operation.progress.stage)}">${escapeHTML(operation.progress.label)}${operation.progress.requestedAt?`<br>${escapeHTML(ui.text('operationRequestedAt'))} · <time datetime="${new Date(operation.progress.requestedAt).toISOString()}">${escapeHTML(formatDateTime(new Date(operation.progress.requestedAt)))}</time>`:''}</p>`:''}
-        ${operation.statusText?`<p data-operation-status>${escapeHTML(operation.statusText)}</p>`:''}
-        ${operation.sessionId ? operationSession(ui,operation.sessionId,url) : ''}
-        ${operation.hideRun||automatic?'':`<form data-form="item-operation" data-operation="${escapeAttr(operation.runAction??operation.id)}" data-revision="${escapeAttr(view.revision)}"${view.pluginId?` data-plugin-id="${escapeAttr(view.pluginId)}"`:``}>
-        ${choices(ui,operation)}${operation.followUp?`<label><input type="checkbox" name="follow-up" value="${escapeAttr(operation.followUp.action)}">${escapeHTML(operation.followUp.label)} · ${escapeHTML(operation.followUp.confirmation)}</label>`:''}${operation.confirmation ? `<label><input type="checkbox" name="confirmed" required>${escapeHTML(operation.confirmation)}</label>` : ''}
-        <button type="submit"${operation.enabled ? '' : ' disabled'}>${escapeHTML(operation.runLabel??operation.label)}</button></form>`}${configuration(ui, view, operation)}${skipForm(ui,view,operation)}${cancelForm(ui,view,operation)}${operation.summary?`<pre class="kanban__operation-summary">${escapeHTML(operation.summary)}</pre>`:''}</details></li>`;
+    const reason=operation.code?ui.text('errors.'+operation.code):'';
+    const tooltip=[ui.text('operationState.'+operation.state),view.automatic?ui.text('automaticCompletion')+' · '+automaticStatus(ui,view):undefined,phase,operation.reason,operation.statusText,operation.progress?.label,
+        operation.progress?.requestedAt?ui.text('operationRequestedAt')+' · '+formatDateTime(new Date(operation.progress.requestedAt)):undefined,
+        operation.waiver?ui.text(operation.waiver.cause==='direct'?'operationSkipDirect':'operationSkipDependency')+' · '+operation.waiver.reason:undefined,operation.summary].filter(Boolean).join('\n');
+    const action=operation.hideRun||automatic||operation.recovery?`<div class="kanban__operation-launch"><span class="kanban__operation-action-placeholder"></span><strong tabindex="0" role="button" data-context-help="${escapeAttr(tooltip)}" title="${escapeAttr(tooltip)}">${escapeHTML(operation.label)}</strong></div>`:operationLaunch(ui,view,operation,tooltip);
+    return `<li class="kanban__operation-row" data-operation-id="${escapeAttr(operation.id)}"><div class="kanban__operation-line">${operationIndicator(ui,operation,tooltip)}${action}${operation.sessionId?operationSession(ui,operation.sessionId,url,!!operation.recovery):''}${operationTools(ui,operation)}</div>
+        ${operation.code?`<p${historical?'':' role="alert"'}>${historical?escapeHTML(ui.text('operationPreviousFailure'))+' · ':''}${escapeHTML(reason.endsWith('errors.'+operation.code)?operation.code:reason)}</p>`:''}
+        ${operation.progress?`<span class="kanban__operation-progress kanban__operation-announcement" role="status" aria-live="polite" data-operation-progress="${escapeAttr(operation.progress.stage)}" title="${escapeAttr(tooltip)}">${escapeHTML(operation.progress.label)}</span>`:''}
+        ${operation.recovery?operationRecovery(ui,view,operation):''}${configuration(ui,view,operation)}${skipForm(ui,view,operation)}${cancelForm(ui,view,operation)}</li>`;
 }
-function operationSession(ui:KanbanPresentation,id:string,url?: (id:string)=>string):string {
-    const parts=ui.text('operationSession').split('{session}');
-    const link=sessionLink(ui,id,ui.text(parts.length===2?'operationSessionLink':'operationSession'),url?.(id));
-    return `<p data-operation-session>${parts.length===2?escapeHTML(parts[0])+link+escapeHTML(parts[1]):link}</p>`;
+function operationIndicator(ui:KanbanPresentation,operation:KanbanItemOperation,tooltip:string):string {
+    const phases={unavailable:'queued',ready:'waiting-start',running:'running',unknown:'unknown',succeeded:'completed',failed:'error','waiting-confirmation':'waiting-input',skipped:'completed',cancelling:'cancelling',cancelled:'cancelled'} as const;
+    return `<button type="button" class="kanban__indicator-button" data-context-help="${escapeAttr(tooltip)}" title="${escapeAttr(tooltip)}"><span class="kanban__task-indicator" data-task-phase="${phases[operation.state]}" role="img" aria-label="${escapeAttr(ui.text('operationState.'+operation.state))}" title="${escapeAttr(tooltip)}">${ui.statusIcons?.[phases[operation.state]]??ui.icons.refreshView}</span></button>`;
+}
+function operationLaunch(ui:KanbanPresentation,view:KanbanItemOperations,operation:KanbanItemOperation,tooltip:string):string {
+    const label=operation.runLabel??operation.label;
+    return `<form class="kanban__operation-form" data-form="item-operation" data-operation="${escapeAttr(operation.runAction??operation.id)}" data-revision="${escapeAttr(view.revision)}"${view.pluginId?` data-plugin-id="${escapeAttr(view.pluginId)}"`:''}>
+        <div class="kanban__operation-launch"><button type="submit" class="kanban__icon-button" title="${escapeAttr(label+' · '+tooltip)}" aria-label="${escapeAttr(label)}"${operation.enabled?'':' disabled'}>${ui.icons.run??ui.icons.more}</button><strong tabindex="0" role="button" data-context-help="${escapeAttr(tooltip)}" title="${escapeAttr(tooltip)}">${escapeHTML(operation.label)}</strong></div>
+        ${operation.fields?.length||operation.followUp||operation.confirmation?`<div class="kanban__operation-inputs"${operation.enabled?'':' hidden'}>${choices(ui,operation)}${operation.followUp?`<label><input type="checkbox" name="follow-up" value="${escapeAttr(operation.followUp.action)}">${escapeHTML(operation.followUp.label)} · ${escapeHTML(operation.followUp.confirmation)}</label>`:''}${operation.confirmation?`<label><input type="checkbox" name="confirmed" required>${escapeHTML(operation.confirmation)}</label>`:''}</div>`:''}</form>`;
+}
+function operationTools(ui:KanbanPresentation,operation:KanbanItemOperation):string {
+    const cancel=operation.cancel&&!['cancelled','not-required'].includes(operation.cancel.state??'');
+    const action=cancel?'operation-cancel-open':operation.skip?'operation-skip-open':undefined;
+    if(!action)return '';
+    const label=ui.text(cancel?'operationCancel':'operationSkip'),icon=cancel?ui.icons.close:ui.icons.skip??ui.icons.more;
+    return `<span class="kanban__operation-tools"><button type="button" class="kanban__icon-button" data-action="${action}" title="${escapeAttr(label)}" aria-label="${escapeAttr(label)}">${icon}</button></span>`;
+}
+function operationRecovery(ui:KanbanPresentation,view:KanbanItemOperations,operation:KanbanItemOperation):string {
+    const recovery=operation.recovery!;
+    return `<section data-operation-recovery><p>${escapeHTML(recovery.reason)}</p>
+        <form data-form="item-operation-reconcile" data-operation="${escapeAttr(operation.id)}" data-run-id="${escapeAttr(recovery.runId)}" data-revision="${escapeAttr(view.revision)}"${view.pluginId?` data-plugin-id="${escapeAttr(view.pluginId)}"`:''}>
+        <button type="submit">${escapeHTML(recovery.label)}</button></form>
+        <button type="button" data-action="copy-resource" data-copy="${escapeAttr(recovery.prompt)}">${escapeHTML(ui.text('operationRecoveryCopy'))}</button></section>`;
+}
+function operationSession(ui:KanbanPresentation,id:string,url?: (id:string)=>string,recovery=false):string {
+    return `<span data-operation-session title="${escapeAttr(ui.text(recovery?'operationRecoverySession':'operationSessionLink'))}">${sessionLink(ui,id,ui.text('enterSession'),url?.(id))}</span>`;
 }
 
 function choices(ui: KanbanPresentation, operation: KanbanItemOperation): string {
@@ -101,10 +111,10 @@ function configuration(ui: KanbanPresentation, view: KanbanItemOperations, opera
 }
 function skipForm(ui:KanbanPresentation,view:KanbanItemOperations,operation:KanbanItemOperation):string {
     if(!operation.skip)return '';
-    return `<details><summary>${escapeHTML(ui.text('operationSkip'))}</summary><form data-form="item-operation-skip" data-operation="${escapeAttr(operation.id)}" data-revision="${escapeAttr(view.revision)}"${view.pluginId?` data-plugin-id="${escapeAttr(view.pluginId)}"`:``} data-affected="${escapeAttr(JSON.stringify(operation.skip.affected.map(row=>row.id)))}">
+    return `<section class="kanban__operation-decision" data-operation-skip-panel hidden><strong>${escapeHTML(ui.text('operationSkip'))}</strong><form data-form="item-operation-skip" data-operation="${escapeAttr(operation.id)}" data-revision="${escapeAttr(view.revision)}"${view.pluginId?` data-plugin-id="${escapeAttr(view.pluginId)}"`:``} data-affected="${escapeAttr(JSON.stringify(operation.skip.affected.map(row=>row.id)))}">
         <p>${escapeHTML(ui.text('operationSkipImpact'))}</p><ul>${impactList(ui,operation.skip.affected,operation.id)}</ul>
         <label>${escapeHTML(ui.text('operationSkipReason'))}<textarea name="skip-reason" required maxlength="2000"></textarea></label>
-        <label><input type="checkbox" name="confirmed" required>${escapeHTML(ui.text('operationSkipConfirm'))}</label><button type="submit">${escapeHTML(ui.text('operationSkip'))}</button></form></details>`;
+        <label><input type="checkbox" name="confirmed" required>${escapeHTML(ui.text('operationSkipConfirm'))}</label><button type="submit">${escapeHTML(ui.text('operationSkip'))}</button><button type="button" data-action="operation-panel-close">${escapeHTML(ui.text('operationKeepCurrent'))}</button></form></section>`;
 }
 function impactList(ui:KanbanPresentation,rows:Array<{id:string;label:string;group?:{id:string;label:string}}>,direct:string):string {
     const groups=new Map<string,{label:string;direct:boolean}>();
@@ -120,10 +130,10 @@ function waiverHistory(ui:KanbanPresentation,view:KanbanItemOperations):string {
 function cancelForm(ui:KanbanPresentation,view:KanbanItemOperations,operation:KanbanItemOperation):string {
     const cancel=operation.cancel;if(!cancel||['cancelled','not-required'].includes(cancel.state??''))return '';
     const pending=['requested','accepted','unknown'].includes(cancel.state??'');
-    return `<form data-form="item-operation-cancel" data-operation="${escapeAttr(operation.id)}" data-run-id="${escapeAttr(cancel.runId)}" data-revision="${escapeAttr(view.revision)}"${view.pluginId?` data-plugin-id="${escapeAttr(view.pluginId)}"`:``}${cancel.operationId&&cancel.state!=='failed'?` data-resource-id="${escapeAttr(cancel.operationId)}"`:''}>
+    return `<section class="kanban__operation-decision" data-operation-cancel-panel${pending?'':' hidden'}><strong>${escapeHTML(ui.text('operationCancel'))}</strong><form data-form="item-operation-cancel" data-operation="${escapeAttr(operation.id)}" data-run-id="${escapeAttr(cancel.runId)}" data-revision="${escapeAttr(view.revision)}"${view.pluginId?` data-plugin-id="${escapeAttr(view.pluginId)}"`:``}${cancel.operationId&&cancel.state!=='failed'?` data-resource-id="${escapeAttr(cancel.operationId)}"`:''}>
         ${pending?'':`<label><input type="checkbox" name="confirmed" required${cancel.enabled?'':' disabled'}>${escapeHTML(ui.text('operationCancelConfirm'))}</label>${cancel.affected?.length?`<ul>${impactList(ui,cancel.affected,operation.id)}</ul>`:''}`}
         <button type="submit"${cancel.enabled?'':' disabled'}>${escapeHTML(ui.text(pending?'operationState.cancelling':'operationCancel'))}</button>
-        ${cancel.reason?`<p>${escapeHTML(cancel.reason)}</p>`:''}${cancel.code?`<p role="alert">${escapeHTML(ui.text('errors.'+cancel.code))}</p>`:''}</form>`;
+        ${operation.skip&&!pending?`<p>${escapeHTML(ui.text('operationCancelSkipQuestion'))}</p><button type="button" data-action="operation-skip-open">${escapeHTML(ui.text('operationSkip'))}</button>`:''}<button type="button" data-action="operation-panel-close">${escapeHTML(ui.text('operationKeepCurrent'))}</button>${cancel.reason?`<p>${escapeHTML(cancel.reason)}</p>`:''}${cancel.code?`<p role="alert">${escapeHTML(ui.text('errors.'+cancel.code))}</p>`:''}</form></section>`;
 }
 
 function automaticStatus(ui:KanbanPresentation,view: KanbanItemOperations): string {

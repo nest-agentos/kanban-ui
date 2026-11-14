@@ -79,7 +79,8 @@ function renderTaskLifecycle(state='running',phases:Record<string,number>={runni
 }
 it('shows decision confirmation and task aggregates without presenting its historical discussion as current progress',()=>{
  const element=renderTaskLifecycle();expect(element.querySelector('[data-decision-state=running]')).not.toBeNull();
- expect(element.querySelector('[data-decision-lifecycle=confirmed]')).not.toBeNull();
+ expect(element.querySelector('[data-decision-lifecycle]')).toBeNull();
+ expect(element.querySelector('.kanban__decision-status')?.getAttribute('title')).toContain('confirmed');
  expect(element.querySelector('[data-decision-task-kind=management]')).toBeNull();
  expect(element.querySelector('[data-decision-task-kind=execution] small')).toBeNull();
  expect(element.querySelector('[data-decision-task-kind=execution]')!.textContent).toContain('1/2 completed');
@@ -130,4 +131,12 @@ it('falls back to the actual management stage when execution has not been decomp
  const value=row();value.value.progress.phase='planning';value.value.progress.tasks={management:counts(1,0,{running:1}),execution:counts(0,0,{})};
  const root=render(value);expect(root.querySelector('td:nth-child(4)')!.textContent).toBe('decisionTable.phase.planning');
  expect(root.textContent).not.toContain('0/0');expect(root.querySelector('[data-decision-task-kind=management]')).toBeNull();
+});
+
+it('shows native approval as attention with both review and original task Session entry points',()=>{
+ const value=row('needs-action');Object.assign(value.value.progress,{reason:'authorization-required',interactions:[{kind:'approval',itemId:'task',sessionId:'execution',resourceId:'/native/approval',title:'Current work'}]});
+ const root=render(value);
+ expect(root.querySelector('td:nth-child(3)')?.textContent).toContain('decisionTable.state.waiting-approval');
+ expect(root.querySelector('[data-action=open-session-interaction]')?.getAttribute('data-interaction-resource')).toBe('/native/approval');
+ expect(root.querySelector('[data-action=open-decision-task-session]')).not.toBeNull();expect(root.querySelector('[data-decision-attention]')).not.toBeNull();
 });

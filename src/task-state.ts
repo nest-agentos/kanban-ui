@@ -17,6 +17,17 @@ export function taskControls(ui: KanbanPresentation, task: KanbanTaskProjection,
         return `<button type="button" data-action="task-${action}" title="${escapeAttr(label)}" aria-label="${escapeAttr(label)}">${icon ?? escapeHTML(label)}</button>`;
     }).join('');
 }
+/** Compact status keeps its accessible name and leaves actionable diagnostics visible. */
+export function taskIndicator(ui: KanbanPresentation, task?: KanbanTaskProjection): string {
+    if (!task) return '';
+    const label = ui.text('taskPhase.' + task.phase);
+    return `<button type="button" class="kanban__indicator-button" data-context-help="${escapeAttr(label)}" title="${escapeAttr(label)}"><span class="kanban__task-indicator" data-task-phase="${escapeAttr(task.phase)}" role="img" title="${escapeAttr(label)}" aria-label="${escapeAttr(label)}">${ui.statusIcons?.[task.phase] ?? ui.icons.refreshView}</span></button>`;
+}
+export function taskDiagnostic(ui: KanbanPresentation, task?: KanbanTaskProjection, items: Array<{id: string; title: string}> = []): string {
+    if (!task || !['error','unknown','waiting-input','waiting-dependency','paused','waiting-start'].includes(task.phase)) return '';
+    return taskStatus(ui, task, items);
+}
+
 export function phaseFilter(ui: KanbanPresentation, selected?: string): string {
     const phases = ['cancelling','waiting-start','analyzing','queued','waiting-dependency','preparing','running','pausing','paused','resuming','waiting-input','error','review','completed','cancelled','unknown'];
     return `<label>${escapeHTML(ui.text('taskState'))}<select name="phase"><option value="">${escapeHTML(ui.text('all'))}</option>${phases.map(phase => `<option value="${phase}" ${phase === selected ? 'selected' : ''}>${escapeHTML(ui.text('taskPhase.'+phase))}</option>`).join('')}</select></label>`;

@@ -23,3 +23,9 @@ function groupStatusCounts(ui:KanbanPresentation,item:KanbanItemSummary):string 
     const fields=[['taskPhase.running',progress.inProgress],['taskPhase.waiting-input',progress.waitingInput],['taskPhase.error',progress.errors],['review',progress.review],['taskPhase.paused',progress.paused],['waiting',progress.waiting]] as const;
     return `<small class="kanban__group-counts">${fields.filter(([,count])=>(count??0)>0).map(([key,count])=>escapeHTML(ui.text(key))+' '+count).join(' · ')}</small>`;
 }
+
+/** Compact local wall time; the caller supplies a full timestamp tooltip. */
+export function compactActivityTime(value:number):string {
+    const at=new Date(value),today=at.toDateString()===new Date().toDateString();
+    return new Intl.DateTimeFormat(undefined,{...(today?{}:{month:'2-digit',day:'2-digit'}),hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(at);
+}

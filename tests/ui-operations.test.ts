@@ -29,7 +29,26 @@ it('submits an original-session analysis from the UI and opens that same Session
     const f = await fixture(); f.editor.querySelector<HTMLButtonElement>('[data-operation=analyze] button')!.click();
     await vi.waitFor(() => expect(f.service.runItemOperation).toHaveBeenCalledOnce());
     expect(f.service.runItemOperation).toHaveBeenCalledWith('work', expect.objectContaining({itemId: 'one', action: 'analyze', expectedRevision: 'revision', operationId: expect.any(String)}));
-    expect(f.openSession).toHaveBeenCalledWith('/native/original'); expect(f.editor.querySelector('[data-operation-id=analyze]')?.textContent).toContain('operationState.running');
+    expect(f.openSession).toHaveBeenCalledWith('/native/original'); expect(f.editor.querySelector('[data-operation-id=analyze] [role=img]')?.getAttribute('aria-label')).toBe('operationState.running');
+});
+it('offers immediate original receipt reconciliation and session recovery while execution remains disabled',async()=>{
+    const f=await fixture(true);
+    f.setState({revision:'recovery-revision',operations:[{id:'merge',label:'Merge',state:'unknown',enabled:false,sessionId:'/native/original',runId:'original-merge',
+        fields:[{id:'conflict',label:'Conflict',choices:[{id:'keep',label:'Keep'}]}],confirmation:'Approve merge',
+        recovery:{runId:'original-merge',label:'Check original',reason:'Original result missing',prompt:'Inspect original-merge; do not repeat the merge.'}}]});
+    f.editor.querySelector<HTMLButtonElement>('[data-action=refresh-item-operations]')!.click();
+    await vi.waitFor(()=>expect(f.editor.querySelector('[data-form=item-operation-reconcile]')).not.toBeNull());
+    expect(f.editor.querySelector('[data-form=item-operation]')).toBeNull();
+    expect(f.editor.querySelector('[data-operation-recovery]')?.textContent).toContain('Original result missing');
+    expect(f.editor.querySelector<HTMLElement>('[data-operation-recovery] [data-copy]')?.dataset.copy).toContain('original-merge');
+    f.editor.querySelector<HTMLButtonElement>('[data-form=item-operation-reconcile] button')!.click();
+    await vi.waitFor(()=>expect(f.service.runItemOperation).toHaveBeenCalledOnce());
+    expect(f.service.runItemOperation).toHaveBeenCalledWith('work',expect.objectContaining({action:'merge',expectedRevision:'recovery-revision',confirmed:false,
+        reconcile:{runId:'original-merge'},selections:{}}));
+    expect(f.openSession).not.toHaveBeenCalled();
+    await vi.waitFor(()=>expect(f.editor.hasAttribute('aria-busy')).toBe(false));
+    f.editor.querySelector<HTMLButtonElement>('[data-operation-session] [data-session]')!.click();
+    await vi.waitFor(()=>expect(f.openSession).toHaveBeenCalledWith('/native/original'));
 });
 it('routes equal action names to the selected plugin and keeps its own revision and label',async()=>{
  const f=await fixture();
@@ -41,24 +60,24 @@ it('routes equal action names to the selected plugin and keeps its own revision 
  expect(f.service.runItemOperation).toHaveBeenCalledWith('work',expect.objectContaining({pluginId:'inventory',action:'publish',expectedRevision:'inventory-revision'}));
  expect(f.editor.textContent).toContain('documents publish');
 });
-it('places the current delivery action in participation beside its Session and advances it from backend state',async()=>{
+it('shows delivery actions directly beside their Sessions and updates readiness from backend state',async()=>{
     const f=await fixture(true),overview=f.editor.querySelector('.kanban__item-overview')!;
     const participation=f.editor.querySelector('[data-participation=execution]')!,slot=participation.querySelector('[data-review-operations]')!;
     expect(overview.compareDocumentPosition(participation)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(f.editor.querySelectorAll('[data-item-operations]')).toHaveLength(1);
     expect(overview.textContent).not.toContain('reviewNext');
-    expect(slot.querySelector('[data-current-operation] [data-operation=analyze]')).not.toBeNull();
-    expect(slot.firstElementChild?.hasAttribute('data-current-operation')).toBe(true);
-    expect(slot.querySelector<HTMLDetailsElement>('[data-operation-history]')!.open).toBe(false);
+    expect(slot.querySelector('[data-operation=analyze]')).not.toBeNull();
+    expect(slot.querySelector('[data-operation-history]')).toBeNull();
+    expect(slot.querySelector('[data-operation-id] > details')).toBeNull();
     expect(f.service.itemOperations).toHaveBeenCalledOnce();
     f.setState({revision:'next',operations:[{id:'analyze',label:'Analyze',state:'succeeded',enabled:true},
         {id:'merge',label:'Merge',state:'waiting-confirmation',enabled:true,dependsOn:['analyze'],confirmation:'Confirm merge'}]});
     f.editor.querySelector<HTMLButtonElement>('[data-action=refresh-item-operations]')!.click();
-    await vi.waitFor(()=>expect(slot.querySelector('[data-current-operation] [data-operation=merge]')).not.toBeNull());
+    await vi.waitFor(()=>expect(slot.querySelector('[data-operation=merge]')).not.toBeNull());
     expect(slot.querySelectorAll('[data-operation=merge]')).toHaveLength(1);
-    expect(slot.querySelectorAll('[data-current-operation] [data-operation-id]')).toHaveLength(1);
-    expect(slot.querySelector('[data-current-operation] [name=confirmed]')).not.toBeNull();
-    expect(slot.querySelector('[data-operation-history] [data-operation=analyze]')).not.toBeNull();
+    expect(slot.querySelectorAll('[data-operation-id]')).toHaveLength(2);
+    expect(slot.querySelector('[data-operation-id=merge] [name=confirmed]')).not.toBeNull();
+    expect(slot.querySelector('[data-operation=analyze]')).not.toBeNull();
     expect(f.service.runItemOperation).not.toHaveBeenCalled();
 });
 it('keeps an in-flight operation visible and never promotes a disabled successor to an executable action',async()=>{
@@ -66,8 +85,8 @@ it('keeps an in-flight operation visible and never promotes a disabled successor
     f.setState({revision:'pending',operations:[{id:'build',label:'Build',state:'unknown',enabled:false,hideRun:true},
         {id:'deploy',label:'Replace',state:'unavailable',enabled:false}]});
     f.editor.querySelector<HTMLButtonElement>('[data-action=refresh-item-operations]')!.click();
-    await vi.waitFor(()=>expect(f.editor.querySelector('[data-current-operation] [data-operation-id=build]')).not.toBeNull());
-    expect(f.editor.querySelector('[data-current-operation] [data-form=item-operation]')).toBeNull();
+    await vi.waitFor(()=>expect(f.editor.querySelector('[data-operation-id=build]')).not.toBeNull());
+    expect(f.editor.querySelector('[data-operation-id=build] [data-form=item-operation]')).toBeNull();
     expect(f.editor.querySelector<HTMLButtonElement>('[data-operation=deploy] button')!.disabled).toBe(true);
     expect(f.service.runItemOperation).not.toHaveBeenCalled();
 });
@@ -147,7 +166,7 @@ it('confirms cancellation for the exact run and shows cancelling without cancell
  expect(f.editor.querySelector<HTMLButtonElement>('[data-form=item-operation-cancel] button')!.disabled).toBe(true);
 });
 
-it('groups dependency chains separately and expands only actionable or unsettled steps',async()=>{
+it('shows dependency chains as direct rows without granting unavailable steps',async()=>{
  const f=await fixture();f.setState({revision:'steps',operations:[
  {id:'accept',label:'Accept',state:'unavailable',enabled:false,dependsOn:['deploy']},
  {id:'merge',label:'Merge',state:'unavailable',enabled:false,dependsOn:['analyze']},
@@ -157,8 +176,9 @@ it('groups dependency chains separately and expands only actionable or unsettled
  f.editor.querySelector<HTMLButtonElement>('[data-action=refresh-item-operations]')!.click();
  await vi.waitFor(()=>expect(f.editor.querySelector('[data-operation-group="build,deploy,accept"]')).not.toBeNull());
  expect(f.editor.querySelector('[data-operation-group="analyze,merge"]')).not.toBeNull();
- const details=(id:string)=>f.editor.querySelector<HTMLDetailsElement>('[data-operation-id='+id+'] > details')!;
- expect(details('build').open).toBe(false);expect(details('accept').open).toBe(false);expect(details('deploy').open).toBe(true);expect(details('analyze').open).toBe(true);
+ expect(f.editor.querySelectorAll('[data-operation-id] > details')).toHaveLength(0);
+ expect(f.editor.querySelector<HTMLButtonElement>('[data-operation=accept] button')!.disabled).toBe(true);
+ expect(f.editor.querySelector<HTMLButtonElement>('[data-operation=deploy] button')!.disabled).toBe(false);
 });
 
 it('explains a proven workspace admission rejection as not started and permits explicit retry',async()=>{
@@ -205,20 +225,22 @@ it('keeps each repository action, revision and related Session on its own manage
  await vi.waitFor(()=>expect(f.editor.querySelectorAll('[data-operation-scope]')).toHaveLength(2));
  const second=f.editor.querySelector<HTMLElement>('[data-operation-scope=repo-b]')!;
  const link=second.querySelector('[data-session]')??second.querySelector('[data-action=open-session]');
- expect(link).not.toBeNull();expect(link!.compareDocumentPosition(second.querySelector('pre')!)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+ expect(link).not.toBeNull();expect(second.querySelector('.kanban__operation-launch strong')?.getAttribute('title')).toContain('Long analysis');
  second.querySelector<HTMLButtonElement>('[data-operation=analyze] button')!.click();
  await vi.waitFor(()=>expect(f.service.runItemOperation).toHaveBeenCalledOnce());
  expect(f.service.runItemOperation).toHaveBeenCalledWith('work',expect.objectContaining({itemId:'one',scopeId:'repo-b',expectedRevision:'repo-b-revision',action:'analyze'}));
  expect(f.openSession).toHaveBeenCalledWith('/native/repo-b');
 });
 
-it('renders execution in a linked session and puts confirmation before the long analysis',async()=>{
+it('keeps explicit confirmation visible and puts long analysis in contextual hover',async()=>{
  const {itemOperationsView}=await import('../src/operations'),root=document.createElement('div');
  root.innerHTML=itemOperationsView({text:key=>({operationSession:'在 {session} 中执行',operationSessionLink:'会话'}[key]??key),icons:{}} as any,{revision:'r',operations:[{id:'merge',label:'Merge',enabled:true,state:'waiting-confirmation',confirmation:'Confirm',sessionId:'original',statusText:'No conflicts; not merged',summary:'Long report'}]},()=>'/session/original');
- const action=root.querySelector('[data-operation-session]')!;expect(action.textContent).toBe('在 会话 中执行');expect(action.querySelector('a')?.textContent).toBe('会话');
+ const action=root.querySelector('[data-operation-session]')!;expect(action.textContent).toBe('enterSession');expect(action.querySelector('a')?.textContent).toBe('enterSession');
  expect(action.querySelector('a')?.getAttribute('href')).toBe('/session/original');
- expect(root.querySelector('form')!.compareDocumentPosition(root.querySelector('pre')!)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
- expect(root.querySelector('[data-operation-status]')?.textContent).toContain('not merged');
+ expect(root.querySelector<HTMLInputElement>('[name=confirmed]')?.required).toBe(true);
+ expect(root.querySelector('.kanban__operation-launch strong')?.getAttribute('title')).toContain('Long report');
+ expect(root.querySelector('.kanban__operation-launch strong')?.getAttribute('title')).toContain('not merged');
+ expect(root.querySelector('pre')).toBeNull();
 });
 it('clears old conflict choices and approval and reloads the scope after source or target invalidation',async()=>{
  const f=await fixture(),form=f.editor.querySelector<HTMLFormElement>('[data-operation=merge]')!;
@@ -240,15 +262,55 @@ it('keeps successful execution handoff quiet and links its actual management tas
  expect(root.textContent).not.toContain('automaticCompletion');expect(root.textContent).not.toContain('operationsTitle');
 });
 
-it('keeps unavailable management steps in folded history and omits redundant automatic confirmations',async()=>{
+it('shows unavailable management steps directly and omits redundant automatic confirmations',async()=>{
  const {itemOperationsView}=await import('../src/operations'),ui={text:(key:string)=>key,icons:{more:'',close:'',refreshView:''}},root=document.createElement('div');
  const operation={id:'accept',label:'Accept',state:'unavailable' as const,enabled:false,confirmation:'Do not ask before ready'};
  root.innerHTML=itemOperationsView(ui,{revision:'r',operations:[operation]},undefined,true);
- expect(root.querySelector('[data-current-operation]')).toBeNull();expect(root.querySelector<HTMLDetailsElement>('[data-operation-history]')?.open).toBe(false);
+ expect(root.querySelector('[data-operation-history]')).toBeNull();expect(root.querySelector('[data-operation-id=accept]')).not.toBeNull();
  root.innerHTML=itemOperationsView(ui,{revision:'r',operations:[{...operation,id:'build',configurable:true}]},undefined,true);
- expect(root.querySelector('[data-current-operation] [data-form=operation-binding]')).not.toBeNull();
+ expect(root.querySelector('[data-form=operation-binding]')).not.toBeNull();
  root.innerHTML=itemOperationsView(ui,{revision:'r',operations:[{...operation,state:'waiting-confirmation',enabled:true}],automatic:{state:'running',stage:'accept'}},undefined,true);
- expect(root.querySelector('[data-current-operation]')).not.toBeNull();expect(root.querySelector('[name=confirmed]')).toBeNull();
+ expect(root.querySelector('[data-operation-id=accept]')).not.toBeNull();expect(root.querySelector('[name=confirmed]')).toBeNull();
  root.innerHTML=itemOperationsView(ui,{revision:'r',operations:[{...operation,state:'waiting-confirmation',enabled:true,fields:[{id:'overlap',label:'Conflicting behavior',choices:[{id:'retain',label:'Retain'}]}]}],automatic:{state:'blocked',stage:'merge',code:'OPERATION_SELECTION_REQUIRED'}},undefined,true);
  expect(root.querySelector('[name=confirmed]')).not.toBeNull();
+});
+
+it('shows scope contributors on one heading and direct operation rows with contextual reasons',async()=>{
+ const {itemOperationsView}=await import('../src/operations'),root=document.createElement('div');
+ const ui={text:(key:string)=>key,icons:{run:'<svg></svg>',refreshView:'<svg></svg>',more:'<svg></svg>',close:''}};
+ root.innerHTML=itemOperationsView(ui,{revision:'root',operations:[],scopes:[{id:'repo',label:'cx1',contributors:[{itemId:'source',title:'Implementation'}],view:{revision:'scope-version',operations:[
+  {id:'build',label:'Build',state:'unavailable',enabled:false,reason:'Wait for execution'},
+  {id:'deploy',label:'Replace',state:'ready',enabled:true,sessionId:'native'}]}}]},id=>'#/session/'+id);
+ expect(root.querySelector('.kanban__scope-heading')?.textContent).toContain('cx1Implementation');
+ expect(root.querySelector('.kanban__scope-heading [data-action=refresh-item-operations]')?.getAttribute('title')).toBe('operationRefresh');
+ expect(root.querySelector('[data-operation-scopes],[data-operation-history],[data-operation-id] > details')).toBeNull();
+ expect(root.querySelector('[data-operation=build] button')?.getAttribute('disabled')).not.toBeNull();
+ expect(root.querySelector('[data-operation-id=build] [role=img]')?.getAttribute('title')).toContain('Wait for execution');
+ expect(root.textContent).not.toContain('Wait for execution');
+ expect(root.querySelector('[data-operation-id=deploy] [data-session]')?.getAttribute('data-session')).toBe('native');
+ expect(root.querySelectorAll('[data-action=refresh-item-operations]')).toHaveLength(1);
+});
+it('does not discard unsaved choices or execute anything through the status reload control',async()=>{
+ const f=await fixture(),select=f.editor.querySelector<HTMLSelectElement>('[name=choice-confirmed]')!;
+ select.value='combine';select.dispatchEvent(new Event('input',{bubbles:true}));
+ const reads=vi.mocked(f.service.itemOperations!).mock.calls.length;
+ f.editor.querySelector<HTMLButtonElement>('[data-action=refresh-item-operations]')!.click();
+ await vi.waitFor(()=>expect(f.editor.querySelector('[data-panel-error]')?.textContent).toContain('unsaved'));
+ expect(f.service.itemOperations).toHaveBeenCalledTimes(reads);expect(f.service.runItemOperation).not.toHaveBeenCalled();
+ expect(f.editor.querySelector('[name=choice-confirmed]')).toBe(select);expect(select.value).toBe('combine');
+});
+
+it('offers stopping dependencies and not-required completion as separate explicit decisions',async()=>{
+ const f=await fixture();f.setState({revision:'stop-or-waive',operations:[{id:'build',label:'Build',state:'running',enabled:false,hideRun:true,
+  cancel:{runId:'original-build',enabled:true,affected:[{id:'build',label:'Build'},{id:'deploy',label:'Replace'}]},skip:{affected:[{id:'build',label:'Build'},{id:'deploy',label:'Replace'}]}}]});
+ f.editor.querySelector<HTMLButtonElement>('[data-action=refresh-item-operations]')!.click();
+ await vi.waitFor(()=>expect(f.editor.querySelector('[data-action=operation-cancel-open]')).not.toBeNull());
+ const cancel=f.editor.querySelector<HTMLElement>('[data-operation-cancel-panel]')!,skip=f.editor.querySelector<HTMLElement>('[data-operation-skip-panel]')!;
+ expect(cancel.hidden).toBe(true);expect(skip.hidden).toBe(true);
+ f.editor.querySelector<HTMLButtonElement>('[data-action=operation-cancel-open]')!.click();await vi.waitFor(()=>expect(cancel.hidden).toBe(false));
+ expect(cancel.textContent).toContain('operationCancelSkipQuestion');expect(cancel.textContent).toContain('Replace');
+ await vi.waitFor(()=>expect(f.editor.hasAttribute('aria-busy')).toBe(false));
+ cancel.querySelector<HTMLButtonElement>('[data-action=operation-skip-open]')!.click();await vi.waitFor(()=>expect(skip.hidden).toBe(false));
+ expect(cancel.hidden).toBe(true);expect(skip.querySelector<HTMLTextAreaElement>('[name=skip-reason]')?.required).toBe(true);
+ expect(skip.querySelector<HTMLInputElement>('[name=confirmed]')?.required).toBe(true);expect(f.service.runItemOperation).not.toHaveBeenCalled();
 });

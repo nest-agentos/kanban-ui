@@ -6,7 +6,8 @@ export interface KanbanPresentation {
     resourceLabel?(reference:KanbanExternalReference,resources?:readonly import('@nestos/kanban/contracts').KanbanRecordResource[]):string|undefined;
     resourceOrder?(reference:KanbanExternalReference,references:readonly KanbanExternalReference[]):number;
     text(key: string, values?: Record<string, string | number>): string;
-    icons: {refreshView: string; more: string; close: string; back?: string; copy?: string; link?: string; archive?: string; delete?: string; run?: string; pause?: string; resume?: string; fix?: string; edit?: string};
+    icons: {refreshView: string; more: string; close: string; back?: string; copy?: string; link?: string; archive?: string; delete?: string; run?: string; pause?: string; resume?: string; fix?: string; edit?: string; clock?: string; skip?: string};
+    statusIcons?: Partial<Record<import('@nestos/kanban/contracts').KanbanTaskProjection['phase'], string>>;
     log?(event: {operationId: string; stage: string; result: 'success' | 'failure'; code?: string; count?: number; errorName?: string; source?: string; durationMs: number}): void;
     referenceUrl?(path: string): string;
 }
@@ -22,6 +23,7 @@ export interface KanbanUIOptions {
     presentation: KanbanPresentation;
     selected(path: string): void;
     openSession(id: string): Promise<void>;
+    openSessionInteraction?(id:string,signal?:AbortSignal):Promise<void>;
     sessionUrl?(id: string): string;
     referenceLink?(reference: KanbanExternalReference): Promise<{href: string; label: string; sessionId?: string} | undefined>;
     activated?(): void;

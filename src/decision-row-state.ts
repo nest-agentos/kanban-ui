@@ -1,6 +1,6 @@
 import type {KanbanRecordProgress} from '@nestos/kanban/contracts';
 import type {DecisionTableRow} from './decision-table-data';
-import {recordAttentionFingerprint} from '@nestos/kanban/contracts';
+import {recordAttentionFingerprint,conversationAttentionFingerprint} from '@nestos/kanban/contracts';
 
 /** Conversation progress supplements business facts and never proves delivery completion. */
 export function decisionRowState(row:DecisionTableRow):KanbanRecordProgress {
@@ -15,6 +15,7 @@ export function decisionRowState(row:DecisionTableRow):KanbanRecordProgress {
         return {...progress,lastActivityAt};
     }
     const state=conversation!.state;
+    if(conversation!.unavailable)return {state:'failed',reason:conversation!.unavailable.code,lastActivityAt};
     if(state==='error')return {state:'failed',reason:conversation!.code,lastActivityAt};
     if(state==='cancelled'||state==='cancelling')return {state,lastActivityAt};
     if(state==='draft')return {state:'needs-action',reason:'confirm-decision',lastActivityAt};
@@ -23,6 +24,7 @@ export function decisionRowState(row:DecisionTableRow):KanbanRecordProgress {
     return {state:'draft',lastActivityAt};
 }
 export function decisionRowPriority(row:DecisionTableRow):number {
+    if(row.kind==='conversation'&&row.value.attentionDismissal?.fingerprint===conversationAttentionFingerprint(row.value))return 1;
     if(row.kind==='record'&&row.value.archivedAt!==undefined)return 2;
     if(row.kind==='record'&&row.value.attentionDismissal&&row.value.attentionDismissal.fingerprint===recordAttentionFingerprint(row.value,row.conversations??(row.conversation?[row.conversation]:[])))return 1;
     return ['needs-action','failed','checking'].includes(decisionRowState(row).state)?0:1;

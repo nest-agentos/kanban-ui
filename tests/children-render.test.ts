@@ -38,3 +38,14 @@ it('keeps frozen group details stable for runtime-only revisions but refreshes r
  expect(sameGroupDetails(previous,{...previous,control:{action:'pause',state:'paused'}})).toBe(false);
  expect(sameGroupDetails(previous,{...previous,status:'completed'})).toBe(false);
 });
+
+it('uses real activity timestamps and exposes status without duplicating routine state labels',()=>{
+ const root=document.createElement('section');root.innerHTML=render([{...item('active',99,'Running task'),updatedAt:999999,
+  execution:{sessionId:'native',resourceId:'/native/task',lastActivityAt:1000,state:'running'},task:{phase:'running',actions:[]}}]);
+ const row=root.querySelector('[data-child-id=active]')!;
+ expect(row.querySelector('[role=img]')?.getAttribute('aria-label')).toBe('taskPhase.running');
+ expect(row.querySelector('time')?.getAttribute('datetime')).toBe(new Date(1000).toISOString());
+ expect(row.querySelector('a,button[data-session]')?.getAttribute('data-session')).toBe('/native/task');
+ expect(row.querySelector('.kanban__child-diagnostic')?.textContent).toBe('');
+ expect(row.querySelector('.kanban__item-reference')?.textContent).toBe('KBT-2-99');
+});

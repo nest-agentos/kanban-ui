@@ -233,7 +233,8 @@ it('does not read history until expanded and keeps history at the bottom', async
     const f = await fixture();
     const events = vi.spyOn(f.service, 'events'), records = vi.spyOn(f.service, 'records');
     await f.mount();
-    expect(events).not.toHaveBeenCalled(); expect(records).not.toHaveBeenCalled();
+    expect(events).toHaveBeenCalledOnce(); expect(records).not.toHaveBeenCalled();
+    expect(f.editor.querySelector('[data-item-comments]')?.tagName).toBe('DIV');
     const history = f.editor.querySelector<HTMLDetailsElement>('[data-item-history]')!;
     expect(history.open).toBe(false);
     history.open = true; history.dispatchEvent(new Event('toggle'));

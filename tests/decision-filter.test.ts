@@ -48,6 +48,31 @@ it('changes the complete decision order, retains project filtering and restores 
  expect(f.editor.querySelectorAll('[data-record]')).toHaveLength(2);
  const next=await fixture();expect(next.editor.querySelector('th:nth-child(6)')?.getAttribute('aria-sort')).toBe('ascending');
 });
+it('sorts displayed project names in both directions and keeps the selected filter',async()=>{
+ const f=await fixture();
+ f.catalog.mockImplementation(async()=>[{reference:reference('one'),label:'Project 10',group:'cell'},{reference:reference('two'),label:'Project 2',group:'cell'}]);
+ f.editor.querySelector<HTMLButtonElement>('[data-titlebar-action][data-action=refresh]')!.click();await idle(f.editor);
+ const order=()=>[...f.editor.querySelectorAll('[data-record]')].map(row=>row.getAttribute('data-record'));
+ f.editor.querySelector<HTMLButtonElement>('[data-sort=project-desc]')!.click();await idle(f.editor);
+ expect(order()).toEqual(['shared','only-one','only-two']);
+ expect(f.editor.querySelector('th:nth-child(2)')?.getAttribute('aria-sort')).toBe('descending');
+ f.editor.querySelector<HTMLButtonElement>('[data-sort=project-asc]')!.click();await idle(f.editor);
+ expect(order()).toEqual(['only-two','only-one','shared']);
+ await filter(f,'two');expect(order()).toEqual(['only-two','shared']);
+ expect(f.editor.querySelector('th:nth-child(2)')?.getAttribute('aria-sort')).toBe('ascending');
+ const next=await fixture();expect(next.editor.querySelector('th:nth-child(2)')?.getAttribute('aria-sort')).toBe('ascending');
+});
+it('sorts overall progress in both directions without changing attention filtering',async()=>{
+ const f=await fixture();
+ await f.service.execute('b',{operationId:'reject',expectedRevision:(await f.service.read('b')).revision,command:{type:'review-record',recordId:'only-two',accept:false}});
+ await f.view.openResource('/board/b/@decision');
+ const order=()=>[...f.editor.querySelectorAll('[data-decision-row]')].map(row=>row.getAttribute('data-decision-state'));
+ f.editor.querySelector<HTMLButtonElement>('[data-sort=progress-desc]')!.click();await idle(f.editor);
+ expect(order()).toEqual(['rejected','needs-action','needs-action']);
+ f.editor.querySelector<HTMLButtonElement>('[data-sort=progress-asc]')!.click();await idle(f.editor);
+ expect(order()).toEqual(['needs-action','needs-action','rejected']);
+ expect(f.editor.querySelector('th:nth-child(3)')?.getAttribute('aria-sort')).toBe('ascending');
+});
 it('keeps sorting usable when preference storage is unavailable',async()=>{
  vi.spyOn(preferences,'getItem').mockImplementation(()=>{throw new DOMException('PRIVATE_DETAIL','SecurityError');});
  vi.spyOn(preferences,'setItem').mockImplementation(()=>{throw new DOMException('PRIVATE_DETAIL','SecurityError');});
@@ -209,4 +234,34 @@ it('opens the existing management session directly without a competing coordinat
  expect(f.editor.querySelector('[data-action=open-task-coordination]')).toBeNull();
  (f.editor.querySelector('[data-session="/native/manager"]') as HTMLElement).click();await idle(f.editor);
  expect(f.openSession).toHaveBeenCalledWith('/native/manager');expect(open).not.toHaveBeenCalled();
+});
+
+it('gives discussion reminders their own acknowledgement and never clears them just by opening a Session',async()=>{
+ const {conversationAttentionFingerprint}=await import('@nestos/kanban/contracts'),f=await fixture();
+ const discussion:any={id:'unconfirmed',boardId:'b',state:'error',code:'OLD_ERROR',createdAt:1,resourceId:'/native/unconfirmed',sessionId:'native'};
+ const control=vi.fn(async(_board,request)=>{discussion.attentionDismissal={fingerprint:request.fingerprint,operationId:request.operationId,at:1};});
+ Object.assign(f.service,{recordConversations:async()=>[structuredClone(discussion)],controlRecordConversation:control});
+ await f.view.openResource('/board/b/@decision');
+ const row=()=>f.editor.querySelector('[data-conversation-id=unconfirmed]')!;
+ expect(row().querySelector('[data-action=dismiss-conversation-attention]')).not.toBeNull();
+ row().querySelector<HTMLButtonElement>('[data-session]')!.click();await idle(f.editor);
+ expect(f.openSession).toHaveBeenCalledWith('/native/unconfirmed');expect(control).not.toHaveBeenCalled();
+ expect(row().querySelector('[data-decision-attention]')).not.toBeNull();
+ row().querySelector<HTMLButtonElement>('[data-action=dismiss-conversation-attention]')!.click();
+ await vi.waitFor(()=>expect(control).toHaveBeenCalledWith('b',expect.objectContaining({conversationId:'unconfirmed',action:'dismiss-attention',fingerprint:conversationAttentionFingerprint(discussion)})));
+ await idle(f.editor);expect(row().querySelector('[data-decision-attention]')).toBeNull();expect(discussion.state).toBe('error');
+ discussion.code='NEW_ERROR';await f.view.openResource('/board/b/@decision');
+ expect(row().querySelector('[data-decision-attention]')).not.toBeNull();
+});
+
+it('offers retaining an unavailable discussion without cancelling an item or changing its attention',async()=>{
+ const f=await fixture(),control=vi.fn();
+ Object.assign(f.service,{controlRecordConversation:control,recordConversations:vi.fn(async()=>[{id:'orphan',boardId:'b',state:'error',createdAt:1,resourceId:'/missing/session',unavailable:{kind:'project',code:'DECISION_CONVERSATION_PROJECT_MISSING',cleanupAllowed:true}}])});
+ await f.view.openResource('/board/b/@decision');
+ f.editor.querySelector<HTMLButtonElement>('[data-action=cleanup-conversation-reference]')!.click();
+ await vi.waitFor(()=>expect(document.querySelector('[role=dialog]')).not.toBeNull());
+ const cancel=document.querySelector<HTMLButtonElement>('.settings-modal-cancel')!;
+ expect(cancel.textContent).toBe('keepConversationReference');cancel.click();
+ await idle(f.editor);expect(control).not.toHaveBeenCalled();
+ expect(f.editor.querySelector('[data-conversation-id=orphan] [data-decision-attention]')).not.toBeNull();
 });

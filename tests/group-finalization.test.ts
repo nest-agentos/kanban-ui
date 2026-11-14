@@ -18,7 +18,7 @@ async function fixture(){
  return {editor,view,workResources,itemOperations,navigate,cleanup};
 }
 it('shows blocked workspace finalization independently of a completed task without acceptance buttons or expanded historical text',async()=>{
- const f=await fixture(),result=f.editor.querySelector('[data-group-result]')!,finalization=f.editor.querySelector('[data-group-finalization]')!;
+ const f=await fixture(),result=f.editor.querySelector('[data-children]')!,finalization=f.editor.querySelector('[data-group-finalization]')!;
  expect(f.editor.querySelector('[data-participation=coordination] [data-children-progress]')).not.toBeNull();expect(finalization.querySelector('table')).not.toBeNull();
  expect(f.workResources).toHaveBeenCalledExactlyOnceWith('b','group',{inspect:false});
  expect(finalization.querySelector('details[data-work-resources]')).toBeNull();
@@ -26,7 +26,7 @@ it('shows blocked workspace finalization independently of a completed task witho
  expect(finalization.querySelector<HTMLButtonElement>('[data-work-resource=unknown] [data-action=cleanup-work-resource]')!.disabled).toBe(true);
  expect(finalization.querySelector<HTMLButtonElement>('[data-work-resource=ready] [data-action=cleanup-work-resource]')!.disabled).toBe(false);
  expect(f.editor.querySelector('[data-operation=accept]')).toBeNull();expect(result.querySelector('[data-item=child]')).toBeNull();
- expect(result.querySelector('details')?.open).toBe(false);
+ expect(result.querySelector('details')).toBeNull();
  expect(finalization.querySelector('[data-action=open-task-communication]')).not.toBeNull();
 });
 it('routes another owners worktree to its actual task and rechecks conditions without creating or cleaning a resource',async()=>{

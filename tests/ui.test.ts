@@ -129,7 +129,7 @@ it('lists children on a feature, prefills its parent when creating work, and ope
     await f.service.execute(board.id, {operationId: 'feature', expectedRevision: board.revision, command: {type: 'create-item',
         item: {id: 'feature', title: 'Cloze modes', responsibility: 'Support modes', acceptance: 'Verified'}, planning: {kind: 'feature', priority: 2, dependencies: [], references: []}}});
     await f.view.openResource('/board/hierarchy/feature');
-    await vi.waitFor(() => expect(f.root.querySelector('[data-children]')?.textContent).toContain('one:children (0)'));
+    await vi.waitFor(() => expect(f.root.querySelector('[data-children-list]')?.children).toHaveLength(0));
     await click(f.root, '[data-action=new-child]');
     expect(new FormData(f.root.querySelector('[data-form=item]')!).get('parentId')).toBe('feature');
     expect(new FormData(f.root.querySelector('[data-form=item]')!).get('kind')).toBe('task');
@@ -315,14 +315,15 @@ it('puts resume and restart controls on the decision and keeps current sessions 
     const link=decisionContinue(presentation('decision'),[{resourceId:'/native/original',sessionId:'original',state:'waiting-input'}] as never,id=>'#/session/'+id);
     root.innerHTML=link;expect(root.querySelector('a[data-session="/native/original"]')?.textContent).toBe('decision:continueClarification');
 });
-it('shows actionable tab counts and subtask status totals without treating session completion as task acceptance',async()=>{
+it('shows actionable tab counts and aggregate progress without duplicate subtask status totals',async()=>{
     const {contextTabs}=await import('../src/view');const {childrenProgressView}=await import('../src/children');
     const root=document.createElement('div');root.innerHTML=contextTabs(presentation('attention'),'decision',{decision:2,board:1,log:0});
     expect(root.querySelector('[data-context-count=decision]')?.textContent).toBe('2');
     expect(root.querySelector<HTMLElement>('[data-context-count=log]')?.hidden).toBe(true);
     root.innerHTML=childrenProgressView(presentation('progress'),{total:3,items:[],progress:{total:3,completed:1,waitingInput:1,errors:0,review:1,inProgress:0,cancelled:0,paused:0,waiting:0}} as never);
     expect(root.querySelector('progress')?.value).toBe(1);
-    expect(root.querySelector('.kanban__children-progress')?.textContent).toContain('progress:taskPhase.waiting-input 1');
+    expect(root.querySelector('.kanban__children-progress progress')?.getAttribute('max')).toBe('3');
+    expect(root.querySelector('.kanban__group-attention')).toBeNull();
 });
 it('orders task identity, state, execution and work content and gives groups no execution controls',async()=>{
     const {detailView}=await import('../src/forms');
@@ -339,14 +340,14 @@ it('orders task identity, state, execution and work content and gives groups no 
     root.innerHTML=detailView(presentation('layout'),board,{...item,planning:{...(item as any).planning,execution:'children'}} as never,undefined,false,[],false,undefined,false,undefined,true);
     expect(root.querySelector('[data-action=task-fix]')).not.toBeNull();expect(root.querySelector('[data-action=task-run]')).toBeNull();
 });
-it('links task group attention to the affected task and original execution session',async()=>{
+it('keeps aggregate progress separate from child navigation and board summary counts',async()=>{
     const {childrenProgressView}=await import('../src/children');
     const {itemMetadata}=await import('../src/item-summary');
     const root=document.createElement('div');
     root.innerHTML=childrenProgressView(presentation('events'),{items:[],attentionItems:[{id:'child',number:17,title:'Shared directory',task:{phase:'unknown',reason:'REVISION_CONFLICT'},execution:{sessionId:'native',resourceId:'/native/original'}}],progress:{completed:0,total:5,errors:1,waiting:4}} as never,id=>'#/session/'+id);
-    expect(root.querySelector('.kanban__group-attention [data-item=child]')?.textContent).toContain('#17');
-    expect(root.querySelector('a[data-session="/native/original"]')).not.toBeNull();
-    expect(root.textContent).toContain('events:waiting 4');
+    expect(root.querySelector('progress')?.getAttribute('max')).toBe('5');
+    expect(root.querySelector('.kanban__group-attention')).toBeNull();
+    expect(root.querySelector('progress')?.getAttribute('value')).toBe('0');
     root.innerHTML=itemMetadata(presentation('events'),{id:'group',planning:{execution:'children',priority:2},progress:{total:5,completed:0,errors:1,waiting:4,inProgress:0}} as never);
     expect(root.querySelector('.kanban__group-counts')?.textContent).toContain('events:waiting 4');
     expect(root.textContent).not.toContain('events:unassigned');
@@ -357,11 +358,11 @@ it('offers explicit build-time replacement consent, rebuild and a retry only aft
     const build={id:'build',label:'Build',state:'succeeded' as const,enabled:true,runLabel:'Rebuild',followUp:{action:'deploy',label:'Auto replace',confirmation:'Allow a brief interruption'}};
     const deploy={id:'deploy',label:'Replace',state:'running' as const,enabled:false,hideRun:true};
     root.innerHTML=itemOperationsView(presentation('operations'),{revision:'v1',operations:[build,deploy]});
-    expect(root.querySelector<HTMLButtonElement>('[data-operation="build"] button')?.textContent).toBe('Rebuild');
+    expect(root.querySelector<HTMLButtonElement>('[data-operation="build"] button')?.getAttribute('aria-label')).toBe('Rebuild');
     expect(root.querySelector<HTMLInputElement>('[name="follow-up"]')?.checked).toBe(false);
     expect(root.querySelector('[data-operation="deploy"]')).toBeNull();
     root.innerHTML=itemOperationsView(presentation('operations'),{revision:'v2',operations:[build,{...deploy,state:'failed',enabled:true,hideRun:false,confirmation:'Confirm replacement'}]});
-    expect(root.querySelector('[data-operation="deploy"] button')?.textContent).toBe('Replace');
+    expect(root.querySelector('[data-operation="deploy"] button')?.getAttribute('aria-label')).toBe('Replace');
     expect(root.querySelector('[data-operation="deploy"] [name="confirmed"]')).not.toBeNull();
 });
 it('shows automatic completion consent on decisions and a persistent badge in their list',async()=>{
@@ -426,6 +427,6 @@ it('shows waived settlement and blocks the automatic summary when a step is unkn
     root.innerHTML = taskStatus(ui, {phase: 'completed', completion: 'waived', actions: []});
     expect(root.textContent).toContain('state:completionOutcome.waived');
     root.innerHTML = itemOperationsView(ui, {automatic: {state: 'completed', stage: 'completed'}, operations: [{id: 'merge', label: 'Merge', state: 'unknown', enabled: false}], waiverHistory: []} as never);
-    expect(root.querySelector('.kanban__automatic-badge')?.textContent).toContain('state:automaticBlocked');
-    expect(root.querySelector('.kanban__automatic-badge')?.textContent).not.toContain('state:automaticFinished');
+    expect(root.querySelector('[data-operation-id=merge] [role=img]')?.getAttribute('title')).toContain('state:automaticBlocked');
+    expect(root.querySelector('[data-operation-id=merge] [role=img]')?.getAttribute('title')).not.toContain('state:automaticFinished');
 });

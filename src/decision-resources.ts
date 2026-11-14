@@ -34,11 +34,18 @@ export function selectedDecisionResources(data:FormData):{resources:KanbanExtern
 }
 
 export function resourceSummary(ui:KanbanPresentation,references:KanbanExternalReference[]=[],resources?:readonly KanbanRecordResource[]):string {
+    const labels=resourceLabels(ui,references,resources);
+    return labels.length?`<small class="kanban__resource-summary">${labels.map(row=>`<span title="${escapeAttr(row.id)}">${escapeHTML(row.label)}</span>`).join('、')}</small>`:'';
+}
+export function resourceSortText(ui:KanbanPresentation,references:KanbanExternalReference[]=[],resources?:readonly KanbanRecordResource[]):string {
+    return resourceLabels(ui,references,resources).map(row=>row.label).join('、');
+}
+function resourceLabels(ui:KanbanPresentation,references:KanbanExternalReference[],resources?:readonly KanbanRecordResource[]) {
     const seen=new Set<string>();
-    const labels=references.flatMap(ref=>{
+    return references.flatMap(ref=>{
         const key=JSON.stringify([ref.system,ref.id]);if(seen.has(key))return [];seen.add(key);
         const label=ui.resourceLabel?ui.resourceLabel(ref,resources):resources?.find(row=>row.reference.system===ref.system&&row.reference.id===ref.id)?.label;
         return label?[{label,id:ref.id,order:ui.resourceOrder?.(ref,references)??0}]:[];
     }).sort((left,right)=>left.order-right.order);
-    return labels.length?`<small class="kanban__resource-summary">${labels.map(row=>`<span title="${escapeAttr(row.id)}">${escapeHTML(row.label)}</span>`).join('、')}</small>`:'';
+
 }
