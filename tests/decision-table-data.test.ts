@@ -20,10 +20,10 @@ it('rejects a cursor if the selected project or board revision changes',async()=
  await expect(readDecisionTablePage(f.client,'board',{system:'projects',id:'one'},first.nextCursor)).rejects.toMatchObject({code:'CURSOR_STALE'});
  f.records.mockResolvedValueOnce({revision:8,total:100,items:[]});await expect(readDecisionTablePage(f.client,'board',undefined,first.nextCursor)).rejects.toMatchObject({code:'CURSOR_STALE'});
 });
-it('defaults to title order in unarchived decisions and separates archived history',async()=>{
+it('defaults to visible identifier order in unarchived decisions and separates archived history',async()=>{
  const rows=[
-  {id:'old-action',title:'Alpha',kind:'decision',status:'draft',createdAt:1,updatedAt:2,progress:{state:'needs-action',lastActivityAt:2}},
-  {id:'active',title:'Zulu',kind:'decision',status:'confirmed',createdAt:4,updatedAt:6,progress:{state:'running',lastActivityAt:6}},
+  {id:'old-action',number:2,title:'Alpha',kind:'decision',status:'draft',createdAt:1,updatedAt:2,progress:{state:'needs-action',lastActivityAt:2}},
+  {id:'active',number:10,title:'Zulu',kind:'decision',status:'confirmed',createdAt:4,updatedAt:6,progress:{state:'running',lastActivityAt:6}},
   {id:'archived',kind:'decision',status:'confirmed',createdAt:3,updatedAt:8,archivedAt:8,progress:{state:'completed',lastActivityAt:8}},
  ];
  const client={records:async()=>({revision:1,total:3,items:rows}),recordConversations:async()=>[]} as unknown as KanbanClient;

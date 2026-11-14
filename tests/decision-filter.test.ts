@@ -267,13 +267,22 @@ it('offers retaining an unavailable discussion without cancelling an item or cha
  expect(f.editor.querySelector('[data-conversation-id=orphan] [data-decision-attention]')).not.toBeNull();
 });
 
-it('defaults to ascending titles and toggles the title column while preserving project filters and the chosen preference',async()=>{
+it('defaults to ascending identifiers and toggles the title column while preserving project filters and the chosen preference',async()=>{
  const f=await fixture(),order=()=>[...f.editor.querySelectorAll('[data-record]')].map(row=>row.getAttribute('data-record'));
- expect(f.editor.querySelector('th:first-child')?.getAttribute('aria-sort')).toBe('ascending');expect(order()).toEqual(['only-one','only-two','shared']);
+ expect(f.editor.querySelector('th:first-child')?.getAttribute('aria-sort')).toBe('ascending');expect(order()).toEqual(['shared','only-two','only-one']);
  f.editor.querySelector<HTMLButtonElement>('[data-sort=title-desc]')!.click();await idle(f.editor);
- expect(order()).toEqual(['shared','only-two','only-one']);expect(f.editor.querySelector('th:first-child')?.getAttribute('aria-sort')).toBe('descending');
- await filter(f,'two');expect(order()).toEqual(['shared','only-two']);
+ expect(order()).toEqual(['only-one','only-two','shared']);expect(f.editor.querySelector('th:first-child')?.getAttribute('aria-sort')).toBe('descending');
+ await filter(f,'two');expect(order()).toEqual(['only-two','shared']);
  const next=await fixture();expect(next.editor.querySelector('th:first-child')?.getAttribute('aria-sort')).toBe('descending');
  next.editor.querySelector<HTMLButtonElement>('[data-sort=title-asc]')!.click();await idle(next.editor);
- expect([...next.editor.querySelectorAll('[data-record]')].map(row=>row.getAttribute('data-record'))).toEqual(['only-one','only-two','shared']);
+ expect([...next.editor.querySelectorAll('[data-record]')].map(row=>row.getAttribute('data-record'))).toEqual(['shared','only-two','only-one']);
+});
+
+it('keeps conversations without a formal decision ID above numbered records for both title directions',async()=>{
+ const f=await fixture();Object.assign(f.service,{recordConversations:async()=>[{id:'internal-draft',boardId:'b',title:'Zulu unfinished discussion',state:'draft',resourceId:'/native/draft',createdAt:1}]});
+ await f.view.openResource('/board/b/@decision');
+ expect(f.editor.querySelector('tbody tr')?.getAttribute('data-conversation-id')).toBe('internal-draft');
+ f.editor.querySelector<HTMLButtonElement>('[data-sort=title-desc]')!.click();await idle(f.editor);
+ expect(f.editor.querySelector('tbody tr')?.getAttribute('data-conversation-id')).toBe('internal-draft');
+ expect([...f.editor.querySelectorAll('[data-record]')].map(row=>row.getAttribute('data-record'))).toEqual(['only-one','only-two','shared']);
 });

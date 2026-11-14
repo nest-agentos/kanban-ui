@@ -27,7 +27,8 @@ function sortHeader(ui:KanbanPresentation,key:string,sort:DecisionSort,selection
     const field=key==='name'?'title':key==='lastActivity'?'activity':key==='itemCreatedAt'?'created':key==='decisionTable.status'?'progress':key==='resourceProjects'?'project':undefined;
     if(!field)return `<th scope="col">${escapeHTML(ui.text(key))}</th>`;
     const selected=sort.startsWith(field+'-'),direction=selected&&sort.endsWith('asc')?'ascending':'descending',next=field+'-'+(selected?(direction==='descending'?'asc':'desc'):field==='title'?'asc':'desc');
-    return `<th scope="col" aria-sort="${selected?direction:'none'}">${key==='name'?selection:''}<button type="button" data-action="decision-sort-column" data-sort="${next}">${escapeHTML(ui.text(key))}<span class="kanban__sort-indicator" aria-hidden="true"></span></button></th>`;
+    const hint=field==='title'?` title="${escapeAttr(ui.text('decisionTable.sort.'+next))}"`:'';
+    return `<th scope="col" aria-sort="${selected?direction:'none'}">${key==='name'?selection:''}<button type="button" data-action="decision-sort-column" data-sort="${next}"${hint}>${escapeHTML(ui.text(key))}<span class="kanban__sort-indicator" aria-hidden="true"></span></button></th>`;
 }
 function tableRow(ui:KanbanPresentation,row:DecisionTableRow,board?:KanbanBoardSummary,url?:(id:string)=>string,resources?:readonly KanbanRecordResource[],dismiss=false,archiveView?:DecisionArchiveView,dismissConversation=false):string {
     const value=row.value,record=row.kind==='record'?row.value:undefined,progress=decisionRowState(row);
