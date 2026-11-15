@@ -14,7 +14,7 @@ export function measureDetailText(panel:HTMLElement):void {
     }
 }
 export function commentsView(ui:KanbanPresentation,events:KanbanEvent[]):string {
-    const comments=events.filter(event=>event.kind==='message'&&typeof event.data.message==='string');
+    const comments=events.filter(event=>event.kind==='message'&&typeof event.data.message==='string').sort((left,right)=>right.at-left.at||right.sequence-left.sequence);
     return comments.map(event=>`<article class="kanban__comment"><header><strong>${escapeHTML(event.actor.id??event.actor.agentId??'')}</strong><time datetime="${new Date(event.at).toISOString()}">${escapeHTML(formatDateTime(new Date(event.at)))}</time></header><p>${escapeHTML(event.data.message)}</p></article>`).join('')||`<p>${escapeHTML(ui.text('noComments'))}</p>`;
 }
 
