@@ -1,13 +1,14 @@
-import {recordArchiveBlocker,type KanbanRecordSummary,type KanbanRecordArchiveResult,type KanbanRecordArchiveRequest} from '@nestos/kanban/contracts';
+import {decisionDraftToolbar,type DecisionDraftView} from './decision-drafts';
+import {conversationDraftRemovalBlocker,type KanbanRecordConversation,recordArchiveBlocker,type KanbanRecordSummary,type KanbanRecordArchiveResult,type KanbanRecordArchiveRequest} from '@nestos/kanban/contracts';
 import type {KanbanPresentation} from './ports';
 import {escapeAttr,escapeHTML} from './html';
-export type DecisionArchiveView={archived:boolean;available:boolean;selected:string[];results:Array<{title:string;outcome:'archived'|'failed'|'unknown';code?:string}>};
+export type DecisionArchiveView={archived:boolean;available:boolean;drafts?:DecisionDraftView;selected:string[];results:Array<{title:string;outcome:'archived'|'failed'|'unknown';code?:string}>};
 export function decisionArchiveToolbar(ui:KanbanPresentation,view?:DecisionArchiveView):string {
     if(!view)return '';
     const options=['active','archived'].map(value=>`<option value="${value}"${view.archived===(value==='archived')?' selected':''}>${escapeHTML(ui.text('decisionArchive.'+value))}</option>`).join('');
     const batch=!view.archived&&view.available?`<button type="button" data-action="archive-selected-decisions"${view.selected.length?'':' disabled'}>${escapeHTML(ui.text('decisionArchive.selected',{count:view.selected.length}))}</button>`:'';
     const results=view.results.map(result=>`<li>${escapeHTML(result.title)} · ${escapeHTML(ui.text('decisionArchive.result.'+result.outcome))}${result.code?' · '+escapeHTML(ui.text('errors.'+result.code)):''}</li>`).join('');
-    return `<label>${escapeHTML(ui.text('decisionArchive.view'))}<select data-decision-archive-view>${options}</select></label>${batch}${results?`<ul data-decision-archive-results aria-live="polite">${results}</ul>`:''}`;
+    return `<label>${escapeHTML(ui.text('decisionArchive.view'))}<select data-decision-archive-view>${options}</select></label>${batch}${!view.archived?decisionDraftToolbar(ui,view.drafts):''}${results?`<ul data-decision-archive-results aria-live="polite">${results}</ul>`:''}`;
 }
 export function decisionArchiveCheckbox(ui:KanbanPresentation,record:KanbanRecordSummary,view?:DecisionArchiveView):string {
     if(!view?.available||view.archived||record.archivedAt!==undefined)return '';
@@ -35,9 +36,10 @@ export class DecisionArchiveSelection {
     }
 }
 
-export function decisionArchiveHeader(ui:KanbanPresentation,records:KanbanRecordSummary[],view?:DecisionArchiveView):string {
-    if(!view?.available||view.archived)return '';
-    const eligible=records.filter(record=>!recordArchiveBlocker(record));
-    const checked=eligible.length>0&&eligible.every(record=>view.selected.includes(record.id));
-    return `<input type="checkbox" data-decision-select-all aria-label="${escapeAttr(ui.text('decisionArchive.selectPage'))}"${eligible.length?'':' disabled'}${checked?' checked':''}>`;
+export function decisionArchiveHeader(ui:KanbanPresentation,records:KanbanRecordSummary[],view?:DecisionArchiveView,conversations:KanbanRecordConversation[]=[]):string {
+    if(!view||!view.available&&!view.drafts?.available||view.archived)return '';
+    const eligible=view.available?records.filter(record=>!recordArchiveBlocker(record)):[];
+    const drafts=view.drafts?.available?conversations.filter(value=>!conversationDraftRemovalBlocker(value)):[];
+    const checked=eligible.length+drafts.length>0&&eligible.every(record=>view.selected.includes(record.id))&&drafts.every(value=>view.drafts!.selected.includes(value.id));
+    return `<input type="checkbox" data-decision-select-all aria-label="${escapeAttr(ui.text('decisionArchive.selectPage'))}"${eligible.length+drafts.length?'':' disabled'}${checked?' checked':''}>`;
 }

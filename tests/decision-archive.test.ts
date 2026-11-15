@@ -49,3 +49,32 @@ it('reconciles unknown batch results using the same frozen request and operation
     f.root.querySelector<HTMLButtonElement>('[data-action=archive-selected-decisions]')!.click();await idle(f.root);
     expect(f.archive.mock.calls[0]).toEqual(f.archive.mock.calls[1]);expect((await f.service.record('b','closed-a')).archivedAt).toBeTypeOf('number');
 });
+
+it('selects and removes conversation drafts after one confirmation while retaining formal decisions and Sessions',async()=>{
+ const f=await fixture();let drafts=[{id:'draft-a',boardId:'b',title:'Draft A',state:'draft' as const,createdAt:1,sessionId:'native-a',resourceId:'/native/a'},{id:'draft-b',boardId:'b',title:'Draft B',state:'clarifying' as const,createdAt:2,sessionId:'native-b',resourceId:'/native/b'}];
+ const control=vi.fn(async(_board:string,request:any)=>{drafts=drafts.filter(row=>row.id!==request.conversationId);});
+ Object.assign(f.service,{decisionSnapshot:undefined,recordConversations:async()=>drafts,removeRecordConversations:vi.fn(async(board:string,request:any)=>{for(const row of request.requests)await control(board,row);return {items:request.requests.map((row:any)=>({conversationId:row.conversationId,outcome:'removed'}))};})});await f.view.openResource('/board/b/@decision');
+ choose(f.root,'[data-decision-select-all]');expect(f.root.querySelectorAll('[data-decision-draft-select]:checked')).toHaveLength(2);
+ f.root.querySelector<HTMLButtonElement>('[data-action=remove-selected-decision-drafts]')!.click();
+ await vi.waitFor(()=>expect(document.querySelector('.settings-modal-overlay.show .settings-modal-confirm')).not.toBeNull());
+ expect(control).not.toHaveBeenCalled();expect(document.querySelector('.settings-modal-overlay.show [role=dialog]')?.textContent).toContain('decisionDraft.removeHelp');
+ document.querySelector<HTMLButtonElement>('.settings-modal-overlay.show .settings-modal-cancel')!.click();await idle(f.root);expect(control).not.toHaveBeenCalled();
+ f.root.querySelector<HTMLButtonElement>('[data-action=remove-selected-decision-drafts]')!.click();
+ await vi.waitFor(()=>expect(document.querySelector('.settings-modal-overlay.show .settings-modal-confirm')).not.toBeNull());document.querySelector<HTMLButtonElement>('.settings-modal-overlay.show .settings-modal-confirm')!.click();await idle(f.root);
+ expect(f.service.removeRecordConversations).toHaveBeenCalledOnce();expect(control).toHaveBeenCalledTimes(2);expect(control.mock.calls.map(call=>call[1].conversationId).sort()).toEqual(['draft-a','draft-b']);
+ for(const [,request] of control.mock.calls)expect(request).toMatchObject({action:'remove-draft',confirmed:true,operationId:expect.any(String),fingerprint:expect.stringMatching(/^[a-f0-9]{64}$/)});
+ expect(f.archive).not.toHaveBeenCalled();expect(f.root.querySelectorAll('[data-decision-draft-select]')).toHaveLength(0);
+ expect(f.root.querySelectorAll('[data-record]')).toHaveLength(3);expect(f.root.querySelector('[data-decision-draft-results]')?.textContent).toContain('Draft A');
+});
+it('keeps an unknown draft removal frozen for explicit retry and exposes each failure',async()=>{
+ const f=await fixture(),draft={id:'draft',boardId:'b',title:'Draft',state:'draft',createdAt:1,sessionId:'native',resourceId:'/native/original'};
+ const control=vi.fn().mockRejectedValueOnce(Object.assign(Error('PRIVATE_BODY'),{code:'HTTP_CONNECTION_LOST',outcome:'unknown'})).mockResolvedValue({items:[{conversationId:'draft',outcome:'removed'}]});
+ Object.assign(f.service,{decisionSnapshot:undefined,recordConversations:async()=>[draft],removeRecordConversations:control});await f.view.openResource('/board/b/@decision');
+ choose(f.root,'[data-decision-draft-select=draft]');
+ for(let attempt=0;attempt<2;attempt++){
+  f.root.querySelector<HTMLButtonElement>('[data-action=remove-selected-decision-drafts]')!.click();await vi.waitFor(()=>expect(document.querySelector('.settings-modal-overlay.show .settings-modal-confirm')).not.toBeNull());
+  document.querySelector<HTMLButtonElement>('.settings-modal-overlay.show .settings-modal-confirm')!.click();await idle(f.root);
+  if(!attempt){expect(f.root.querySelector('[data-decision-draft-results]')?.textContent).toContain('decisionDraft.result.unknown');expect(f.root.textContent).not.toContain('PRIVATE_BODY');}
+ }
+ expect(control.mock.calls[0]).toEqual(control.mock.calls[1]);
+});

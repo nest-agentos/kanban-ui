@@ -1,3 +1,4 @@
+import {DecisionDraftSelection} from './decision-drafts';
 import {updateDecisionDurations} from './decision-duration';
 import {ContextHint} from './context-hint';
 import {DecisionArchiveSelection} from './decision-archive';
@@ -41,6 +42,7 @@ import type {KanbanBoardSummary, KanbanCommand, KanbanItem, KanbanSessionItemPag
 import {actionCommand, boardInput, formCommand, value} from './commands';
 
 export class KanbanWorkbench {
+    private readonly decisionDraftSelection=new DecisionDraftSelection();
     private readonly hints=new ContextHint();
     private settingsEditor?:{boardId:string;revision:number;values:Record<string,string>;catalog:import('@nestos/kanban/contracts').KanbanBoardSettingsCatalog};
     private restartRequest?:{boardId:string;request:import('@nestos/kanban/contracts').KanbanRestartRequest};
@@ -133,9 +135,10 @@ export class KanbanWorkbench {
         }, {capture: true, signal});
         editor.addEventListener('change',event=>{
             const archiveTarget=event.target;
-            if(archiveTarget instanceof HTMLSelectElement&&archiveTarget.hasAttribute('data-decision-archive-view')){void this.run(async()=>{this.decisionArchived=archiveTarget.value==='archived';this.decisionSelection.clear();this.recordCursor=undefined;await this.refresh();});return;}
-            if(archiveTarget instanceof HTMLInputElement&&(archiveTarget.hasAttribute('data-decision-select')||archiveTarget.hasAttribute('data-decision-select-all'))){
+            if(archiveTarget instanceof HTMLSelectElement&&archiveTarget.hasAttribute('data-decision-archive-view')){void this.run(async()=>{this.decisionArchived=archiveTarget.value==='archived';this.decisionSelection.clear();this.decisionDraftSelection.clear();this.recordCursor=undefined;await this.refresh();});return;}
+            if(archiveTarget instanceof HTMLInputElement&&(archiveTarget.hasAttribute('data-decision-select')||archiveTarget.hasAttribute('data-decision-draft-select')||archiveTarget.hasAttribute('data-decision-select-all'))){
                 for(const record of this.recordPage?.items??[])if(archiveTarget.hasAttribute('data-decision-select-all')||record.id===archiveTarget.dataset.decisionSelect)this.decisionSelection.select(record,archiveTarget.checked);
+                for(const row of (this.recordPage as import('./decision-table-data').DecisionTablePage|undefined)?.decisionRows??[])if(row.kind==='conversation'&&(archiveTarget.hasAttribute('data-decision-select-all')||row.value.id===archiveTarget.dataset.decisionDraftSelect))this.decisionDraftSelection.select(row.value,archiveTarget.checked);
                 this.paintRecords();return;
             }
             if(event.target instanceof HTMLSelectElement&&event.target.hasAttribute('data-record-resource')){const value=event.target.value;void this.run(()=>this.filterDecisionResources(value));return;}
@@ -678,10 +681,18 @@ export class KanbanWorkbench {
     private paintRecords():void {
         if(!this.recordPage||!this.recordKind||!this.options.service)return;
         const scope=JSON.stringify([this.boardId,this.recordResource,this.decisionArchived]);
-        if(this.decisionSelectionScope&&this.decisionSelectionScope!==scope)this.decisionSelection.clear();this.decisionSelectionScope=scope;
+        if(this.decisionSelectionScope&&this.decisionSelectionScope!==scope){this.decisionSelection.clear();this.decisionDraftSelection.clear();}this.decisionSelectionScope=scope;
         const page=this.recordPage as import('./decision-table-data').DecisionTablePage;
-        page.archiveView={archived:this.decisionArchived,available:!!this.options.service.archiveRecords,selected:[...this.decisionSelection.items.keys()],results:this.decisionSelection.results};
+        page.archiveView={archived:this.decisionArchived,available:!!this.options.service.archiveRecords,selected:[...this.decisionSelection.items.keys()],results:this.decisionSelection.results,drafts:{available:!!this.options.service.removeRecordConversations,selected:[...this.decisionDraftSelection.items.keys()],results:this.decisionDraftSelection.results}};
         this.content().innerHTML=this.ui.recordsView(page,this.recordKind,!!this.recordCursor,this.board,!!this.options.service.boardWorkResources,this.options.service.recordResources?{resources:this.resourceCatalog,selected:this.recordResource}:undefined,this.decisionSort,this.decisionAttentionOnly);
+    }
+    private async removeSelectedDecisionDrafts():Promise<void>{
+        const service=this.options.service!,selection=this.decisionDraftSelection;
+        if(!service.removeRecordConversations||!selection.items.size)return;
+        if(!await showConfirmDialog(this.ui.label('decisionDraft.removeHelp'),{title:this.ui.label('decisionDraft.remove'),confirmText:this.ui.label('decisionDraft.remove'),cancelText:this.ui.label('cancel')}))return;
+        this.operationStage='ui.decision.draft.remove';
+        await selection.remove(service,this.boardId,(error,id,started)=>this.reportRead('ui.decision.draft.remove',error,id,started));
+        this.options.committed?.();await this.refresh();
     }
     private async archiveSelectedDecisions():Promise<void>{
         const service=this.options.service!,selection=this.decisionSelection;
@@ -846,6 +857,7 @@ export class KanbanWorkbench {
             else await this.refresh();
             return;
         }
+        if(action==='remove-selected-decision-drafts'){await this.removeSelectedDecisionDrafts();return;}
         if(action==='archive-selected-decisions'){await this.archiveSelectedDecisions();return;}
         if(action==='open-session-interaction'){
             this.operationStage='ui.session.interaction';
