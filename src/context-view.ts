@@ -82,7 +82,8 @@ function itemChoices( board: KanbanBoardSummary, itemId: string): string {
 }
 
 function decisionOptionsSummary(ui: KanbanPresentation, record: KanbanProjectRecord): string {
-    return `<p>${escapeHTML(ui.text('verificationMode'))} · ${escapeHTML(ui.text('verificationMode.'+kanbanVerificationMode(record)))}</p>`;
+    const mode=kanbanVerificationMode(record),editable=record.archivedAt===undefined&&record.deletedAt===undefined&&record.status!=='cancelling';
+    return `<div class="kanban__actions"><span>${escapeHTML(ui.text('verificationMode.'+mode))}</span>${editable?`<button type="button" data-action="edit-decision-delivery" data-delivery-mode="${mode}" title="${escapeAttr(ui.text('deliveryOptionsEffect'))}">${escapeHTML(ui.text('editDelivery'))}</button>`:''}</div><section data-decision-delivery-editor></section>`;
 }
 
 function recordSources(ui:KanbanPresentation,record:KanbanProjectRecord,url?:(id:string)=>string):string {

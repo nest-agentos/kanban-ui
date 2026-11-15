@@ -1,3 +1,4 @@
+import {DecisionDeliveryEditor} from './decision-delivery-editor';
 import {DecisionDraftSelection} from './decision-drafts';
 import {updateDecisionDurations} from './decision-duration';
 import {ContextHint} from './context-hint';
@@ -42,6 +43,7 @@ import type {KanbanBoardSummary, KanbanCommand, KanbanItem, KanbanSessionItemPag
 import {actionCommand, boardInput, formCommand, value} from './commands';
 
 export class KanbanWorkbench {
+    private deliveryEditor?:DecisionDeliveryEditor;
     private readonly decisionDraftSelection=new DecisionDraftSelection();
     private readonly hints=new ContextHint();
     private settingsEditor?:{boardId:string;revision:number;values:Record<string,string>;catalog:import('@nestos/kanban/contracts').KanbanBoardSettingsCatalog};
@@ -467,7 +469,8 @@ export class KanbanWorkbench {
             const id=session?.resourceId??session?.sessionId;
             const communication=!id&&service.openTaskCoordination&&!archived&&!['completed','cancelled'].includes(item.status)?`<button type="button" data-action="open-task-coordination">${escapeHTML(this.ui.label('openCoordinationConversation'))}</button>`:'';
             this.setSection('[data-execution-session]',session?this.ui.executionSessionView({current:session,history:[]},this.options.sessionUrl):'');
-            this.setSection('[data-coordination-details]',communication+(id?`${session?.coordination&&['failed','unknown'].includes(session.coordination.state)?`<p>${escapeHTML(this.ui.label('taskPhase.'+(session.coordination.code==='WORKSPACE_INPUT_REQUIRED'?'waiting-input':session.coordination.state)))}</p>`:''}${session?.coordination?.summary?`<details><summary>${escapeHTML(this.ui.label('coordinationSession'))}</summary><p>${escapeHTML(session.coordination.summary)}</p></details>`:''}${(session?.coordination?.suggestions??[]).filter(()=>!['completed','cancelled'].includes(item.status)).map(suggestion=>`<p><button type="button" data-item="${escapeAttr(suggestion.itemId)}">${escapeHTML(this.ui.label('operationAction.'+suggestion.action))}</button> ${escapeHTML(suggestion.reason)}</p>`).join('')}`:''));
+            const controls=`<div class="kanban__actions">${service.recordDelivery&&!archived?`<button type="button" data-action="edit-decision-delivery" title="${escapeAttr(this.ui.label('deliveryOptionsEffect'))}">${escapeHTML(this.ui.label('verificationMode'))}</button>`:''}${projectKanbanTask(item).actions.includes('cancel')?`<button type="button" data-action="task-cancel">${escapeHTML(this.ui.label('taskAction.cancel'))}</button>`:''}</div><section data-decision-delivery-editor></section>`;
+            this.setSection('[data-coordination-details]',controls+communication+(id?`${session?.coordination&&['failed','unknown'].includes(session.coordination.state)?`<p>${escapeHTML(this.ui.label('taskPhase.'+(session.coordination.code==='WORKSPACE_INPUT_REQUIRED'?'waiting-input':session.coordination.state)))}</p>`:''}${session?.coordination?.summary?`<details><summary>${escapeHTML(this.ui.label('coordinationSession'))}</summary><p>${escapeHTML(session.coordination.summary)}</p></details>`:''}${(session?.coordination?.suggestions??[]).filter(()=>!['completed','cancelled'].includes(item.status)).map(suggestion=>`<p><button type="button" data-item="${escapeAttr(suggestion.itemId)}">${escapeHTML(this.ui.label('operationAction.'+suggestion.action))}</button> ${escapeHTML(suggestion.reason)}</p>`).join('')}`:''));
         },'[data-execution-session]'));
         if(service.executionSession&&kanbanTaskType(item)==='execution')reads.push(this.supplement('ui.item.session', generation, () => service.executionSession!(boardId, item.id), execution => {
             this.setSection('[data-execution-session]', this.ui.executionSessionView(execution, this.options.sessionUrl, projectKanbanTask(item).phase==='waiting-input'));
@@ -832,6 +835,12 @@ export class KanbanWorkbench {
             for(const panel of row?.querySelectorAll<HTMLElement>('[data-operation-skip-panel],[data-operation-cancel-panel]')??[])panel.hidden=target.dataset.action==='operation-panel-close'||(target.dataset.action==='operation-skip-open'?!panel.hasAttribute('data-operation-skip-panel'):!panel.hasAttribute('data-operation-cancel-panel'));
             return;
         }
+        if(target.dataset.action==='edit-decision-delivery'){
+            const element=this.panel().querySelector<HTMLElement>('[data-decision-delivery-editor]');if(!element)return;
+            this.deliveryEditor??=new DecisionDeliveryEditor(this.options.service!,this.presentation,value=>{this.dirty=value;},async()=>{this.options.committed?.();await this.refresh();},(error,id,started)=>this.reportRead('ui.record.delivery',error,id,started));
+            const binding=this.recordId?{boardId:this.boardId,recordId:this.recordId,revision:this.recordRevision!,mode:target.dataset.deliveryMode as import('@nestos/kanban/contracts').KanbanVerificationMode,editable:true}:undefined;
+            await this.deliveryEditor.open(element,this.boardId,this.itemId,binding);return;
+        }
         if(target.dataset.action==='decision-sort-column'){await this.sortDecisions(target.dataset.sort!);return;}
         if(['dismiss-conversation-attention','cleanup-conversation-reference'].includes(target.dataset.action??'')){await this.controlConversation(target,target.dataset.action==='cleanup-conversation-reference'?'cleanup-reference':'dismiss-attention');return;}
         if(target.dataset.action==='dismiss-decision-attention'&&this.options.service?.controlRecord){
@@ -984,7 +993,7 @@ export class KanbanWorkbench {
             await this.options.openSession(fix.sessionId);return;
         }
         if (action?.startsWith('task-') && this.item) {
-            if(action==='task-cancel')await this.execute({type:'request-control',itemId:this.item.id,controlId:randomUUID(),action:'cancel'});
+            if(action==='task-cancel'){const pending=this.pending?.request.command;target.dataset.controlId??=pending?.type==='request-control'&&pending.itemId===this.item.id&&pending.action==='cancel'?pending.controlId:randomUUID();await this.execute({type:'request-control',itemId:this.item.id,controlId:target.dataset.controlId,action:'cancel'});}
             else if(action==='task-delete') {if(!await this.confirmItemCleanup('delete'))return;await this.execute({type:'delete-item',itemId:this.item.id}); this.itemId=''; this.drawer.close(); await this.refresh();}
             else if(action==='task-run')await this.execute({type:'request-run',itemId:this.item.id});
             else if(action==='task-pause'||action==='task-resume')await this.execute({type:'request-control',itemId:this.item.id,controlId:randomUUID(),action:action==='task-pause'?'pause':'resume'});
