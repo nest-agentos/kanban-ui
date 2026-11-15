@@ -538,3 +538,5 @@
 .kanban__detail-identity h3 > span:last-child { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .kanban__detail-identity .kanban__panel-reference { flex: none; white-space: nowrap; }
 .kanban__panel-header[data-mobile-detail-identity] .ui-content-titlebar__identity { display: none; }
+
+.kanban__panel > button[data-item] { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: start; }
