@@ -5,9 +5,9 @@ import {escapeAttr,escapeHTML} from './html';
 export interface ManagementTask {boardId:string;itemId:string}
 /** Existing run associations define task identity; titles and Session state never infer it. */
 export function managementTasks(record:Pick<KanbanProjectRecord,'itemIds'>,runs:KanbanRecordExecution[],boardId:string):ManagementTask[] {
-    const current=runs.filter(run=>run.archivedAt===undefined);
+    const current=runs.filter(run=>run.archivedAt===undefined&&!run.code?.startsWith('DECISION_DEPENDENCY_'));
     const targets=current.flatMap(run=>(run.rootItemId?[run.rootItemId]:run.itemIds??[]).map(itemId=>({boardId:run.boardId,itemId})));
-    const rows=targets.length?targets:current.length?[]:record.itemIds.map(itemId=>({boardId,itemId}));
+    const rows=targets.length?targets:runs.some(run=>run.archivedAt===undefined)?[]:record.itemIds.map(itemId=>({boardId,itemId}));
     return [...new Map(rows.map(row=>[JSON.stringify([row.boardId,row.itemId]),row])).values()];
 }
 export function managementTaskLink(ui:KanbanPresentation,target:ManagementTask,label:string,primary=false):string {

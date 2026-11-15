@@ -27,3 +27,9 @@ it('keeps confirmed decision discussion in the header without duplicate links or
     expect(root.querySelector('.kanban__entity-meta [data-session]')?.getAttribute('aria-label')).toBe('enterDecisionSession');
     expect(sources.textContent).not.toContain('enterDecisionSession');expect(sources.textContent).not.toContain('noSources');
 });
+it('shows prerequisite names and a waiting state without an uncreated management task link',()=>{
+ const root=document.createElement('div');root.innerHTML=recordDetail(ui as never,{...record,status:'confirmed',itemIds:[],dependsOn:[{boardId:'source',recordId:'server',title:'WebDAV Server'}]},board,[{id:'pending',boardId:'source',recordId:'decision',rootItemId:'not-created',itemIds:['not-created'],state:'blocked',stage:'planning',code:'DECISION_DEPENDENCY_WAITING'}] as never);
+ expect(root.querySelector('[data-action=open-decision-task]')).toBeNull();expect(root.querySelector('[data-item=not-created]')).toBeNull();
+ expect(root.querySelector('[role=status]')?.textContent).toBe('errors.DECISION_DEPENDENCY_WAITING');expect(root.querySelector('a[href*="server"]')?.textContent).toBe('WebDAV Server');
+ expect(root.querySelector('[data-decision-failures]')).toBeNull();
+});
