@@ -53,7 +53,7 @@ export function detailView(ui: KanbanPresentation, board: KanbanBoardSummary, it
         ${item.purpose==='planning'&&item.analysis?.state==='failed'&&!item.owner&&!['completed','cancelled'].includes(item.status)?`<div class="kanban__actions">${button(ui,'retry-analysis','retryCoordinationPlanning')}</div>`:''}<section class="kanban__participation" data-participation="${kanbanTaskType(item)}">${kanbanTaskType(item)==='coordination'?'<section data-coordination-details></section>':''}<section class="kanban__execution-list"><header class="kanban__execution-heading">${archived || item.deletedAt !== undefined ? '' : `<div class="kanban__actions" data-detail-actions>${taskControls(ui,{...task,actions:task.actions.filter(action=>['run','pause','resume'].includes(action))},fixAvailable)||taskIndicator(ui,task)}</div>`}<strong>${escapeHTML(ui.text('children'))}</strong><div data-children-progress></div></header>${item.planning?.execution==='children'?'<section data-children></section>':''}</section><section data-task-recovery></section><section data-item-operations${reviewOperations?' data-review-operations':''}${item.planning?.execution==='children'?' data-group-operations':''}></section></section><section data-restarted-items></section>${item.planning?.execution==='children'?groupDeliveryLayout(ui,item):''}<details class="kanban__detail-section"><summary>${escapeHTML(ui.text('taskDefinition'))}</summary>${detailText(ui,'responsibility',item.responsibility)}${detailText(ui,'acceptance',item.acceptance)}</details>
 
         ${item.status === 'review' ? reviewGuidance(ui, guidance) : ''}
-        <section data-task-fixes></section>
+        ${executionCheckWaivers(ui,item)}<section data-task-fixes></section>
         ${amendmentsView(ui, item)}
 
         ${(item.planning?.dependencies ?? []).length ? `<p>${escapeHTML(ui.text('dependencies'))}: ${(item.planning?.dependencies ?? []).map(id => `<button type="button" data-item="${escapeAttr(id)}">${escapeHTML(board.items.find(i => i.id === id)?.title ?? id)}</button>`).join(' ')}</p>` : ''}
@@ -126,4 +126,9 @@ export function editTaskForm(ui: KanbanPresentation, board: KanbanBoardSummary, 
 
 function launchModeField(ui: KanbanPresentation, mode = 'automatic'): string {
     return `<label>${escapeHTML(ui.text('taskStartMode'))}<select name="launchMode">${['automatic', 'manual'].map(value => `<option value="${value}" ${mode === value ? 'selected' : ''}>${escapeHTML(ui.text('taskMode.' + value))}</option>`).join('')}</select></label>`;
+}
+
+function executionCheckWaivers(ui:KanbanPresentation,item:KanbanItem):string {
+ const rows=item.executionCheckWaivers??[];if(!rows.length)return '';
+ return `<details class="kanban__detail-section"><summary>${escapeHTML(ui.text('executionChecksWaived'))}</summary>${rows.map(row=>`<section><p>${escapeHTML(row.reason)}</p><ul>${row.checks.map(check=>`<li>${escapeHTML(check)}</li>`).join('')}</ul><p>${escapeHTML(row.actor.id??'')} · ${escapeHTML(formatDateTime(new Date(row.at)))}</p></section>`).join('')}</details>`;
 }
