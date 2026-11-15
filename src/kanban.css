@@ -396,7 +396,7 @@
 @media (max-width: 768px) {
     .kanban__columns { grid-auto-columns: max-content; }
     .kanban__column { width: 85vw; }
-    .kanban__column:has(.kanban__column-items:empty) { width: 82px; }
+    .kanban__column:has(.kanban__column-items:empty) { display: none; }
 }
 
 .kanban__participation:not(:has(> :not(:empty))) { display: none; }

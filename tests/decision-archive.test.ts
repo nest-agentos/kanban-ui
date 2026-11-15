@@ -15,6 +15,8 @@ async function fixture(){
         await command({type:'append-record',record:{id,kind:'decision',title:'Title '+id,content:'Scope',rationale:'Done',itemIds:[],sources:[]}});
         await command({type:'review-record',recordId:id,accept:id==='running'});
     }
+    await command({type:'create-item',item:{id:'running-task',title:'Work',responsibility:'Execute',acceptance:'Verify'}});
+    await command({type:'link-record',recordId:'running',itemId:'running-task'});
     const archive=vi.spyOn(service,'archiveRecords'),root=document.createElement('main');document.body.append(root);
     const view=new KanbanWorkbench({editor:root,service,initialResource:'/board/b/@decision',selected:vi.fn(),openSession:vi.fn(),presentation:{text:(key,values)=>key==='decisionArchive.selected'?'Archive '+values!.count:key,icons:{more:'',close:'',refreshView:''}}});
     closes.push(()=>view.dispose());await view.start();return {root,view,service,archive,command};
@@ -77,4 +79,13 @@ it('keeps an unknown draft removal frozen for explicit retry and exposes each fa
   if(!attempt){expect(f.root.querySelector('[data-decision-draft-results]')?.textContent).toContain('decisionDraft.result.unknown');expect(f.root.textContent).not.toContain('PRIVATE_BODY');}
  }
  expect(control.mock.calls[0]).toEqual(control.mock.calls[1]);
+});
+
+it('allows an unstarted confirmed decision to be selected and archived directly',async()=>{
+    const f=await fixture();await f.command({type:'append-record',record:{id:'unstarted',kind:'decision',title:'Unstarted',content:'Scope',rationale:'Verify',itemIds:[],sources:[]}});
+    await f.command({type:'review-record',recordId:'unstarted',accept:true});await f.view.openResource('/board/b/@decision');
+    expect(f.root.querySelector<HTMLInputElement>('[data-decision-select=unstarted]')!.disabled).toBe(false);
+    choose(f.root,'[data-decision-select=unstarted]');f.root.querySelector<HTMLButtonElement>('[data-action=archive-selected-decisions]')!.click();await idle(f.root);
+    expect(await f.service.record('b','unstarted')).toMatchObject({status:'confirmed',archivedAt:expect.any(Number)});
+    expect(f.archive).toHaveBeenCalledOnce();
 });
