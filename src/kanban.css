@@ -531,3 +531,10 @@
     .kanban__panel-header:not([data-titlebar-host=true]) { flex-wrap: wrap; }
     .kanban__panel-header:not([data-titlebar-host=true]) > [data-titlebar-title] { order: 2; flex: 1 0 100%; }
 }
+
+.kanban__detail-identity { display: flex; align-items: flex-start; gap: 8px; padding: 8px 0; min-width: 0; }
+.kanban__detail-identity[hidden] { display: none; }
+.kanban__detail-identity h3 { display: flex; flex: 1; align-items: flex-start; gap: 8px; min-width: 0; margin: 0; font-size: 15px; line-height: 1.5; }
+.kanban__detail-identity h3 > span:last-child { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.kanban__detail-identity .kanban__panel-reference { flex: none; white-space: nowrap; }
+.kanban__panel-header[data-mobile-detail-identity] .ui-content-titlebar__identity { display: none; }

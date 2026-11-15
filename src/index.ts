@@ -1,3 +1,4 @@
+import {mountDetailIdentity} from './detail-identity';
 import {DecisionDeliveryEditor} from './decision-delivery-editor';
 import {DecisionDraftSelection} from './decision-drafts';
 import {updateDecisionDurations} from './decision-duration';
@@ -1209,7 +1210,8 @@ export class KanbanWorkbench {
         });
         view.element.dataset.titlebarSlot = ''; header.dataset.titlebarHost = 'true';
         view.update({title: title?.textContent ?? ''});
-        this.windowMounts.set(header, () => {view.destroy(); delete header.dataset.titlebarHost;});
+        const releaseIdentity=mountDetailIdentity(header,title);
+        this.windowMounts.set(header, () => {releaseIdentity();view.destroy(); delete header.dataset.titlebarHost;});
     }
     private mountTitleBar(header: HTMLElement): void {
         const slot = document.createElement('div'); slot.dataset.titlebarSlot = ''; header.prepend(slot); header.dataset.titlebarHost = 'true';
@@ -1220,7 +1222,8 @@ export class KanbanWorkbench {
             menu: header.querySelector<HTMLElement>('.kanban__menu') ?? undefined,
             actions: [...header.querySelectorAll<HTMLElement>('.kanban__desktop-create, [data-titlebar-action], :scope > [data-action=new-board]')],
         });
-        this.windowMounts.set(header, () => {release(); slot.remove(); delete header.dataset.titlebarHost;});
+        const releaseIdentity=mountDetailIdentity(header,header.querySelector<HTMLElement>('[data-titlebar-title]')??undefined);
+        this.windowMounts.set(header, () => {releaseIdentity();release(); slot.remove(); delete header.dataset.titlebarHost;});
     }
     private async controlConversation(target:HTMLElement,action:'dismiss-attention'|'cleanup-reference'):Promise<void> {
         const service=this.options.service;if(!service?.controlRecordConversation)return;

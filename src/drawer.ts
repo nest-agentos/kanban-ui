@@ -32,6 +32,8 @@ export class KanbanDrawer {
         if (header) {
             const chrome = document.createElement('div'); chrome.className = 'kanban__detail-chrome';
             header.before(chrome); chrome.append(header);
+            const identity=panel.querySelector(':scope > [data-detail-identity]');
+            if(identity)chrome.append(identity);
             const metadata = panel.querySelector(':scope > [data-detail-meta]');
             if (metadata) chrome.append(metadata);
             const actions = panel.querySelector(':scope > [data-detail-actions]');
