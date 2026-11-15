@@ -67,6 +67,7 @@ function operationCard(ui: KanbanPresentation, view: KanbanItemOperations, opera
     const action=operation.hideRun||automatic||operation.recovery?`<div class="kanban__operation-launch"><span class="kanban__operation-action-placeholder"></span><strong tabindex="0" role="button" data-context-help="${escapeAttr(tooltip)}" title="${escapeAttr(tooltip)}">${escapeHTML(operation.label)}</strong></div>`:operationLaunch(ui,view,operation,tooltip);
     return `<li class="kanban__operation-row" data-operation-id="${escapeAttr(operation.id)}"><div class="kanban__operation-line">${operationIndicator(ui,operation,tooltip)}${action}${operation.sessionId?operationSession(ui,operation.sessionId,url,!!operation.recovery):''}${operationTools(ui,operation)}</div>
         ${operation.code?`<p${historical?'':' role="alert"'}>${historical?escapeHTML(ui.text('operationPreviousFailure'))+' · ':''}${escapeHTML(reason.endsWith('errors.'+operation.code)?operation.code:reason)}</p>`:''}
+        ${operation.state==='failed'&&operation.summary?`<p class="kanban__operation-diagnostic">${escapeHTML(operation.summary)}</p>`:''}
         ${operation.progress?`<span class="kanban__operation-progress kanban__operation-announcement" role="status" aria-live="polite" data-operation-progress="${escapeAttr(operation.progress.stage)}" title="${escapeAttr(tooltip)}">${escapeHTML(operation.progress.label)}</span>`:''}
         ${operation.recovery?operationRecovery(ui,view,operation):''}${configuration(ui,view,operation)}${skipForm(ui,view,operation)}${cancelForm(ui,view,operation)}</li>`;
 }

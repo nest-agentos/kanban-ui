@@ -315,3 +315,11 @@ it('offers stopping dependencies and not-required completion as separate explici
  expect(cancel.hidden).toBe(true);expect(skip.querySelector<HTMLTextAreaElement>('[name=skip-reason]')?.required).toBe(true);
  expect(skip.querySelector<HTMLInputElement>('[name=confirmed]')?.required).toBe(true);expect(f.service.runItemOperation).not.toHaveBeenCalled();
 });
+
+it('shows the concrete failed operation diagnosis beside its original Session link',async()=>{
+ const f=await fixture();f.setState({revision:'failed',operations:[{id:'build',label:'Build',state:'failed',enabled:true,code:'OPERATION_RESULT_AGENT_BLOCKED',summary:'BUILD_TARGET_COMPONENT_MISMATCH: expected node, received web <unsafe>',sessionId:'/original'}]});
+ f.editor.querySelector<HTMLButtonElement>('[data-action=refresh-item-operations]')!.click();
+ await vi.waitFor(()=>expect(f.editor.querySelector('.kanban__operation-diagnostic')?.textContent).toContain('BUILD_TARGET_COMPONENT_MISMATCH'));
+ expect(f.editor.querySelector('.kanban__operation-diagnostic unsafe')).toBeNull();
+ expect(f.editor.querySelector('[data-operation-id=build] [data-operation-session]')).not.toBeNull();
+});

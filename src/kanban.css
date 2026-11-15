@@ -540,3 +540,5 @@
 .kanban__panel-header[data-mobile-detail-identity] .ui-content-titlebar__identity { display: none; }
 
 .kanban__panel > button[data-item] { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: start; }
+
+.kanban__operation-diagnostic { white-space: pre-wrap; overflow-wrap: anywhere; }
