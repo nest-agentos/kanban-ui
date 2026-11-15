@@ -339,7 +339,7 @@ it('orders task identity, state, execution and work content and gives groups no 
     const root=document.createElement('div');root.innerHTML=detailView(presentation('layout'),board,item,undefined,false,[]);
     expect(root.querySelector('[data-titlebar-title] .kanban__panel-reference')?.textContent).toBe('KBT-2-17');
     const state=root.querySelector('.kanban__item-overview')!,session=root.querySelector('[data-execution-session]')!,content=root.querySelector('.kanban__description')!;
-    expect(session.closest('[data-titlebar]')).not.toBeNull();
+    expect(session.closest('[data-titlebar]')).toBeNull();expect(session.closest('[data-detail-meta]')).not.toBeNull();
     expect(session.compareDocumentPosition(state)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(session.compareDocumentPosition(content)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(root.querySelector('[data-planning-session]')).toBeNull();

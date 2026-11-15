@@ -73,7 +73,7 @@ it('creates management and execution tasks with explicit responsibility independ
 it('keeps session navigation beside item metadata and reveals manual reasons only under item details',async()=>{
  const f=await fixture();await f.mount('/board/b/manager');
  await vi.waitFor(()=>expect(f.editor.querySelector('[data-execution-session] [data-session]')).not.toBeNull());
- const meta=f.editor.querySelector('.kanban__panel-header .kanban__entity-meta')!;
+ const meta=f.editor.querySelector('[data-detail-meta] .kanban__entity-meta')!;
  expect(meta.querySelector('[data-session]')).not.toBeNull();
  expect(meta.querySelector('.kanban__item-times')?.getAttribute('title')).toContain('itemCreatedAt');
  expect(meta.querySelector('.kanban__item-times')?.getAttribute('title')).toContain('itemUpdatedAt');

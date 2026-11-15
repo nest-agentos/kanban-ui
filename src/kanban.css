@@ -518,3 +518,16 @@
     .kanban__decision-table td button, .kanban__decision-table td a { min-height: 44px; }
     .kanban__decision-table .kanban__decision-table-actions { flex-direction: row; flex-wrap: wrap; }
 }
+
+/* Detail identity and secondary controls remain separate at every width. */
+.kanban__detail-meta { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px; }
+.kanban__detail-meta > .kanban__entity-meta { margin-right: auto; }
+.kanban__panel-header [data-titlebar-title] { align-items: flex-start; white-space: normal; }
+.kanban__panel-header [data-titlebar-title] > span:last-child { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+.kanban__panel-header .ui-content-titlebar .ui-content-titlebar__custom-title { white-space: normal; overflow: visible; }
+@media (max-width: 640px) {
+    .kanban__panel-header .ui-content-titlebar { flex-wrap: wrap; }
+    .kanban__panel-header .ui-content-titlebar__identity { order: 2; flex: 1 0 100%; overflow: visible; }
+    .kanban__panel-header:not([data-titlebar-host=true]) { flex-wrap: wrap; }
+    .kanban__panel-header:not([data-titlebar-host=true]) > [data-titlebar-title] { order: 2; flex: 1 0 100%; }
+}
