@@ -448,3 +448,13 @@ it('sets P0 and clears decision priority through the menu without displaying an 
  await click(f.root,'[data-action=record-priority]');fill(f.root,'priority','');await submit(f.root,'record-priority');
  expect((await f.service.record('priority','d')).priority).toBeUndefined();expect(f.root.querySelector('[data-priority]')).toBeNull();
 });
+
+it('shows concrete issue diagnostics as escaped text while retaining the issue identity in the tooltip',async()=>{
+ const {taskStatus}=await import('../src/task-state'),root=document.createElement('div');
+ const reason='network-blocker',reasonDetail='WebRTC emitted UDP <img src=x onerror=alert(1)>';
+ root.innerHTML=taskStatus(presentation('one'),{phase:'error',reason,reasonDetail,actions:['resolve']});
+ expect(root.querySelector('small')?.textContent).toBe(reasonDetail);
+ expect(root.querySelector('small')?.title).toBe(reason);expect(root.querySelector('img')).toBeNull();
+ root.innerHTML=taskStatus(presentation('one'),{phase:'error',reason,actions:['resolve']});
+ expect(root.textContent).toContain(reason);
+});
