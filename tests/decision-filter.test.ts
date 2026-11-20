@@ -36,7 +36,7 @@ it('keeps decision attention counts across tabs and filters exactly the visibly 
  for(const context of ['board','log']){f.editor.querySelector<HTMLButtonElement>('[data-context='+context+']')!.click();await idle(f.editor);expect(badge().hidden).toBe(false);expect(badge().textContent).toBe('2');}
  expect(reports).toHaveBeenCalledOnce();badge().click();await idle(f.editor);
  expect(f.editor.querySelectorAll('[data-decision-row]')).toHaveLength(2);expect(f.editor.querySelectorAll('[data-decision-attention]')).toHaveLength(2);
- f.editor.querySelector<HTMLButtonElement>('[data-action=decision-attention-filter]')!.click();await idle(f.editor);
+ f.editor.querySelector<HTMLInputElement>('[data-decision-attention-filter]')!.click();await idle(f.editor);
  expect(f.editor.querySelectorAll('[data-decision-row]')).toHaveLength(5);
 });
 it('changes the complete decision order, retains project filtering and restores the browser preference',async()=>{

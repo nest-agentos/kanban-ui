@@ -1,14 +1,22 @@
-import {decisionDraftToolbar,type DecisionDraftView} from './decision-drafts';
+import {decisionDraftAction,decisionDraftResults,type DecisionDraftView} from './decision-drafts';
 import {conversationDraftRemovalBlocker,type KanbanRecordConversation,recordArchiveBlocker,type KanbanRecordSummary,type KanbanRecordArchiveResult,type KanbanRecordArchiveRequest} from '@nestos/kanban/contracts';
 import type {KanbanPresentation} from './ports';
 import {escapeAttr,escapeHTML} from './html';
 export type DecisionArchiveView={archived:boolean;available:boolean;drafts?:DecisionDraftView;selected:string[];results:Array<{title:string;outcome:'archived'|'failed'|'unknown';code?:string}>};
-export function decisionArchiveToolbar(ui:KanbanPresentation,view?:DecisionArchiveView):string {
+export function decisionArchiveScope(ui:KanbanPresentation,view?:DecisionArchiveView):string {
     if(!view)return '';
     const options=['active','archived'].map(value=>`<option value="${value}"${view.archived===(value==='archived')?' selected':''}>${escapeHTML(ui.text('decisionArchive.'+value))}</option>`).join('');
-    const batch=!view.archived&&view.available?`<button type="button" data-action="archive-selected-decisions"${view.selected.length?'':' disabled'}>${escapeHTML(ui.text('decisionArchive.selected',{count:view.selected.length}))}</button>`:'';
-    const results=view.results.map(result=>`<li>${escapeHTML(result.title)} · ${escapeHTML(ui.text('decisionArchive.result.'+result.outcome))}${result.code?' · '+escapeHTML(ui.text('errors.'+result.code)):''}</li>`).join('');
-    return `<label>${escapeHTML(ui.text('decisionArchive.view'))}<select data-decision-archive-view>${options}</select></label>${batch}${!view.archived?decisionDraftToolbar(ui,view.drafts):''}${results?`<ul data-decision-archive-results aria-live="polite">${results}</ul>`:''}`;
+    return `<select data-decision-archive-view aria-label="${escapeAttr(ui.text('decisionArchive.view'))}">${options}</select>`;
+}
+export function decisionArchiveActions(ui:KanbanPresentation,view?:DecisionArchiveView):string {
+    if(!view||view.archived)return '';
+    const label=ui.text('decisionArchive.selected',{count:view.selected.length});
+    const batch=view.available?`<button type="button" data-action="archive-selected-decisions" aria-label="${escapeAttr(label)}"${view.selected.length?'':' disabled'}>${escapeHTML(ui.text('archive'))}</button>`:'';
+    return batch+decisionDraftAction(ui,view.drafts);
+}
+export function decisionArchiveResults(ui:KanbanPresentation,view?:DecisionArchiveView):string {
+    const results=view?.results.map(result=>`<li>${escapeHTML(result.title)} · ${escapeHTML(ui.text('decisionArchive.result.'+result.outcome))}${result.code?' · '+escapeHTML(ui.text('errors.'+result.code)):''}</li>`).join('');
+    return (results?`<ul data-decision-archive-results aria-live="polite">${results}</ul>`:'')+decisionDraftResults(ui,view?.drafts);
 }
 export function decisionArchiveCheckbox(ui:KanbanPresentation,record:KanbanRecordSummary,view?:DecisionArchiveView):string {
     if(!view?.available||view.archived||record.archivedAt!==undefined)return '';

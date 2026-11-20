@@ -3,10 +3,14 @@ import type {KanbanPresentation} from './ports';
 import {escapeAttr,escapeHTML} from './html';
 import {randomUUID} from './random';
 export interface DecisionDraftView {available:boolean;selected:string[];results:Array<{title:string;outcome:'removed'|'failed'|'unknown';code?:string}>}
-export function decisionDraftToolbar(ui:KanbanPresentation,view?:DecisionDraftView):string {
+export function decisionDraftAction(ui:KanbanPresentation,view?:DecisionDraftView):string {
     if(!view?.available)return '';
-    const results=view.results.map(row=>`<li>${escapeHTML(row.title||ui.text('decisionDiscussion'))} · ${escapeHTML(ui.text('decisionDraft.result.'+row.outcome))}${row.code?' · '+escapeHTML(ui.text('errors.'+row.code)):''}</li>`).join('');
-    return `<button type="button" data-action="remove-selected-decision-drafts"${view.selected.length?'':' disabled'}>${escapeHTML(ui.text('decisionDraft.removeSelected',{count:view.selected.length}))}</button>${results?`<ul data-decision-draft-results aria-live="polite">${results}</ul>`:''}`;
+    const label=ui.text('decisionDraft.removeSelected',{count:view.selected.length});
+    return `<button type="button" data-action="remove-selected-decision-drafts" aria-label="${escapeAttr(label)}"${view.selected.length?'':' disabled'}>${escapeHTML(ui.text('decisionDeleteAction'))}</button>`;
+}
+export function decisionDraftResults(ui:KanbanPresentation,view?:DecisionDraftView):string {
+    const results=view?.results.map(row=>`<li>${escapeHTML(row.title||ui.text('decisionDiscussion'))} · ${escapeHTML(ui.text('decisionDraft.result.'+row.outcome))}${row.code?' · '+escapeHTML(ui.text('errors.'+row.code)):''}</li>`).join('');
+    return results?`<ul data-decision-draft-results aria-live="polite">${results}</ul>`:'';
 }
 export function decisionDraftCheckbox(ui:KanbanPresentation,value:KanbanRecordConversation,view?:DecisionDraftView):string {
     if(!view?.available)return '';

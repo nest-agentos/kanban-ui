@@ -75,6 +75,7 @@ export class KanbanWorkbench {
     private includeCleanedWorktrees=false;
     private worktreePage?:import('@nestos/kanban/contracts').KanbanBoardWorkResourcePage;
     private cleanupRequests=new Map<string,string>();
+    private cardCleanupRequests=new Map<string,KanbanItemOperationRequest>();
     private recordKind?: 'log' | 'decision';
     private recordResource?:import('@nestos/kanban/contracts').KanbanExternalReference;
     private itemResourceCatalog?:readonly import('@nestos/kanban/contracts').KanbanRecordResource[];
@@ -147,6 +148,9 @@ export class KanbanWorkbench {
         }, {capture: true, signal});
         editor.addEventListener('change',event=>{
             const archiveTarget=event.target;
+            if(archiveTarget instanceof HTMLInputElement&&archiveTarget.hasAttribute('data-decision-attention-filter')){
+                void this.run(()=>this.setDecisionAttention(archiveTarget.checked));return;
+            }
             if(archiveTarget instanceof HTMLSelectElement&&archiveTarget.hasAttribute('data-decision-archive-view')){void this.run(async()=>{this.decisionArchived=archiveTarget.value==='archived';this.decisionSelection.clear();this.decisionDraftSelection.clear();this.recordCursor=undefined;await this.refresh();});return;}
             if(archiveTarget instanceof HTMLInputElement&&(archiveTarget.hasAttribute('data-decision-select')||archiveTarget.hasAttribute('data-decision-draft-select')||archiveTarget.hasAttribute('data-decision-select-all'))){
                 for(const record of this.recordPage?.items??[])if(archiveTarget.hasAttribute('data-decision-select-all')||record.id===archiveTarget.dataset.decisionSelect)this.decisionSelection.select(record,archiveTarget.checked);
@@ -571,7 +575,7 @@ export class KanbanWorkbench {
         const started=Date.now(),stage='ui.operation.receipt.read';
         try{
             const view=await this.options.service!.itemOperations!(boardId,request.itemId);
-            const received=scopeOperationView(view,request.scopeId,request.pluginId)?.operations.some(row=>row.runId===request.operationId);
+            const received=scopeOperationView(view,request.scopeId,request.pluginId)?.operations.some(row=>row.runId===request.operationId||row.requestId===request.operationId);
             try{this.presentation.log?.({operationId:request.operationId,stage,result:'success',code:received?undefined:'OPERATION_RECEIPT_PENDING',durationMs:Date.now()-started});}catch{/* Diagnostics cannot hide a known receipt. */}
             if(received)return view;
         }catch(error){this.reportRead(stage,error,request.operationId,started);}
@@ -639,6 +643,33 @@ export class KanbanWorkbench {
             }
             updateChildrenSection(slot,childrenView(this.presentation,board,page,cursor,item.planning?.execution!=='children'&&!['completed','cancelled'].includes(item.status)&&!item.closedAt,this.options.sessionUrl,item.externalRefs,allowed?accepted:undefined));
         }
+    }
+    private async setDecisionAttention(value:boolean):Promise<void>{
+        this.decisionAttentionOnly=value;this.recordKind='decision';this.worktreeView=false;this.recordCursor=undefined;
+        this.closePanel();await this.refresh();
+    }
+    private async retryCardCleanup(target:HTMLElement):Promise<void> {
+        const service=this.options.service,board=this.boardId,itemId=target.dataset.cleanupItem,scopeId=target.dataset.cleanupScope;
+        if(!itemId||!scopeId||!service?.itemOperations||!service.runItemOperation)return;
+        const key=JSON.stringify([board,itemId,scopeId]);
+        let request=this.cardCleanupRequests.get(key);
+        if(!request){
+            const view=await service.itemOperations(board,itemId);
+            const plugin=view.plugins?.find(row=>row.view.scopes?.some(scope=>scope.id===scopeId))?.id;
+            const scope=scopeOperationView(view,scopeId,plugin);
+            if(!scope?.operations.some(row=>row.runAction==='cleanup'&&row.state==='failed'&&row.enabled)){await this.refresh();return;}
+            if(!await showConfirmDialog(this.ui.label('cleanupWorkResourceConfirm'),{title:this.ui.label('operationRetryCleanup'),confirmText:this.ui.label('operationRetryCleanup'),cancelText:this.ui.label('cancel')}))return;
+            request={itemId,scopeId,operationId:randomUUID(),action:'cleanup',expectedRevision:scope.revision,...(plugin?{pluginId:plugin}:{})};
+            this.cardCleanupRequests.set(key,request);
+        }
+        this.operationStage='ui.operation.cleanup';
+        try{await service.runItemOperation(board,request);}
+        catch(error){
+            if((error as {outcome?:string}).outcome==='unknown'){if(!await this.readOperationReceipt(board,request))throw error;}
+            else {this.cardCleanupRequests.delete(key);throw error;}
+        }
+        this.cardCleanupRequests.delete(key);
+        this.options.committed?.();await this.refresh();
     }
     private async recoverChildSource(target:HTMLElement):Promise<void> {
         const service=this.options.service,owner=this.item,source=target.dataset.sourceItem,board=this.boardId;
@@ -944,7 +975,7 @@ export class KanbanWorkbench {
         const path = this.navigationTarget(target);
         if (path && this.options.navigate) {await this.options.navigate(path); return;}
         if (target.dataset.board) {if(!this.boardId&&this.recordResource){this.boardId=target.dataset.board;this.recordKind='decision';this.recordCursor=undefined;await this.refresh();}else await this.navigate(target.dataset.board,path?.endsWith('/@decision')?'decision':undefined);return;}
-        if(target.dataset.action==='decision-attention'||target.dataset.action==='decision-attention-filter'){this.decisionAttentionOnly=target.dataset.action==='decision-attention'||!this.decisionAttentionOnly;this.recordKind='decision';this.worktreeView=false;this.recordCursor=undefined;this.closePanel();await this.refresh();return;}
+        if(target.dataset.action==='decision-attention'){await this.setDecisionAttention(true);return;}
         if (target.dataset.context) {this.worktreeView=target.dataset.context==='worktrees';this.worktreeCursor=undefined;this.recordKind = ['board','worktrees'].includes(target.dataset.context)?undefined:target.dataset.context as 'log'|'decision'; this.recordCursor = undefined; this.closePanel(); await this.refresh(true); return;}
         if (target.dataset.record) {this.worktreeView=false;this.itemId = ''; this.item = undefined; await this.showRecord(target.dataset.record); return;}
         if (target.dataset.item) {this.worktreeView=false;this.recordId = ''; this.itemId = target.dataset.item; await this.showItem(); return;}
@@ -1016,6 +1047,7 @@ export class KanbanWorkbench {
         if(action==='inspect-board-work-resource'){await this.inspectBoardResource(target);return;}
         if(action==='toggle-cleaned-worktrees'){this.includeCleanedWorktrees=!this.includeCleanedWorktrees;this.worktreeCursor=undefined;await this.showWorktrees();return;}
         if(action==='worktrees-next'||action==='worktrees-first'){this.worktreeCursor=action==='worktrees-next'?target.dataset.cursor:undefined;await this.showWorktrees();return;}
+        if(action==='retry-card-cleanup'){await this.retryCardCleanup(target);return;}
         if(action==='ignore-work-resource'&&this.options.service?.cleanupWorkResource){
             const itemId=target.dataset.ownerItem||this.item?.id;if(!itemId)return;
             const key=JSON.stringify([this.boardId,itemId,target.dataset.resource,'ignore']);

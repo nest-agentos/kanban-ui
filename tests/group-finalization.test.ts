@@ -70,3 +70,32 @@ it('resumes a child from its management task and displays the real admission res
  await vi.waitFor(()=>expect(row.querySelector('[role=status]')?.textContent).toBe('sourceRecoveryAccepted'));
  expect(button()).toBeNull();expect(f.navigate).not.toHaveBeenCalled();
 });
+
+it('shows the actionable cleanup failure on the board and registers it only after confirmation',async()=>{
+ const management={id:'group',title:'Managed task',status:'backlog',createdAt:1,updatedAt:1,revision:1,
+  planning:{kind:'coordination',execution:'children',priority:1,dependencies:[],references:[]},sessionIds:[],
+  task:{phase:'waiting-dependency',reason:'GROUP_SETTLEMENT_PENDING',actions:[]},
+  delivery:{state:'blocked',stage:'cleanup',scopeId:'repo',retryCleanup:true,code:'SOFTWARE_REPORT_BUDGET_EXCEEDED'}};
+ const board={id:'b',title:'Board',revision:1,items:[management],policy:{}};
+ const itemOperations=vi.fn(async()=>({revision:'outer',operations:[],scopes:[{id:'repo',view:{revision:'fresh-rev',
+  operations:[{id:'merge',runAction:'cleanup',enabled:true,state:'failed'}]}}]}));
+ const runItemOperation=vi.fn(async()=>{
+  Object.assign(management.delivery,{state:'running',retryCleanup:false,code:undefined});
+  return {revision:'registered',operations:[]};
+ });
+ const service={catalog:async()=>[board],currentPrincipal:async()=>({kind:'human',id:'owner'}),query:async()=>({revision:1,total:1,items:[management]}),itemOperations,runItemOperation} as any;
+ const editor=document.createElement('main');document.body.append(editor);
+ const view=new KanbanWorkbench({service,editor,selected(){},openSession:async()=>{},initialResource:'/board/b',presentation:{text:key=>key,icons:{more:'',close:'',refreshView:''}}});
+ closes.push(()=>view.destroy());await view.start();
+ const card=editor.querySelector('[data-item-card=group]')!;
+ expect(card.querySelector('[data-task-label]')?.textContent).toBe('deliveryCleanupFailed');
+ expect(card.textContent).not.toContain('GROUP_SETTLEMENT_PENDING');
+ card.querySelector<HTMLButtonElement>('[data-action=retry-card-cleanup]')!.click();
+ await vi.waitFor(()=>expect(document.querySelector('.settings-modal-overlay.show')).not.toBeNull());
+ expect(runItemOperation).not.toHaveBeenCalled();
+ document.querySelector<HTMLButtonElement>('.settings-modal-overlay.show .settings-modal-confirm')!.click();
+ await vi.waitFor(()=>expect(runItemOperation).toHaveBeenCalledExactlyOnceWith('b',expect.objectContaining({
+  itemId:'group',scopeId:'repo',expectedRevision:'fresh-rev',action:'cleanup',
+ })));
+ await vi.waitFor(()=>expect(editor.querySelector('[data-item-card=group] [data-task-label]')?.textContent).toBe('deliveryCleanupRunning'));
+});
