@@ -129,6 +129,28 @@ it('keeps background refresh nonblocking and discards a late snapshot after edit
     gate.resolve(boards); await Promise.resolve(); await Promise.resolve();
     expect(f.editor.querySelector('[name=title]')).toBe(field); expect(field.value).toBe('Unsaved');
 });
+it('clears a failed decision refresh only after its background read succeeds',async()=>{
+    const f=await fixture(),view=await f.mount('/board/work/@decision');
+    const error=()=>f.editor.querySelector('[data-error]')?.textContent;
+    const records=vi.spyOn(f.service,'records').mockRejectedValueOnce(Object.assign(Error('not received'),{code:'HTTP_CONNECTION_LOST'}));
+    view.invalidateFromEvents();await vi.waitFor(()=>expect(error()).toContain('HTTP_CONNECTION_LOST'));
+    expect(f.editor.querySelector('.kanban__decision-table')).not.toBeNull();
+    view.invalidateFromEvents();
+    await vi.waitFor(()=>expect(error()).toBe(''));
+    expect(records).toHaveBeenCalledTimes(2);
+    expect(f.log).toHaveBeenCalledWith(expect.objectContaining({stage:'ui.background.recovered',result:'success'}));
+});
+it('keeps a reconnect invalidation received before the failed refresh settles',async()=>{
+    const f=await fixture(),view=await f.mount('/board/work/@decision');
+    let reject!:(error:Error)=>void;
+    const records=vi.spyOn(f.service,'records').mockImplementationOnce(()=>new Promise((_resolve,no)=>{reject=no;}));
+    view.invalidateFromEvents();await vi.waitFor(()=>expect(records).toHaveBeenCalledOnce());
+    view.invalidateFromEvents();await Promise.resolve();
+    reject(Object.assign(Error('not received'),{code:'HTTP_CONNECTION_LOST'}));
+    await vi.waitFor(()=>expect(f.log).toHaveBeenCalledWith(expect.objectContaining({stage:'ui.background.recovered',result:'success'})));
+    expect(records).toHaveBeenCalledTimes(2);
+    expect(f.editor.querySelector('[data-error]')?.textContent).toBe('');
+});
 it('does not replace an unsubmitted filter when a background activity response arrives', async () => {
     const f = await fixture(), gate = deferred<KanbanSessionItemPage>(), page = await f.service.query('work', {view: 'all'});
     f.service.queryActivity = vi.fn(() => gate.promise); await f.mount('/board/work');

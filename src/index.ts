@@ -44,6 +44,8 @@ import {ResourceCatalog} from './resource-catalog';
 import type {KanbanBoardSummary, KanbanCommand, KanbanItem, KanbanSessionItemPage, KanbanSessionActivityQuery, KanbanPrincipal, KanbanRequest} from '@nestos/kanban/contracts';
 import {actionCommand, boardInput, formCommand, value} from './commands';
 
+type RefreshScope = 'snapshot' | 'activity';
+
 export class KanbanWorkbench {
     private planningRetry?: PlanningRetry;
     private planningRetryTimer?: ReturnType<typeof setTimeout>;
@@ -104,6 +106,7 @@ export class KanbanWorkbench {
     private abort = new AbortController();
     private busy = false;
     private background?: Promise<void>;
+    private connectionReadError?: RefreshScope;
     private operationStage = 'ui.operation';
     private dirty = false;
     private visible = true;
@@ -282,12 +285,18 @@ export class KanbanWorkbench {
     private runBackground(activityOnly = false): void {
         if (this.unavailable || this.background || this.busy || this.dirty || !this.visible || this.abort.signal.aborted || this.options.editor.querySelector('[data-form=decision-conversation]')) return;
         if (document.activeElement?.closest('form') && this.options.editor.contains(document.activeElement)) return;
-        const started = Date.now(), operationId = randomUUID();
-        const reading = activityOnly ? this.refreshActivity(this.generation) : this.refresh(), generation = this.generation;
-        this.background = reading.catch(error => {
+        const started = Date.now(), operationId = randomUUID(), events = this.eventGeneration;
+        const scope = activityOnly && this.connectionReadError !== 'snapshot' ? 'activity' : 'snapshot';
+        const reading = scope === 'activity' ? this.refreshActivity(this.generation) : this.refresh(), generation = this.generation;
+        this.background = reading.then(() => {
+            if (!this.alive(generation) || this.connectionReadError !== scope) return;
+            this.error('');
+            try {this.presentation.log?.({operationId,stage:'ui.background.recovered',result:'success',durationMs:Date.now()-started});} catch { /* Diagnostics cannot affect refreshing. */ }
+        }).catch(error => {
             if (!this.alive(generation)) return;
-            this.invalid = false;
-            if (!this.abort.signal.aborted) {this.reportRead('ui.background', error, operationId, started); this.error(errorText(error, this.ui.label, 'ui.background'));}
+            this.invalid = events !== this.eventGeneration;
+            this.reportRead('ui.background', error, operationId, started);
+            this.error(errorText(error, this.ui.label, 'ui.background'), isReadConnectionFailure(error) ? scope : undefined);
         }).finally(() => {
             this.background = undefined;
             if (this.invalid && !this.busy && !this.dirty && this.visible && !this.abort.signal.aborted) this.refreshInBackground();
@@ -1275,13 +1284,16 @@ export class KanbanWorkbench {
         catch (error) {
             const raw = (error as {code?: unknown})?.code;
             try {this.presentation.log?.({operationId, stage: this.operationStage, result: 'failure', ...failureDetails(error), code: typeof raw === 'string' && /^[A-Z][A-Z0-9_]{0,79}$/.test(raw) ? raw : 'KANBAN_OPERATION_FAILED', durationMs: Date.now() - started});} catch { /* Reporting cannot alter drafts. */ }
-            if (!this.abort.signal.aborted) this.error(errorText(error, this.ui.label, this.operationStage));
+            if (!this.abort.signal.aborted) {
+                const read = this.operationStage === 'ui.snapshot' || this.operationStage === 'ui.render';
+                this.error(errorText(error, this.ui.label, this.operationStage), read && isReadConnectionFailure(error) ? 'snapshot' : undefined);
+            }
         }
         finally {
             this.busy = false;
             if (!this.abort.signal.aborted) {
                 this.status(''); this.options.editor.removeAttribute('aria-busy'); this.options.editor.inert = false; this.mountHeaderActions(); this.drawer.flushFocus(); this.options.changed?.();
-                if (succeeded && this.invalid && this.visible && !this.dirty) this.refreshInBackground();
+                if ((succeeded || this.connectionReadError) && this.invalid && this.visible && !this.dirty) this.refreshInBackground();
             }
         }
     }
@@ -1369,7 +1381,8 @@ export class KanbanWorkbench {
     private content(): HTMLElement {return this.options.editor.querySelector('[data-content]')!;}
     private panel(): HTMLElement {return this.options.editor.querySelector('[data-panel]')!;}
     private status(message: string): void {this.options.editor.querySelector('[data-status]')!.textContent = message;}
-    private error(message: string): void {
+    private error(message: string, connectionRead?: RefreshScope): void {
+        this.connectionReadError = connectionRead;
         const error = this.options.editor.querySelector<HTMLElement>('[data-error]')!; error.textContent = message; error.hidden = this.drawer?.open ?? false;
         const panelError = this.options.editor.querySelector('[data-panel-error]'); if (panelError) panelError.textContent = message;
         const executionError=this.options.editor.querySelector<HTMLElement>('[data-execution-error]');
@@ -1386,6 +1399,10 @@ function readFailureLabel(stage: string): string {
     if (stage === 'ui.item.session' || stage === 'ui.item.related-sessions') return 'readError.execution';
     if (stage === 'ui.item.operations') return 'readError.operations';
     return 'readError.section';
+}
+function isReadConnectionFailure(error:unknown):boolean {
+    const value=error as {code?:string;outcome?:string}|undefined;
+    return value?.code==='HTTP_CONNECTION_LOST'&&value.outcome!=='unknown';
 }
 function errorText(error: unknown, label: (key: string) => string, stage: string): string {
     const value = error as {outcome?: string; remoteCode?: unknown; code?: unknown};
