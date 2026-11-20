@@ -11,7 +11,7 @@ beforeEach(()=>{
 });
 afterEach(async()=>{for(const close of closes.splice(0).reverse())await close();document.body.replaceChildren();vi.restoreAllMocks();});
 const reference=(id:string)=>({system:'projects',id});
-async function fixture(initialResource='/board/b/@decision',multiple=false) {
+async function fixture(initialResource='/board/b/@decision',multiple=false,navigate?:(path:string)=>Promise<void>) {
  const {manager}=await createVFS({rootBackend:new MemoryBackend()});closes.push(()=>manager.dispose());
  let timestamp=1000000;
  const service=createKanbanModule({now:()=>timestamp++,store:await SeqKanbanStore.open(await manager.openFileSystem('/')),actor:{kind:'human',id:'owner'},authorize:async()=>{},log(){}});
@@ -21,7 +21,7 @@ async function fixture(initialResource='/board/b/@decision',multiple=false) {
  const start=vi.fn(async(_board:string,request:any)=>({id:request.operationId,boardId:'b',state:'clarifying',createdAt:1,resourceId:'/native/decision'}));
  Object.assign(service,{recordResources:catalog,startRecordConversation:start});
  const records=vi.spyOn(service,'records'),editor=document.createElement('main');document.body.append(editor);
- const selected=vi.fn(),openSession=vi.fn(),view=new KanbanWorkbench({service,editor,initialResource,selected,openSession,presentation:{text:key=>key,icons:{close:'',more:'',refreshView:''},resourceRole:(ref,refs)=>refs.some(row=>row.system==='primary'&&row.id===ref.id)?'primary-role':'secondary-role'}});
+ const selected=vi.fn(),openSession=vi.fn(),view=new KanbanWorkbench({service,editor,initialResource,navigate,selected,openSession,presentation:{text:key=>key,icons:{close:'',more:'',refreshView:''},resourceRole:(ref,refs)=>refs.some(row=>row.system==='primary'&&row.id===ref.id)?'primary-role':'secondary-role'}});
  closes.push(()=>view.destroy());await view.start();return {service,editor,view,selected,records,catalog,start,openSession};
 }
 async function idle(editor:HTMLElement){await vi.waitFor(()=>expect(editor.hasAttribute('aria-busy')).toBe(false));}
@@ -347,4 +347,16 @@ it('checks a lost retry receipt and only reads status when the wait reaches thir
   expect(write).toHaveBeenCalledTimes(1);
   expect(retry()?.disabled).toBe(true);
  }finally{vi.useRealTimers();}
+});
+
+
+it('keeps the previous tab project selection when the dropdown navigates to another tab',async()=>{
+ const navigate=vi.fn(async()=>{}),all=await fixture('/board/b/@decision',false,navigate);
+ await filter(all,'one');
+ expect(navigate).toHaveBeenLastCalledWith('/board/b/@decision/projects/one');
+ expect(all.editor.querySelector<HTMLSelectElement>('[data-record-resource]')?.value).toBe('');
+ const scoped=await fixture('/board/b/@decision/projects/one',false,navigate);
+ await filter(scoped);
+ expect(navigate).toHaveBeenLastCalledWith('/board/b/@decision');
+ expect(scoped.editor.querySelector<HTMLSelectElement>('[data-record-resource]')?.value).toBe(JSON.stringify(reference('one')));
 });

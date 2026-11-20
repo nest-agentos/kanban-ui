@@ -157,7 +157,11 @@ export class KanbanWorkbench {
                 for(const row of (this.recordPage as import('./decision-table-data').DecisionTablePage|undefined)?.decisionRows??[])if(row.kind==='conversation'&&(archiveTarget.hasAttribute('data-decision-select-all')||row.value.id===archiveTarget.dataset.decisionDraftSelect))this.decisionDraftSelection.select(row.value,archiveTarget.checked);
                 this.paintRecords();return;
             }
-            if(event.target instanceof HTMLSelectElement&&event.target.hasAttribute('data-record-resource')){const value=event.target.value;void this.run(()=>this.filterDecisionResources(value));return;}
+            if(archiveTarget instanceof HTMLSelectElement&&archiveTarget.hasAttribute('data-record-resource')){
+                const value=archiveTarget.value;
+                if(this.options.navigate)archiveTarget.value=[...archiveTarget.options].find(option=>option.defaultSelected)?.value??'';
+                void this.run(()=>this.filterDecisionResources(value));return;
+            }
             const target=event.target;if(target instanceof HTMLSelectElement&&target.name==='primaryResource'){syncDecisionResources(target.closest('form')!);return;}if(!(target instanceof HTMLSelectElement)||target.name!=='kind')return;
             const resource=target.closest('form')?.querySelector<HTMLSelectElement>('select[name="itemResource"]');
             if(resource)resource.required=resource.dataset.resourceRequired==='true'&&target.selectedOptions[0]?.dataset.executable==='true';
