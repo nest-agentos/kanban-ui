@@ -2,13 +2,13 @@ import {formatDateTime} from '@nestos/ui-common';
 import {decisionFailure} from './decision-conversations';
 import {menuButton} from './references';
 import {sessionLink} from './session-links';
-import {FORMAL_VERIFICATION_REQUIRED,type KanbanTaskProjection} from '@nestos/kanban/contracts';
+import {FORMAL_VERIFICATION_REQUIRED,SOURCE_HANDOFF_PENDING,type KanbanTaskProjection} from '@nestos/kanban/contracts';
 import type {KanbanPresentation} from './ports';
 import {escapeHTML, escapeAttr} from './html';
 
 export function taskStatus(ui: KanbanPresentation, task?: KanbanTaskProjection, items: Array<{id: string; title: string}> = [],session?:{id:string;href?:string}): string {
     if (!task) return '';
-    return `<span class="kanban__task-state" data-task-phase="${escapeAttr(task.phase)}"><span data-task-label>${task.phase==='waiting-input'&&session?sessionLink(ui,session.id,statusLabel(ui,task),session.href):escapeHTML(statusLabel(ui,task))}</span>${task.reason ? `<small title="${escapeAttr(task.reason)}">${escapeHTML(task.reasonDetail??(task.phase==='waiting-input'&&!/^[A-Z][A-Z0-9_:.-]*$/.test(task.reason)?task.reason:taskReason(ui, task.reason, items)))}</small>` : ''}${task.phase === 'waiting-start' && task.reason !== 'MANUAL_START_REQUIRED' && task.startAt !== undefined ? `<time data-task-start-at="${task.startAt}" datetime="${new Date(task.startAt).toISOString()}">${escapeHTML(startTimeText(ui,task.startAt))}</time>` : ''}</span>`;
+    return `<span class="kanban__task-state" data-task-phase="${escapeAttr(task.phase)}"><span data-task-label>${task.phase==='waiting-input'&&session?sessionLink(ui,session.id,statusLabel(ui,task),session.href):escapeHTML(statusLabel(ui,task))}</span>${task.reason&&task.reason!==SOURCE_HANDOFF_PENDING ? `<small title="${escapeAttr(task.reason)}">${escapeHTML(task.reasonDetail??(task.phase==='waiting-input'&&!/^[A-Z][A-Z0-9_:.-]*$/.test(task.reason)?task.reason:taskReason(ui, task.reason, items)))}</small>` : ''}${task.phase === 'waiting-start' && task.reason !== 'MANUAL_START_REQUIRED' && task.startAt !== undefined ? `<time data-task-start-at="${task.startAt}" datetime="${new Date(task.startAt).toISOString()}">${escapeHTML(startTimeText(ui,task.startAt))}</time>` : ''}</span>`;
 }
 export function taskControls(ui: KanbanPresentation, task: KanbanTaskProjection, fixAvailable = false, menu = false): string {
     return task.actions.filter(action => ['run', 'pause', 'resume', 'edit', 'cancel', 'delete'].includes(action) || action === 'fix' && fixAvailable).map(action => {
@@ -25,6 +25,7 @@ export function taskIndicator(ui: KanbanPresentation, task?: KanbanTaskProjectio
 }
 function statusLabel(ui:KanbanPresentation,task:KanbanTaskProjection):string {
     if(task.reason===FORMAL_VERIFICATION_REQUIRED)return ui.text('taskReason.'+FORMAL_VERIFICATION_REQUIRED);
+    if(task.reason===SOURCE_HANDOFF_PENDING)return ui.text(task.phase==='waiting-dependency'?'taskReason.GROUP_SOURCE_HANDOFF_PENDING':'taskReason.'+SOURCE_HANDOFF_PENDING);
     return ui.text(task.phase==='completed'&&task.completion&&['waived','mixed'].includes(task.completion)?'completionOutcome.'+task.completion:'taskPhase.'+task.phase);
 }
 export function taskDiagnostic(ui: KanbanPresentation, task?: KanbanTaskProjection, items: Array<{id: string; title: string}> = []): string {

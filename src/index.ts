@@ -166,8 +166,11 @@ export class KanbanWorkbench {
         }, {signal});
         for (const element of sidebar ? [sidebar, editor] : [editor]) element.addEventListener('click', event => {
             if (event instanceof MouseEvent && (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0)) return;
-            if((event.target as HTMLElement).closest('[data-action="show-delivery-confirmation"]')){
-                this.panel().querySelector<HTMLElement>('form:has([data-operation-confirmation]) :is(select,[name=confirmed])')?.focus();
+            const deliveryAction=(event.target as HTMLElement).closest<HTMLElement>('[data-action="show-delivery-confirmation"],[data-action="show-cleanup-recovery"]');
+            if(deliveryAction){
+                const selector=deliveryAction.dataset.action==='show-cleanup-recovery'
+                    ?'form[data-operation=cleanup] button:enabled':'form:has([data-operation-confirmation]) :is(select,[name=confirmed])';
+                this.panel().querySelector<HTMLElement>(selector)?.focus();
                 return;
             }
             const help=(event.target as HTMLElement).closest<HTMLElement>('[data-context-help]');
@@ -529,8 +532,11 @@ export class KanbanWorkbench {
         if(!task||this.item?.planning?.execution!=='children')return;
         this.groupTask=task;
         const waiting=this.panel().querySelector('[data-operation-confirmation]');
-        const status=waiting&&task.reason==='GROUP_SETTLEMENT_PENDING'?'':taskDiagnostic(this.presentation,task,this.board?.items);
-        this.setSection('[data-item-diagnostic]',status+(waiting?this.ui.button('show-delivery-confirmation','reviewDeliveryConfirmation'):''));
+        const cleanup=operationEntries(this.operations).find(row=>row.runAction==='cleanup'&&row.state==='failed');
+        const current=cleanup?{...task,phase:'error' as const,reason:cleanup.code,reasonDetail:undefined}:task;
+        const status=waiting&&current.reason==='GROUP_SETTLEMENT_PENDING'?'':taskDiagnostic(this.presentation,current,this.board?.items);
+        const action=cleanup?.enabled?this.ui.button('show-cleanup-recovery','reviewCleanupRecovery'):waiting?this.ui.button('show-delivery-confirmation','reviewDeliveryConfirmation'):'';
+        this.setSection('[data-item-diagnostic]',status+action);
     }
     private async submitOperation(form: HTMLFormElement, data: FormData, binding: boolean, skip=false, cancel=false, reconcile=false): Promise<void> {
         const service = this.options.service!, boardId=this.boardId, action = form.dataset.operation!, itemId = this.item!.id;

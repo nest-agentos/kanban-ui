@@ -6,7 +6,7 @@ import {itemReferenceLink} from './references';
 import {menuButton} from './references';
 import {itemLineage} from './item-summary';
 import {itemOverview,itemFacts,itemHeaderMeta} from './item-overview';
-import {FORMAL_VERIFICATION_REQUIRED,projectKanbanTask,kanbanReference,kanbanTaskType} from '@nestos/kanban/contracts';
+import {FORMAL_VERIFICATION_REQUIRED,SOURCE_HANDOFF_PENDING,projectKanbanTask,kanbanReference,kanbanTaskType} from '@nestos/kanban/contracts';
 import {taskControls,taskIndicator} from './task-state';
 import {executableWorkItem, DEFAULT_KANBAN_WORK_TYPES} from '@nestos/kanban/contracts';
 import type {KanbanPresentation, KanbanReviewGuidance} from './ports';
@@ -129,14 +129,15 @@ function launchModeField(ui: KanbanPresentation, mode = 'automatic'): string {
 }
 
 function formalVerificationPrompt(ui:KanbanPresentation,item:KanbanItem,task:ReturnType<typeof projectKanbanTask>):string {
- if(task.reason!==FORMAL_VERIFICATION_REQUIRED)return '';
+ const handoff=task.reason===SOURCE_HANDOFF_PENDING;
+ if(!handoff&&task.reason!==FORMAL_VERIFICATION_REQUIRED)return '';
  const issue=item.issues?.find(row=>!row.resolvedBy&&row.deferredChecks&&(!task.dispatchId||row.attemptId===task.dispatchId));
  if(!issue)return '';
  const approved=item.executionCheckWaivers?.some(row=>row.dispatchId===issue.attemptId&&row.deferredIssueId===issue.id);
  if(approved)return '';
- const parent=item.planning?.parentId;
- return `<section class="kanban__detail-section" data-formal-verification><p>${escapeHTML(ui.text(parent?'formalVerificationSourceHandoff':'formalVerificationQuestion'))}</p><ul>${issue.deferredChecks!.map(check=>`<li>${escapeHTML(check)}</li>`).join('')}</ul>
- ${parent?`<button type="button" data-action="open-task-session" data-participation-kind="management" data-progress-item="${escapeAttr(parent)}">${escapeHTML(ui.text('formalVerificationOpenManagement'))}</button>`:''}</section>`;
+ const cause=handoff&&issue.summary?`<p>${escapeHTML(issue.summary)}</p>`:'';
+ const resume=handoff&&task.actions.includes('open-session')?`<button type="button" data-action="open-task-session" data-participation-kind="execution" data-progress-item="${escapeAttr(item.id)}">${escapeHTML(ui.text('formalVerificationResumeExecution'))}</button>`:'';
+ return `<section class="kanban__detail-section" data-formal-verification><p>${escapeHTML(ui.text(handoff?'formalVerificationSourceHandoff':'formalVerificationQuestion'))}</p>${cause}<ul>${issue.deferredChecks!.map(check=>`<li>${escapeHTML(check)}</li>`).join('')}</ul>${resume}</section>`;
 }
 
 function executionCheckWaivers(ui:KanbanPresentation,item:KanbanItem):string {

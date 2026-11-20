@@ -480,10 +480,11 @@ it('shows which formal checks are handed to management and retains historical wa
   planning:{parentId:'management',kind:'task',priority:2,dependencies:[],references:[]},
   issues:[{id:'environment',attemptId:'dispatch',type:'error',handler:'parent',summary:'Missing formal environment',deferredChecks:['Open <fixture>']}]};
  const board={id:'b',items:[]};
- const render=()=>detailView(presentation('one'),board as never,item as never,undefined,false,[]);
+ const render=()=>detailView(presentation('one'),board as never,item as never,undefined,false,[],false,undefined,false,
+  item.status==='completed'?undefined:{phase:'waiting-input',reason:'SOURCE_HANDOFF_PENDING',actions:['open-session'],cleanupAllowed:false});
  root.innerHTML=render();
  expect(root.querySelector('[data-formal-verification]')?.textContent).toContain('one:formalVerificationSourceHandoff');
- expect(root.querySelector('[data-formal-verification] [data-progress-item=management]')).not.toBeNull();
+ expect(root.querySelector('[data-formal-verification] [data-progress-item=work][data-participation-kind=execution]')).not.toBeNull();
  expect(root.querySelector('[data-formal-verification] li')?.textContent).toBe('Open <fixture>');
  expect(root.querySelector('fixture')).toBeNull();
  Object.assign(item,{status:'completed',executionCheckWaivers:[{dispatchId:'dispatch',deferredIssueId:'environment',checks:['Open <fixture>'],reason:'Missing formal environment',actor:{id:'person'},at:1}]});
