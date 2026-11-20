@@ -385,7 +385,7 @@ it('offers explicit build-time replacement consent, rebuild and a retry only aft
     expect(root.querySelector<HTMLInputElement>('[name="follow-up"]')?.checked).toBe(false);
     expect(root.querySelector('[data-operation="deploy"]')).toBeNull();
     root.innerHTML=itemOperationsView(presentation('operations'),{revision:'v2',operations:[build,{...deploy,state:'failed',enabled:true,hideRun:false,confirmation:'Confirm replacement'}]});
-    expect(root.querySelector('[data-operation="deploy"] button')?.getAttribute('aria-label')).toBe('Replace');
+    expect(root.querySelector('[data-operation="deploy"] button[type="submit"]')?.textContent).toBe('Replace');
     expect(root.querySelector('[data-operation="deploy"] [name="confirmed"]')).not.toBeNull();
 });
 it('shows automatic completion consent on decisions and a persistent badge in their list',async()=>{

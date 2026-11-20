@@ -469,6 +469,7 @@
 .kanban__operation-line > .kanban__task-indicator { margin-top: 5px; }
 .kanban__operation-line [data-operation-session] { white-space: nowrap; font-size: 13px; padding-top: 5px; }
 .kanban__operation-inputs { display: grid; gap: 8px; margin-block: 8px; }
+.kanban__operation-inputs > [data-operation-confirmation] { justify-self: start; min-height: 36px; text-align: start; }
 .kanban__operation-inputs[hidden] { display: none; }
 .kanban__operation-row > p, .kanban__operation-row > .kanban__operation-progress { margin: 4px 0 4px 28px; font-size: 12px; }
 

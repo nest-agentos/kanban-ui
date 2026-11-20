@@ -233,6 +233,34 @@ it('keeps each repository action, revision and related Session on its own manage
  expect(f.openSession).toHaveBeenCalledWith('/native/repo-b');
 });
 
+it('leads from management status to the required delivery confirmation and submits only that scope',async()=>{
+ const f=await fixture(),manager='management-root',read=f.service.item.bind(f.service),query=f.service.query.bind(f.service);
+ const task={phase:'waiting-dependency' as const,reason:'GROUP_SETTLEMENT_PENDING',actions:[]};
+ f.service.item=async(board,id)=>{const detail=await read(board,id);return id===manager?{...detail,task,item:{...detail.item,planning:{...detail.item.planning!,execution:'children'}}}:detail;};
+ f.service.query=async(board,input)=>{const page=await query(board,input);return input?.parentId===manager?{...page,parentTask:task}:page;};
+ const delivery=(merged:boolean):KanbanItemOperations=>({revision:'root',operations:[],scopes:[{id:'repo',label:'cx1',contributors:[],view:{
+  revision:merged?'after-merge':'review-merge',verificationChecks:['Check formal runtime'],operations:[
+   {id:'merge',group:{id:'submit',label:'Submit'},label:'Confirm Git merge',state:merged?'succeeded':'waiting-confirmation',enabled:!merged,confirmation:'Agree to merge first'},
+   {id:'accept',label:'Confirm acceptance',state:merged?'waiting-confirmation':'unavailable',enabled:merged,confirmation:'Formal checks passed'}]}}]});
+ f.setState(delivery(false));await f.view.openResource('/board/work/'+manager);
+ const shortcut=()=>f.editor.querySelector<HTMLButtonElement>('[data-action=show-delivery-confirmation]');
+ await vi.waitFor(()=>expect(shortcut()).not.toBeNull());
+ expect(f.editor.querySelector('[data-item-diagnostic]')?.textContent).toBe('reviewDeliveryConfirmation');
+ expect(f.editor.querySelector('[data-management-verification] li')?.textContent).toBe('Check formal runtime');
+ const form=f.editor.querySelector<HTMLFormElement>('[data-operation=merge]')!;
+ const confirmation=form.querySelector<HTMLInputElement>('[name=confirmed]')!,submit=form.querySelector<HTMLButtonElement>('button[type=submit]')!;
+ expect(submit.textContent).toBe('Confirm Git merge');
+ expect(f.editor.querySelector('[data-operation=accept] [data-operation-confirmation]')).toBeNull();
+ shortcut()!.click();expect(document.activeElement).toBe(confirmation);
+ submit.click();expect(f.service.runItemOperation).not.toHaveBeenCalled();
+ f.service.runItemOperation=vi.fn(async()=>{const view=delivery(true);f.setState(view);return view;});
+ confirmation.click();submit.click();
+ await vi.waitFor(()=>expect(f.service.runItemOperation).toHaveBeenCalledExactlyOnceWith('work',expect.objectContaining({
+  itemId:manager,scopeId:'repo',action:'merge',expectedRevision:'review-merge',confirmed:true,operationId:expect.any(String)})));
+ await vi.waitFor(()=>expect(f.editor.querySelector('[data-operation=accept] [data-operation-confirmation]')?.textContent).toBe('Confirm acceptance'));
+ expect(f.editor.querySelector('[data-operation=accept] [name=confirmed]')).toHaveProperty('checked',false);
+});
+
 it('keeps explicit confirmation visible and puts long analysis in contextual hover',async()=>{
  const {itemOperationsView}=await import('../src/operations'),root=document.createElement('div');
  root.innerHTML=itemOperationsView({text:key=>({operationSession:'在 {session} 中执行',operationSessionLink:'会话'}[key]??key),icons:{}} as any,{revision:'r',operations:[{id:'merge',label:'Merge',enabled:true,state:'waiting-confirmation',confirmation:'Confirm',sessionId:'original',statusText:'No conflicts; not merged',summary:'Long report'}]},()=>'/session/original');

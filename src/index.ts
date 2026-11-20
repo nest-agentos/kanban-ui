@@ -33,7 +33,7 @@ import {childrenView,childrenProgressView, childType} from './children';
 import {sessionLink,linkPair} from './session-links';
 import {failureDetails} from './diagnostics';
 import {itemOperationsView,scopeOperationView,operationEntries} from './operations';
-import type {KanbanItemOperations} from '@nestos/kanban/contracts';
+import type {KanbanItemOperations,KanbanTaskProjection} from '@nestos/kanban/contracts';
 import {workResourcesView} from './work-resources';
 import {finalizationStatus} from './group-finalization';
 import {relatedSessionsView} from './session-view';
@@ -61,6 +61,7 @@ export class KanbanWorkbench {
     private editing?: {itemId:string; editId:string};
     private itemArchived = false;
     private operations?: KanbanItemOperations;
+    private groupTask?: KanbanTaskProjection;
     private workResourceSnapshot?:{itemId:string;rows:import('@nestos/kanban/contracts').KanbanWorkResource[]};
     private recovery?:import('@nestos/kanban/contracts').KanbanTaskRecovery;
     private boardId = '';
@@ -162,6 +163,10 @@ export class KanbanWorkbench {
         }, {signal});
         for (const element of sidebar ? [sidebar, editor] : [editor]) element.addEventListener('click', event => {
             if (event instanceof MouseEvent && (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0)) return;
+            if((event.target as HTMLElement).closest('[data-action="show-delivery-confirmation"]')){
+                this.panel().querySelector<HTMLElement>('form:has([data-operation-confirmation]) :is(select,[name=confirmed])')?.focus();
+                return;
+            }
             const help=(event.target as HTMLElement).closest<HTMLElement>('[data-context-help]');
             if(help){if(!help.matches(':disabled'))this.hints.show(help,help.dataset.contextHelp!);return;}
             if (!(event.target as HTMLElement).closest('[data-action], [data-board], [data-item], [data-session], [data-record], [data-context]')) return;
@@ -410,11 +415,12 @@ export class KanbanWorkbench {
         const {item,archive,task}=detail;
         if (!this.alive(generation)) return;
         this.operationStage='ui.item.render';
-        if(this.item?.id!==item.id){this.operations=undefined;this.workResourceSnapshot=undefined;}
+        if(this.item?.id!==item.id){this.operations=undefined;this.workResourceSnapshot=undefined;this.groupTask=undefined;}
         const referencesChanged = this.item?.id === item.id && JSON.stringify(this.item.externalRefs) !== JSON.stringify(item.externalRefs);
         if (this.itemResourceCatalog!==this.resourceCatalog || !this.drawer.open || this.itemArchived !== !!archive || !sameGroupDetails(this.item,item)&&JSON.stringify(this.item) !== JSON.stringify(item)) this.drawer.show(this.ui.detailView(this.board, item, this.actor, !!archive, [], !!service.executionSession, this.options.reviewGuidance?.(this.board, item), !!service.itemOperations&&item.planning?.execution!=='children' && !archive && (this.options.itemOperationsAvailable?.(this.board, item) ?? true), task ?? projectKanbanTask(item), !!service.fixTask), 'item:' + item.id);
         this.itemResourceCatalog=this.resourceCatalog;
         this.item = item; this.itemArchived = !!archive;
+        if(item.planning?.execution==='children')this.groupTask=task??projectKanbanTask(item);
         this.observePlanningRetry(item);
         this.renderPlanningRetry();
         if (item.purpose === 'planning') this.setSection('[data-item-diagnostic]', taskDiagnostic(this.presentation, task ?? projectKanbanTask(item), this.board.items));
@@ -501,9 +507,21 @@ export class KanbanWorkbench {
         if (!service?.itemOperations || !item || !this.panel().querySelector('[data-item-operations], [data-group-finalization]')) return;
         await this.supplement('ui.item.operations', generation, () => service.itemOperations!(this.boardId, item.id), view => {
             this.operations = view;
-            this.setSection('[data-item-operations]', this.panel().querySelector('[data-group-finalization]')&&!view.scopes&&!view.plugins?'':itemOperationsView(this.presentation, view, this.options.sessionUrl, !!this.panel().querySelector('[data-review-operations]')));
+            this.paintItemOperations(view);
             this.setSection('[data-finalization-status]',finalizationStatus(this.presentation,view,this.workResourceSnapshot?.rows));
         }, this.panel().querySelector('[data-group-finalization]')?'[data-finalization-status]':'[data-item-operations]');
+    }
+    private paintItemOperations(view:KanbanItemOperations):void {
+        const panel=this.panel();
+        this.setSection('[data-item-operations]',panel.querySelector('[data-group-finalization]')&&!view.scopes&&!view.plugins?'':itemOperationsView(this.presentation,view,this.options.sessionUrl,!!panel.querySelector('[data-review-operations]')));
+        this.paintGroupDiagnostic();
+    }
+    private paintGroupDiagnostic(task=this.groupTask):void {
+        if(!task||this.item?.planning?.execution!=='children')return;
+        this.groupTask=task;
+        const waiting=this.panel().querySelector('[data-operation-confirmation]');
+        const status=waiting&&task.reason==='GROUP_SETTLEMENT_PENDING'?'':taskDiagnostic(this.presentation,task,this.board?.items);
+        this.setSection('[data-item-diagnostic]',status+(waiting?this.ui.button('show-delivery-confirmation','reviewDeliveryConfirmation'):''));
     }
     private async submitOperation(form: HTMLFormElement, data: FormData, binding: boolean, skip=false, cancel=false, reconcile=false): Promise<void> {
         const service = this.options.service!, action = form.dataset.operation!, itemId = this.item!.id;
@@ -530,7 +548,7 @@ export class KanbanWorkbench {
         }
         finally{feedback.finish();}
         this.dirty = false; this.operations = view; this.options.committed?.();
-        this.setSection('[data-item-operations]', this.panel().querySelector('[data-group-finalization]')&&!view.scopes&&!view.plugins?'':itemOperationsView(this.presentation, view, this.options.sessionUrl, !!this.panel().querySelector('[data-review-operations]')));
+        this.paintItemOperations(view);
         this.options.changed?.();
         const result = scopeOperationView(view,scopeId,pluginId)?.operations.find(operation => operation.id === action);
         if (!binding && (result?.state === 'succeeded'||result?.state==='skipped'||result?.state==='cancelled')) await this.refresh();
@@ -577,7 +595,7 @@ export class KanbanWorkbench {
         if(!this.alive(generation)||this.item?.id!==item.id)return;this.childrenTotal=page.total;
         this.setSection('[data-children-progress]',childrenProgressView(this.presentation,page,this.options.sessionUrl));
         if(page.parentTask)this.setSection('[data-detail-actions]',taskControls(this.presentation,{...page.parentTask,actions:page.parentTask.actions.filter(action=>['run','pause','resume'].includes(action))})||taskIndicator(this.presentation,page.parentTask));
-        if(item.planning?.execution==='children'&&page.parentTask)this.setSection('[data-item-diagnostic]',taskDiagnostic(this.presentation,page.parentTask,this.board?.items));
+        if(page.parentTask)this.paintGroupDiagnostic(page.parentTask);
         const slot=this.panel().querySelector<HTMLElement>('[data-children]');
         if(slot)updateChildrenSection(slot,childrenView(this.presentation,board,page,cursor,item.planning?.execution!=='children'&&!['completed','cancelled'].includes(item.status)&&!item.closedAt,this.options.sessionUrl,item.externalRefs));
     }

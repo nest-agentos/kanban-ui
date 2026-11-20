@@ -78,9 +78,12 @@ function operationIndicator(ui:KanbanPresentation,operation:KanbanItemOperation,
 }
 function operationLaunch(ui:KanbanPresentation,view:KanbanItemOperations,operation:KanbanItemOperation,tooltip:string):string {
     const label=operation.runLabel??operation.label;
+    const confirmation=operation.enabled?operation.confirmation:undefined;
+    const quickRun=confirmation?'':`<button type="submit" class="kanban__icon-button" title="${escapeAttr(label+' · '+tooltip)}" aria-label="${escapeAttr(label)}"${operation.enabled?'':' disabled'}>${ui.icons.run??ui.icons.more}</button>`;
     return `<form class="kanban__operation-form" data-form="item-operation" data-operation="${escapeAttr(operation.runAction??operation.id)}" data-revision="${escapeAttr(view.revision)}"${view.pluginId?` data-plugin-id="${escapeAttr(view.pluginId)}"`:''}>
-        <div class="kanban__operation-launch"><button type="submit" class="kanban__icon-button" title="${escapeAttr(label+' · '+tooltip)}" aria-label="${escapeAttr(label)}"${operation.enabled?'':' disabled'}>${ui.icons.run??ui.icons.more}</button><strong tabindex="0" role="button" data-context-help="${escapeAttr(tooltip)}" title="${escapeAttr(tooltip)}">${escapeHTML(operation.label)}</strong></div>
-        ${operation.fields?.length||operation.followUp||operation.confirmation?`<div class="kanban__operation-inputs"${operation.enabled?'':' hidden'}>${choices(ui,operation)}${operation.followUp?`<label><input type="checkbox" name="follow-up" value="${escapeAttr(operation.followUp.action)}">${escapeHTML(operation.followUp.label)} · ${escapeHTML(operation.followUp.confirmation)}</label>`:''}${operation.confirmation?`<label><input type="checkbox" name="confirmed" required>${escapeHTML(operation.confirmation)}</label>`:''}</div>`:''}</form>`;
+        <div class="kanban__operation-launch">${quickRun}<strong tabindex="0" role="button" data-context-help="${escapeAttr(tooltip)}" title="${escapeAttr(tooltip)}">${escapeHTML(operation.label)}</strong></div>
+        ${operation.fields?.length||operation.followUp||confirmation?`<div class="kanban__operation-inputs"${operation.enabled?'':' hidden'}>${choices(ui,operation)}${operation.followUp?`<label><input type="checkbox" name="follow-up" value="${escapeAttr(operation.followUp.action)}">${escapeHTML(operation.followUp.label)} · ${escapeHTML(operation.followUp.confirmation)}</label>`:''}
+        ${confirmation?`<label><input type="checkbox" name="confirmed" required>${escapeHTML(confirmation)}</label><button type="submit" class="kanban__primary" data-operation-confirmation>${escapeHTML(label)}</button>`:''}</div>`:''}</form>`;
 }
 function operationTools(ui:KanbanPresentation,operation:KanbanItemOperation):string {
     const cancel=operation.cancel&&!['cancelled','not-required'].includes(operation.cancel.state??'');
