@@ -33,7 +33,7 @@ import {childrenView,childrenProgressView, childType} from './children';
 import {sessionLink,linkPair} from './session-links';
 import {failureDetails} from './diagnostics';
 import {itemOperationsView,scopeOperationView,operationEntries} from './operations';
-import type {KanbanItemOperations,KanbanTaskProjection} from '@nestos/kanban/contracts';
+import type {KanbanItemOperationRequest,KanbanItemOperations,KanbanTaskProjection} from '@nestos/kanban/contracts';
 import {workResourcesView} from './work-resources';
 import {finalizationStatus} from './group-finalization';
 import {relatedSessionsView} from './session-view';
@@ -524,35 +524,50 @@ export class KanbanWorkbench {
         this.setSection('[data-item-diagnostic]',status+(waiting?this.ui.button('show-delivery-confirmation','reviewDeliveryConfirmation'):''));
     }
     private async submitOperation(form: HTMLFormElement, data: FormData, binding: boolean, skip=false, cancel=false, reconcile=false): Promise<void> {
-        const service = this.options.service!, action = form.dataset.operation!, itemId = this.item!.id;
+        const service = this.options.service!, boardId=this.boardId, action = form.dataset.operation!, itemId = this.item!.id;
         const scopeId=form.closest<HTMLElement>('[data-operation-scope]')?.dataset.operationScope;
         const pluginId=form.dataset.pluginId;
         const request = {...(pluginId?{pluginId}:{}),operationId: form.dataset.resourceId!, itemId, action, expectedRevision: form.dataset.revision!,...(scopeId?{scopeId}:{})};
         const entry = scopeOperationView(this.operations,scopeId,pluginId)?.operations.find(operation => operation.id === action);
         this.operationStage = binding ? 'ui.operation.bind' : reconcile?'ui.operation.reconcile':cancel?'ui.operation.cancel':skip?'ui.operation.skip':'ui.operation.start';
         const feedback=operationFeedback(form,this.presentation,cancel||skip?this.ui.label(cancel?'operationCancel':'operationSkip')+' · '+(entry?.label??action):entry?.label??this.ui.label(binding?'operationConfigure':'operationsTitle'));
-        let view:KanbanItemOperations;
+        let view:KanbanItemOperations|undefined;
         try {
-            view = binding ? await service.bindItemOperation!(this.boardId, {...request, target: JSON.parse(value(data, 'target'))})
-            : await service.runItemOperation!(this.boardId, {...request,confirmed:data.has('confirmed'),...(reconcile?{reconcile:{runId:form.dataset.runId!}}:{}),...(cancel?{action:'cancel',cancel:{runId:form.dataset.runId!}}:{}),...(skip?{action:'skip',skip:{action,reason:value(data,'skip-reason'),affected:JSON.parse(form.dataset.affected!)}}:{}),...(data.has('follow-up')?{followUp:value(data,'follow-up')} : {}),
+            view = binding ? await service.bindItemOperation!(boardId, {...request, target: JSON.parse(value(data, 'target'))})
+            : await service.runItemOperation!(boardId, {...request,confirmed:data.has('confirmed'),...(reconcile?{reconcile:{runId:form.dataset.runId!}}:{}),...(cancel?{action:'cancel',cancel:{runId:form.dataset.runId!}}:{}),...(skip?{action:'skip',skip:{action,reason:value(data,'skip-reason'),affected:JSON.parse(form.dataset.affected!)}}:{}),...(data.has('follow-up')?{followUp:value(data,'follow-up')} : {}),
                 selections: Object.fromEntries((reconcile?[]:entry?.fields ?? []).map(field => [field.id, value(data, 'choice-' + field.id)]))});
         } catch(error){
-            const code=(error as {code?:string})?.code;
-            feedback.fail(errorText(error,this.ui.label,this.operationStage),code==='OPERATION_WORKSPACE_BUSY');
-            if(['OPERATION_SOURCE_CHANGED_REANALYZE','OPERATION_TARGET_CHANGED_REANALYZE','OPERATION_STALE_REFRESH'].includes(code??'')){
-                form.querySelectorAll<HTMLInputElement>('input[type=checkbox]').forEach(input=>{input.checked=false;});
-                form.querySelectorAll<HTMLSelectElement>('select').forEach(select=>{select.value='';});
-                this.dirty=false;await this.loadOperations(this.generation);
-            }
-            throw error;
+            const checkReceipt=(error as {outcome?:string})?.outcome==='unknown'&&!binding&&!skip&&!cancel&&!reconcile;
+            if(checkReceipt)view=await this.readOperationReceipt(boardId,request);
+            if(!view)await this.reportOperationSubmissionError(form,error,feedback,checkReceipt);
         }
         finally{feedback.finish();}
+        if(!view)return;
         this.dirty = false; this.operations = view; this.options.committed?.();
         this.paintItemOperations(view);
         this.options.changed?.();
         const result = scopeOperationView(view,scopeId,pluginId)?.operations.find(operation => operation.id === action);
         if (!binding && (result?.state === 'succeeded'||result?.state==='skipped'||result?.state==='cancelled')) await this.refresh();
         if (!binding && !skip && !cancel && !reconcile && entry?.openSessionOnRun && result?.sessionId) await this.options.openSession(result.sessionId);
+    }
+    private async readOperationReceipt(boardId:string,request:KanbanItemOperationRequest):Promise<KanbanItemOperations|undefined> {
+        const started=Date.now(),stage='ui.operation.receipt.read';
+        try{
+            const view=await this.options.service!.itemOperations!(boardId,request.itemId);
+            const received=scopeOperationView(view,request.scopeId,request.pluginId)?.operations.some(row=>row.runId===request.operationId);
+            try{this.presentation.log?.({operationId:request.operationId,stage,result:'success',code:received?undefined:'OPERATION_RECEIPT_PENDING',durationMs:Date.now()-started});}catch{/* Diagnostics cannot hide a known receipt. */}
+            if(received)return view;
+        }catch(error){this.reportRead(stage,error,request.operationId,started);}
+    }
+    private async reportOperationSubmissionError(form:HTMLFormElement,error:unknown,feedback:ReturnType<typeof operationFeedback>,receiptPending:boolean):Promise<never> {
+        const code=(error as {code?:string})?.code;
+        feedback.fail(receiptPending?this.ui.label('operationReceiptAwaitingConfirmation'):errorText(error,this.ui.label,this.operationStage),code==='OPERATION_WORKSPACE_BUSY');
+        if(['OPERATION_SOURCE_CHANGED_REANALYZE','OPERATION_TARGET_CHANGED_REANALYZE','OPERATION_STALE_REFRESH'].includes(code??'')){
+            form.querySelectorAll<HTMLInputElement>('input[type=checkbox]').forEach(input=>{input.checked=false;});
+            form.querySelectorAll<HTMLSelectElement>('select').forEach(select=>{select.value='';});
+            this.dirty=false;await this.loadOperations(this.generation);
+        }
+        throw error;
     }
     private loadReferenceSection(generation: number, item: KanbanItem, skip?: Set<string>): void {
         void this.supplement('ui.item.references', generation, () => this.showReferenceLinks(item.externalRefs ?? [], generation, skip), () => {}, '[data-reference-links]');
