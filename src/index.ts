@@ -543,7 +543,7 @@ export class KanbanWorkbench {
         let view:KanbanItemOperations|undefined;
         try {
             view = binding ? await service.bindItemOperation!(boardId, {...request, target: JSON.parse(value(data, 'target'))})
-            : await service.runItemOperation!(boardId, {...request,confirmed:data.has('confirmed'),...(reconcile?{reconcile:{runId:form.dataset.runId!}}:{}),...(cancel?{action:'cancel',cancel:{runId:form.dataset.runId!}}:{}),...(skip?{action:'skip',skip:{action,reason:value(data,'skip-reason'),affected:JSON.parse(form.dataset.affected!)}}:{}),...(data.has('follow-up')?{followUp:value(data,'follow-up')} : {}),
+            : await service.runItemOperation!(boardId, {...request,confirmed:data.has('confirmed')||data.has('follow-up'),...(reconcile?{reconcile:{runId:form.dataset.runId!}}:{}),...(cancel?{action:'cancel',cancel:{runId:form.dataset.runId!}}:{}),...(skip?{action:'skip',skip:{action,reason:value(data,'skip-reason'),affected:JSON.parse(form.dataset.affected!)}}:{}),...(data.has('follow-up')?{followUp:value(data,'follow-up')} : {}),
                 selections: Object.fromEntries((reconcile?[]:entry?.fields ?? []).map(field => [field.id, value(data, 'choice-' + field.id)]))});
         } catch(error){
             const checkReceipt=(error as {outcome?:string})?.outcome==='unknown'&&!binding&&!skip&&!cancel&&!reconcile;

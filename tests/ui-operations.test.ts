@@ -179,6 +179,18 @@ it('preserves the original submission when a read cannot confirm its receipt',as
  const calls=vi.mocked(f.service.runItemOperation!).mock.calls;
  expect(calls[0][1]).toEqual(calls[1][1]);
 });
+it('keeps rebuild available and submits artifact verification as a readback of the original run',async()=>{
+ const f=await fixture(),state:KanbanItemOperations={revision:'artifact-check',operations:[{id:'build',label:'Build',state:'failed',enabled:true,
+  code:'OPERATION_RESULT_ARTIFACT_UNVERIFIED',runId:'original-build',recovery:{runId:'original-build',label:'Verify original artifact',reason:'Verify the original copy'}}]};
+ f.setState(state);f.editor.querySelector<HTMLButtonElement>('[data-action=refresh-item-operations]')!.click();
+ await vi.waitFor(()=>expect(f.editor.querySelector('[data-operation-recovery]')).not.toBeNull());
+ expect(f.editor.querySelector('[data-form=item-operation][data-operation=build] button')).toHaveProperty('disabled',false);
+ expect(f.editor.querySelector('[data-operation-recovery] [data-copy]')).toBeNull();
+ f.editor.querySelector<HTMLButtonElement>('[data-form=item-operation-reconcile] button')!.click();
+ await vi.waitFor(()=>expect(f.service.runItemOperation).toHaveBeenCalledExactlyOnceWith('work',expect.objectContaining({
+  action:'build',reconcile:{runId:'original-build'},expectedRevision:'artifact-check',confirmed:false})));
+ expect(f.openSession).not.toHaveBeenCalled();
+});
 it('confirms cancellation for the exact run and shows cancelling without cancelling the task',async()=>{
  const f=await fixture();f.setState({revision:'cancel-revision',operations:[{id:'build',label:'Build',state:'running',enabled:false,runId:'original-build',cancel:{runId:'original-build',enabled:true}}]});
  f.editor.querySelector<HTMLButtonElement>('[data-action=refresh-item-operations]')!.click();await vi.waitFor(()=>expect(f.editor.querySelector('[data-form=item-operation-cancel]')).not.toBeNull());
