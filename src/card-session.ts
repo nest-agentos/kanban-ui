@@ -1,11 +1,23 @@
 import {kanbanTaskType,type KanbanSessionItemSummary} from '@nestos/kanban/contracts';
 import type {KanbanPresentation} from './ports';
+import {taskStatus} from './task-state';
 import {sessionLink,sessionIconLink} from './session-links';
 import {escapeAttr,escapeHTML} from './html';
 import {date,compactActivityTime} from './item-summary';
-export function cardSessionId(item:KanbanSessionItemSummary):string|undefined{
+function cardSessionId(item:KanbanSessionItemSummary):string|undefined{
     if(kanbanTaskType(item)==='coordination')return undefined;
     return item.execution?.resourceId??item.task?.sessionId??item.execution?.sessionId;
+}
+export function cardApprovalStatus(ui:KanbanPresentation,item:KanbanSessionItemSummary):string {
+    const session=item.execution;
+    if(kanbanTaskType(item)==='coordination'||!session?.resourceId||session.stale||session.state!=='waiting-approval')return '';
+    if(item.task?.phase!=='running'&&item.task?.phase!=='waiting-input')return '';
+    const label=ui.text('sessionState.waiting-approval'),action=ui.text('viewAuthorization');
+    return `<span class="kanban__task-state" data-session-approval><span data-task-label>${escapeHTML(label)}</span><button type="button" class="kanban__card-session-link" data-action="open-session-interaction" data-interaction-resource="${escapeAttr(session.resourceId)}">${escapeHTML(action)}</button></span>`;
+}
+export function cardTaskStatus(ui:KanbanPresentation,item:KanbanSessionItemSummary,items:Array<{id:string;title:string}>=[],url?:(id:string)=>string):string {
+    const id=cardSessionId(item);
+    return cardApprovalStatus(ui,item)||taskStatus(ui,item.task,items,id?{id,href:url?.(id)}:undefined);
 }
 export function cardSessionView(ui:KanbanPresentation,item:KanbanSessionItemSummary,url?: (id:string)=>string,compact=false):string {
     const management=kanbanTaskType(item)==='coordination';

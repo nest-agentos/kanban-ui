@@ -15,9 +15,9 @@ import {recoveryView} from './recovery';
 import {updateChildrenSection,sameGroupDetails} from './children-render';
 import {resourceSortText,decisionResourcesForm,selectedDecisionResources,syncDecisionResources} from './decision-resources';
 import {decisionListPath,decisionResourceFilter,sameResource} from './decision-navigation';
-import {taskControls,taskIndicator,taskDiagnostic,taskStatus} from './task-state';
+import {taskControls,taskIndicator,taskDiagnostic} from './task-state';
 import {itemMetadata} from './item-summary';
-import {cardSessionId,cardSessionView} from './card-session';
+import {cardTaskStatus,cardSessionView} from './card-session';
 import {canRetryPlanning,observedPlanningRetry,planningRetryView,type PlanningRetry} from './planning-retry';
 import {planningSessionsView} from './planning-session';
 import {panelHeader} from './panel-header';
@@ -311,8 +311,8 @@ export class KanbanWorkbench {
                     const item=sessions.get(slot.dataset.itemExecution!);if(!item)continue;
                     const html=cardSessionView(this.presentation,item,this.options.sessionUrl);
                     const summary=slot.closest('[data-item-card]')?.querySelector('[data-item-summary]');
-                    const id=cardSessionId(item);
-                    if(summary)summary.innerHTML=taskStatus(this.presentation,item.task,this.board?.items,id?{id,href:this.options.sessionUrl?.(id)}:undefined)+itemMetadata(this.presentation,item,this.board,this.resourceCatalog);
+                    const status=cardTaskStatus(this.presentation,item,this.board?.items,this.options.sessionUrl)+itemMetadata(this.presentation,item,this.board,this.resourceCatalog);
+                    if(summary&&summary.innerHTML!==status)summary.innerHTML=status;
                     if (slot.innerHTML !== html) slot.innerHTML = html;
                 }
                 return;

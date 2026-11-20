@@ -221,19 +221,22 @@ it('uses a single locked resource for a task child and keeps decision resource s
     expect(f.root.querySelector('[data-form=record]')).toBeNull();
 });
 
-it('opens the card execution link directly without opening task details or nesting interactive controls',async()=>{
+it('opens the card Session and its pending approval without opening task details',async()=>{
     const f=await fixture();
     await f.service.create({id:'direct-session',title:'Board',scope:{kind:'system'},members:[{kind:'human',id:'person',responsibility:'Manage'}],policy:{requireEstimate:false}});
     await f.service.execute('direct-session',{operationId:'management',expectedRevision:1,command:{type:'create-item',item:{id:'management-root',taskType:'coordination',title:'Manage work',responsibility:'Coordinate',acceptance:'All children accepted'}}});
     await f.service.execute('direct-session',{operationId:'create',expectedRevision:2,command:{type:'create-item',item:{id:'task',title:'Task',responsibility:'Work',acceptance:'Verified'},planning:{kind:'task',parentId:'management-root',priority:2,dependencies:[],references:[]}}});
+    let waiting=false,stale=false;
     Object.assign(f.service,{queryActivity:async(board:string,query:Parameters<typeof f.service.query>[1])=>{
         const page=await f.service.query(board,query);
-        const decorate=(item:any)=>({...item,execution:{sessionId:'execution',resourceId:'/native/execution',state:'running',observedAt:1}});
+        const decorate=(item:any)=>({...item,task:{phase:'running',actions:[]},execution:{sessionId:'execution',
+            resourceId:'/native/execution',state:waiting?'waiting-approval':'running',observedAt:1,stale}});
         return {...page,items:page.items.map(decorate),groups:page.groups?.map(group=>({...group,items:group.items.map(decorate)}))};
     }});
     const {KanbanWorkbench}=await import('../src');
     const editor=document.createElement('main');document.body.append(editor);const openSession=vi.fn(async()=>{});
-    const view=new KanbanWorkbench({editor,service:f.service,presentation:presentation('direct'),selected:vi.fn(),openSession,
+    const openSessionInteraction=vi.fn(async()=>{waiting=false;});
+    const view=new KanbanWorkbench({editor,service:f.service,presentation:presentation('direct'),selected:vi.fn(),openSession,openSessionInteraction,
         sessionUrl:id=>'#/workbench/'+id,initialResource:'/board/direct-session'});closes.push(()=>view.destroy());await view.start();
     await vi.waitFor(()=>expect(editor.querySelector('.kanban__card a[data-session]')).not.toBeNull());
     const link=editor.querySelector<HTMLAnchorElement>('.kanban__card a[data-session="/native/execution"]')!;
@@ -243,6 +246,18 @@ it('opens the card execution link directly without opening task details or nesti
     expect(title.dataset.item).toBe('task');expect(title.dataset.session).toBeUndefined();
     expect(editor.querySelector('[data-item-summary]')?.textContent).not.toContain('direct:itemCreatedAt');
     link.click();await vi.waitFor(()=>expect(openSession).toHaveBeenCalledExactlyOnceWith('/native/execution'));
+    expect(editor.querySelector<HTMLElement>('[data-panel]')!.hidden).toBe(true);
+    const card=title.closest('[data-item-card]')!,refreshActivity=()=>(view as any).refreshActivity((view as any).generation);
+    const approval=()=>card.querySelector<HTMLButtonElement>('[data-action=open-session-interaction]');
+    waiting=true;stale=true;await refreshActivity();
+    expect(approval()).toBeNull();
+    stale=false;await refreshActivity();
+    expect(card.querySelector('[data-task-label]')?.textContent).toBe('direct:sessionState.waiting-approval');
+    expect(approval()?.textContent).toBe('direct:viewAuthorization');
+    approval()!.click();
+    await vi.waitFor(()=>expect(openSessionInteraction).toHaveBeenCalledExactlyOnceWith('/native/execution',expect.any(AbortSignal)));
+    await vi.waitFor(()=>expect(editor.querySelector('[data-item-card=task] [data-task-label]')?.textContent).toBe('direct:taskPhase.running'));
+    expect(editor.querySelector('[data-item-card=task] [data-action=open-session-interaction]')).toBeNull();
     expect(editor.querySelector<HTMLElement>('[data-panel]')!.hidden).toBe(true);
     editor.querySelector<HTMLButtonElement>('.kanban__item-open')!.click();
     expect(openSession).toHaveBeenCalledTimes(1);

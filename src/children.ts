@@ -4,7 +4,7 @@ import {timeHint} from './context-hint';
 import {compactActivityTime} from './item-summary';
 import {resourceSummary} from './decision-resources';
 import {formatDateTime} from '@nestos/ui-common';
-import {cardSessionView} from './card-session';
+import {cardApprovalStatus,cardSessionView} from './card-session';
 import {taskIndicator,taskDiagnostic} from './task-state';
 import {kanbanReference, DEFAULT_KANBAN_WORK_TYPES, type KanbanBoardSummary, type KanbanItem, type KanbanSessionItemPage} from '@nestos/kanban/contracts';
 import type {KanbanPresentation} from './ports';
@@ -19,7 +19,8 @@ export function childType(board: KanbanBoardSummary, parent: KanbanItem): string
 export function childrenView(ui: KanbanPresentation, board:KanbanBoardSummary, page: KanbanSessionItemPage, cursor: string | undefined, canCreate: boolean, sessionUrl?: (id: string) => string, parentRefs: readonly import('@nestos/kanban/contracts').KanbanExternalReference[] = []): string {
     return `<div data-children-heading>${canCreate ? button(ui, 'new-child', 'newChild') : ''}</div>
         <div class="kanban__child-list" data-children-list>${page.items.map(item => {
-            return `<article class="kanban__child-row" data-child-id="${escapeAttr(item.id)}">${taskIndicator(ui,item.task)}<button type="button" class="kanban__item-open" data-item="${escapeAttr(item.id)}" title="${escapeAttr(item.id)}">${entityTypeIcon(ui,kanbanTaskType(item))}<small class="kanban__item-reference">${escapeHTML(kanbanReference(board,item))}</small><strong title="${escapeAttr(item.title)}">${escapeHTML(item.title)}</strong>${resourceSummary(ui,item.externalRefs?.filter(ref=>!parentRefs.some(parent=>parent.system===ref.system&&parent.id===ref.id)))}</button>${childActivity(ui,item)}${cardSessionView(ui,item,sessionUrl,true)}<div class="kanban__child-diagnostic">${taskDiagnostic(ui,item.task,page.items)}</div></article>`;
+            const approval=cardApprovalStatus(ui,item);
+            return `<article class="kanban__child-row" data-child-id="${escapeAttr(item.id)}">${approval?'<span></span>':taskIndicator(ui,item.task)}<button type="button" class="kanban__item-open" data-item="${escapeAttr(item.id)}" title="${escapeAttr(item.id)}">${entityTypeIcon(ui,kanbanTaskType(item))}<small class="kanban__item-reference">${escapeHTML(kanbanReference(board,item))}</small><strong title="${escapeAttr(item.title)}">${escapeHTML(item.title)}</strong>${resourceSummary(ui,item.externalRefs?.filter(ref=>!parentRefs.some(parent=>parent.system===ref.system&&parent.id===ref.id)))}</button>${childActivity(ui,item)}${cardSessionView(ui,item,sessionUrl,true)}<div class="kanban__child-diagnostic">${approval||taskDiagnostic(ui,item.task,page.items)}</div></article>`;
         }).join('')}</div>
         <div class="kanban__actions" data-children-pager>${cursor ? button(ui, 'children-first', 'first') : ''}${page.nextCursor ? `<button type="button" data-action="children-next" data-cursor="${escapeAttr(page.nextCursor)}">${escapeHTML(ui.text('next'))}</button>` : ''}</div>`;
 }

@@ -49,3 +49,16 @@ it('uses real activity timestamps and exposes status without duplicating routine
  expect(row.querySelector('.kanban__child-diagnostic')?.textContent).toBe('');
  expect(row.querySelector('.kanban__item-reference')?.textContent).toBe('KBT-2-99');
 });
+
+it('shows authorization on a child with a current pending Session request',()=>{
+ const slot=document.createElement('div'),running={...item('active',99,'Running task'),task:{phase:'running',actions:[]}};
+ const execution={sessionId:'native',resourceId:'/native/task',state:'waiting-approval',stale:false};
+ updateChildrenSection(slot,render([{...running,execution}]));
+ const row=slot.querySelector('[data-child-id=active]')!;
+ expect(row.querySelector('[data-task-label]')?.textContent).toBe('sessionState.waiting-approval');
+ expect(row.querySelector('[data-action=open-session-interaction]')?.getAttribute('data-interaction-resource')).toBe(execution.resourceId);
+ expect(row.querySelector('[data-task-phase=running]')).toBeNull();
+ updateChildrenSection(slot,render([{...running,execution:{...execution,resourceId:undefined}}]));
+ expect(row.querySelector('[data-action=open-session-interaction]')).toBeNull();
+ expect(row.querySelector('[data-task-phase=running]')).not.toBeNull();
+});

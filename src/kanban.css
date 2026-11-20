@@ -245,6 +245,7 @@
 .kanban__operation-summary { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
 
 .kanban__task-state { display: flex; flex-direction: column; gap: 0.25rem; margin-block: 0.5rem; font-weight: 500; }
+.kanban__task-state[data-session-approval] { flex-flow: row wrap; gap: 0.25rem 0.75rem; align-items: baseline; color: var(--kanban-color-warning, #a96514); }
 .kanban__task-state small, .kanban__task-state time { font-size: 0.8rem; font-weight: 400; overflow-wrap: anywhere; }
 .kanban__task-state[data-task-phase="error"], .kanban__task-state[data-task-phase="unknown"] { color: var(--color-danger, #b42318); }
 
