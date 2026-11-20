@@ -6,7 +6,7 @@ import {itemReferenceLink} from './references';
 import {menuButton} from './references';
 import {itemLineage} from './item-summary';
 import {itemOverview,itemFacts,itemHeaderMeta} from './item-overview';
-import {projectKanbanTask,kanbanReference,kanbanTaskType} from '@nestos/kanban/contracts';
+import {FORMAL_VERIFICATION_REQUIRED,projectKanbanTask,kanbanReference,kanbanTaskType} from '@nestos/kanban/contracts';
 import {taskControls,taskIndicator} from './task-state';
 import {executableWorkItem, DEFAULT_KANBAN_WORK_TYPES} from '@nestos/kanban/contracts';
 import type {KanbanPresentation, KanbanReviewGuidance} from './ports';
@@ -47,7 +47,7 @@ export function detailView(ui: KanbanPresentation, board: KanbanBoardSummary, it
     const menu = menuButton(ui,'show-item-details','itemDetails',ui.icons.more)+(item.planning?.execution==='children'&&!item.closedAt&&!archived&&item.deletedAt===undefined&&childType(board,item)&&!['completed','cancelled'].includes(item.status)?menuButton(ui,'new-child','newChild'):'' ) + (item.deletedAt !== undefined ? '' : controls(ui,board,item,actor,archived,interactive) + (archived ? '' : taskControls(ui,{...task,actions:task.actions.filter(action=>action==='cancel'||action==='fix'||action==='edit')},fixAvailable,true)+(item.planning?.execution!=='children'&&['error','unknown','completed','cancelled'].includes(task.phase)?menuButton(ui,'task-restart','restartTask',ui.icons.resume):'')));
     const lifecycle=item.deletedAt!==undefined?'':itemLifecycle(ui,item,archived,task.cleanupAllowed);
     const reviewOperations=interactive&&task.phase==='review'&&!archived&&item.deletedAt===undefined;
-    return `${panelHeader(ui, item.title, board, {...item,taskType:kanbanTaskType(item)}, menu+lifecycle,itemHeaderMeta(ui,item))}${item.deletedAt !== undefined ? `<p>${escapeHTML(ui.text('deletedHistory'))}</p>` : ''}${item.planning?.parentId?itemLineage(ui,{planning:item.planning},board):''}${itemOverview(ui,item,task,board.items,resourceCatalog)}
+    return `${panelHeader(ui, item.title, board, {...item,taskType:kanbanTaskType(item)}, menu+lifecycle,itemHeaderMeta(ui,item))}${item.deletedAt !== undefined ? `<p>${escapeHTML(ui.text('deletedHistory'))}</p>` : ''}${item.planning?.parentId?itemLineage(ui,{planning:item.planning},board):''}${itemOverview(ui,item,task,board.items,resourceCatalog)}${archived?'':formalVerificationPrompt(ui,item,task)}
 
         ${item.status==='completed'&&item.acceptanceResult?.outcome==='waived'?`<p role="status">${escapeHTML(ui.text('operationAcceptanceWaived'))}</p>`:''}${item.restartedFrom ? `<p>${escapeHTML(ui.text('restartedFrom'))}: <button type="button" data-item="${escapeAttr(item.restartedFrom)}">${escapeHTML(board.items?.find(row => row.id === item.restartedFrom)?.title ?? item.restartedFrom)}</button></p>` : ''}
         <section data-planning-retry aria-live="polite"></section><section class="kanban__participation" data-participation="${kanbanTaskType(item)}">${kanbanTaskType(item)==='coordination'?'<section data-coordination-details></section>':''}<section class="kanban__execution-list"><header class="kanban__execution-heading">${archived || item.deletedAt !== undefined ? '' : `<div class="kanban__actions" data-detail-actions>${taskControls(ui,{...task,actions:task.actions.filter(action=>['run','pause','resume'].includes(action))},fixAvailable)||taskIndicator(ui,task)}</div>`}<strong>${escapeHTML(ui.text('children'))}</strong><div data-children-progress></div></header>${item.planning?.execution==='children'?'<section data-children></section>':''}</section><section data-task-recovery></section><section data-item-operations${reviewOperations?' data-review-operations':''}${item.planning?.execution==='children'?' data-group-operations':''}></section></section><section data-restarted-items></section>${item.planning?.execution==='children'?groupDeliveryLayout(ui,item):''}<details class="kanban__detail-section"><summary>${escapeHTML(ui.text('taskDefinition'))}</summary>${detailText(ui,'responsibility',item.responsibility)}${detailText(ui,'acceptance',item.acceptance)}</details>
@@ -128,7 +128,19 @@ function launchModeField(ui: KanbanPresentation, mode = 'automatic'): string {
     return `<label>${escapeHTML(ui.text('taskStartMode'))}<select name="launchMode">${['automatic', 'manual'].map(value => `<option value="${value}" ${mode === value ? 'selected' : ''}>${escapeHTML(ui.text('taskMode.' + value))}</option>`).join('')}</select></label>`;
 }
 
+function formalVerificationPrompt(ui:KanbanPresentation,item:KanbanItem,task:ReturnType<typeof projectKanbanTask>):string {
+ if(task.reason!==FORMAL_VERIFICATION_REQUIRED)return '';
+ const issue=item.issues?.find(row=>!row.resolvedBy&&row.deferredChecks&&(!task.dispatchId||row.attemptId===task.dispatchId));
+ if(!issue)return '';
+ const approved=item.executionCheckWaivers?.some(row=>row.dispatchId===issue.attemptId&&row.deferredIssueId===issue.id);
+ if(approved)return '';
+ const parent=item.planning?.parentId;
+ return `<section class="kanban__detail-section" data-formal-verification><p>${escapeHTML(ui.text('formalVerificationQuestion'))}</p><ul>${issue.deferredChecks!.map(check=>`<li>${escapeHTML(check)}</li>`).join('')}</ul>
+ ${parent?`<button type="button" data-action="open-task-session" data-participation-kind="management" data-progress-item="${escapeAttr(parent)}">${escapeHTML(ui.text('formalVerificationOpenManagement'))}</button>`:''}</section>`;
+}
+
 function executionCheckWaivers(ui:KanbanPresentation,item:KanbanItem):string {
  const rows=item.executionCheckWaivers??[];if(!rows.length)return '';
- return `<details class="kanban__detail-section"><summary>${escapeHTML(ui.text('executionChecksWaived'))}</summary>${rows.map(row=>`<section><p>${escapeHTML(row.reason)}</p><ul>${row.checks.map(check=>`<li>${escapeHTML(check)}</li>`).join('')}</ul><p>${escapeHTML(row.actor.id??'')} · ${escapeHTML(formatDateTime(new Date(row.at)))}</p></section>`).join('')}</details>`;
+ const hasDeferred=rows.some(row=>row.deferredIssueId);
+ return `<details class="kanban__detail-section"${hasDeferred?' open':''}><summary>${escapeHTML(ui.text(hasDeferred?'formalVerificationDeferred':'executionChecksWaived'))}</summary>${rows.map(row=>`<section>${hasDeferred&&!row.deferredIssueId?`<h4>${escapeHTML(ui.text('executionChecksWaived'))}</h4>`:''}<p>${escapeHTML(row.reason)}</p><ul>${row.checks.map(check=>`<li>${escapeHTML(check)}</li>`).join('')}</ul><p>${escapeHTML(row.actor.id??'')} · ${escapeHTML(formatDateTime(new Date(row.at)))}</p></section>`).join('')}</details>`;
 }

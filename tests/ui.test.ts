@@ -458,3 +458,21 @@ it('shows concrete issue diagnostics as escaped text while retaining the issue i
  root.innerHTML=taskStatus(presentation('one'),{phase:'error',reason,actions:['resolve']});
  expect(root.textContent).toContain(reason);
 });
+
+it('asks whether to integrate before formal verification and keeps the approved checks visible',async()=>{
+ const {detailView}=await import('../src/forms'),root=document.createElement('div');
+ const item={id:'work',title:'Task',status:'claimed',createdAt:1,updatedAt:1,responsibility:'Work',acceptance:'Verify',participants:[],
+  planning:{parentId:'management',kind:'task',priority:2,dependencies:[],references:[]},
+  issues:[{id:'environment',attemptId:'dispatch',type:'error',handler:'parent',summary:'Missing formal environment',deferredChecks:['Open <fixture>']}]};
+ const board={id:'b',items:[]};
+ const render=()=>detailView(presentation('one'),board as never,item as never,undefined,false,[]);
+ root.innerHTML=render();
+ expect(root.querySelector('[data-formal-verification]')?.textContent).toContain('one:formalVerificationQuestion');
+ expect(root.querySelector('[data-formal-verification] [data-progress-item=management]')).not.toBeNull();
+ expect(root.querySelector('[data-formal-verification] li')?.textContent).toBe('Open <fixture>');
+ expect(root.querySelector('fixture')).toBeNull();
+ Object.assign(item,{status:'completed',executionCheckWaivers:[{dispatchId:'dispatch',deferredIssueId:'environment',checks:['Open <fixture>'],reason:'Missing formal environment',actor:{id:'person'},at:1}]});
+ root.innerHTML=render();
+ expect(root.querySelector('[data-formal-verification]')).toBeNull();
+ expect(root.querySelector('details[open]')?.textContent).toContain('one:formalVerificationDeferred');
+});
