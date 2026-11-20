@@ -131,8 +131,21 @@ it('opens a failed coordination task directly and retries planning on that same 
  await execute({type:'link-record',recordId:'shared',itemId:'coord'});await f.view.openResource('/board/b/@decision');
  expect(f.editor.textContent).toContain('decisionTable.state.failed');f.editor.querySelector<HTMLButtonElement>('[data-action=open-decision-task][data-progress-item=coord]')!.click();await idle(f.editor);
  expect(f.editor.querySelector('[data-panel]')?.textContent).toContain('Coordination');expect(f.editor.querySelector('[data-action=retry-analysis]')).not.toBeNull();
- const before=(await f.service.read('b')).items.length;f.editor.querySelector<HTMLButtonElement>('[data-action=retry-analysis]')!.click();await idle(f.editor);
+ const before=(await f.service.read('b')).items.length;
+ const submit=f.service.execute.bind(f.service),write=vi.spyOn(f.service,'execute');
+ let release!:()=>void;
+ write.mockImplementationOnce(async(board,request)=>{await new Promise<void>(resolve=>{release=resolve;});return submit(board,request);});
+ const button=()=>f.editor.querySelector<HTMLButtonElement>('[data-action=retry-analysis]');
+ button()!.click();
+ expect(button()?.disabled).toBe(true);expect(button()?.textContent).toBe('planningRetrySubmitting');
+ button()!.click();expect(write).toHaveBeenCalledTimes(1);
+ release();await idle(f.editor);
+ expect(button()?.disabled).toBe(true);expect(button()?.textContent).toBe('planningRetryRunning');
  const item=(await f.service.item('b','coord')).item;expect(item.analysis).toBeUndefined();expect(item.launch?.analysisEpoch).toBeDefined();expect((await f.service.read('b')).items.length).toBe(before);
+ await execute({type:'report-analysis',itemId:'coord',operationId:'failed-again',status:{itemId:'coord',state:'failed',code:'GIT_RELATIVE_WORKTREES_UNSUPPORTED'}});
+ f.view.invalidateFromEvents();
+ await vi.waitFor(()=>expect(button()?.disabled).toBe(false));
+ expect(button()?.textContent).toBe('retryCoordinationPlanning');
 });
 
 it('keeps unconfirmed Sessions as resumable decision drafts without showing them as failures',async()=>{
@@ -285,4 +298,53 @@ it('keeps conversations without a formal decision ID above numbered records for 
  f.editor.querySelector<HTMLButtonElement>('[data-sort=title-desc]')!.click();await idle(f.editor);
  expect(f.editor.querySelector('tbody tr')?.getAttribute('data-conversation-id')).toBe('internal-draft');
  expect([...f.editor.querySelectorAll('[data-record]')].map(row=>row.getAttribute('data-record'))).toEqual(['only-one','only-two','shared']);
+});
+
+
+it('refreshes a rejected stale retry and shows the other window’s planning attempt',async()=>{
+ const f=await fixture();
+ let serial=0;
+ const command=async(value:Parameters<typeof f.service.execute>[1]['command'])=>f.service.execute('b',{operationId:'retry-race-'+ ++serial,expectedRevision:(await f.service.read('b')).revision,command:value});
+ await command({type:'create-item',item:{id:'coord',title:'Coordination',responsibility:'Plan',acceptance:'Checked',purpose:'planning'},planning:{kind:'coordination',priority:2,dependencies:[],references:[]}});
+ await command({type:'report-analysis',itemId:'coord',operationId:'failure',status:{itemId:'coord',state:'failed'}});
+ await f.view.openResource('/board/b/coord');
+ await command({type:'retry-analysis',itemId:'coord',retryId:'other-window'});
+ const submit=vi.spyOn(f.service,'execute');
+ f.editor.querySelector<HTMLButtonElement>('[data-action=retry-analysis]')!.click();
+ await idle(f.editor);
+ expect(submit).toHaveBeenCalledTimes(1);
+ const button=f.editor.querySelector<HTMLButtonElement>('[data-action=retry-analysis]');
+ expect(button?.disabled).toBe(true);
+ expect(button?.textContent).toBe('planningRetryRunning');
+ expect(f.editor.querySelector('[data-panel-error]')?.textContent).toBe('');
+ expect((await f.service.item('b','coord')).item.launch?.analysisEpoch).toBe('other-window');
+});
+
+it('checks a lost retry receipt and only reads status when the wait reaches thirty seconds',async()=>{
+ const f=await fixture();let serial=0;
+ const command=async(value:Parameters<typeof f.service.execute>[1]['command'])=>f.service.execute('b',{operationId:'retry-receipt-'+ ++serial,expectedRevision:(await f.service.read('b')).revision,command:value});
+ await command({type:'create-item',item:{id:'coord',title:'Coordination',responsibility:'Plan',acceptance:'Checked',purpose:'planning'},planning:{kind:'coordination',priority:2,dependencies:[],references:[]}});
+ await command({type:'report-analysis',itemId:'coord',operationId:'failure',status:{itemId:'coord',state:'failed'}});
+ await f.view.openResource('/board/b/coord');
+ const submit=f.service.execute.bind(f.service),write=vi.spyOn(f.service,'execute');
+ write.mockImplementationOnce(async(board,request)=>{
+  await submit(board,request);
+  throw Object.assign(new Error('Response lost'),{code:'ETIMEOUT',outcome:'unknown'});
+ });
+ const retry=()=>f.editor.querySelector<HTMLButtonElement>('[data-action=retry-analysis]');
+ const refresh=()=>f.editor.querySelector<HTMLButtonElement>('[data-action=refresh-planning-retry]');
+ vi.useFakeTimers({toFake:['Date','setTimeout','clearTimeout']});
+ try {
+  retry()!.click();await idle(f.editor);
+  expect(retry()?.textContent).toBe('planningRetryUnknown');
+  refresh()!.click();await idle(f.editor);
+  expect(retry()?.textContent).toBe('planningRetryRunning');
+  expect(refresh()).toBeNull();
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(retry()?.disabled).toBe(true);
+  expect(f.editor.querySelector('[data-planning-retry] [role=status]')?.textContent).toBe('planningRetryWaiting');
+  refresh()!.click();await idle(f.editor);
+  expect(write).toHaveBeenCalledTimes(1);
+  expect(retry()?.disabled).toBe(true);
+ }finally{vi.useRealTimers();}
 });

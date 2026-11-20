@@ -18,6 +18,7 @@ import {decisionListPath,decisionResourceFilter,sameResource} from './decision-n
 import {taskControls,taskIndicator,taskDiagnostic,taskStatus} from './task-state';
 import {itemMetadata} from './item-summary';
 import {cardSessionId,cardSessionView} from './card-session';
+import {canRetryPlanning,observedPlanningRetry,planningRetryView,type PlanningRetry} from './planning-retry';
 import {planningSessionsView} from './planning-session';
 import {panelHeader} from './panel-header';
 import {updateTaskCountdowns} from './task-state';
@@ -44,6 +45,8 @@ import type {KanbanBoardSummary, KanbanCommand, KanbanItem, KanbanSessionItemPag
 import {actionCommand, boardInput, formCommand, value} from './commands';
 
 export class KanbanWorkbench {
+    private planningRetry?: PlanningRetry;
+    private planningRetryTimer?: ReturnType<typeof setTimeout>;
     private deliveryEditor?:DecisionDeliveryEditor;
     private readonly decisionDraftSelection=new DecisionDraftSelection();
     private readonly hints=new ContextHint();
@@ -244,7 +247,7 @@ export class KanbanWorkbench {
     }
     captureRecovery(): unknown {if (this.busy || this.dirty) throw new Error(this.ui.label('unsaved')); return null;}
     restoreRecovery(): void {}
-    suspendForRecovery(): void {this.generation++; this.abort.abort(); this.suggestions?.destroy();if(this.activityTimer) clearInterval(this.activityTimer);}
+    suspendForRecovery(): void {this.generation++; this.abort.abort(); clearTimeout(this.planningRetryTimer); this.suggestions?.destroy();if(this.activityTimer) clearInterval(this.activityTimer);}
     async destroy(): Promise<void> {
         for (const release of this.windowMounts.values()) release(); this.windowMounts.clear();
         this.suspendForRecovery(); this.releaseNavigation?.(); this.releaseNavigation = undefined; this.suggestions?.destroy(); this.drawer?.destroy(); this.options.sidebar?.replaceChildren(); this.options.editor.replaceChildren(); this.options.editor.inert = false;
@@ -256,7 +259,12 @@ export class KanbanWorkbench {
         this.invalid = true; this.eventGeneration++;this.resources.invalidate();
         this.refreshInBackground();
     }
-    setVisible(visible: boolean): void {this.visible = visible; if (visible && this.invalid) this.invalidateFromEvents();}
+    setVisible(visible: boolean): void {
+        this.visible = visible;
+        if (visible) this.renderPlanningRetry();
+        else clearTimeout(this.planningRetryTimer);
+        if (visible && this.invalid) this.invalidateFromEvents();
+    }
     private backgroundScheduled=false;
     private backgroundFull=false;
     private refreshInBackground(activityOnly=false):void {
@@ -407,6 +415,9 @@ export class KanbanWorkbench {
         if (this.itemResourceCatalog!==this.resourceCatalog || !this.drawer.open || this.itemArchived !== !!archive || !sameGroupDetails(this.item,item)&&JSON.stringify(this.item) !== JSON.stringify(item)) this.drawer.show(this.ui.detailView(this.board, item, this.actor, !!archive, [], !!service.executionSession, this.options.reviewGuidance?.(this.board, item), !!service.itemOperations&&item.planning?.execution!=='children' && !archive && (this.options.itemOperationsAvailable?.(this.board, item) ?? true), task ?? projectKanbanTask(item), !!service.fixTask), 'item:' + item.id);
         this.itemResourceCatalog=this.resourceCatalog;
         this.item = item; this.itemArchived = !!archive;
+        this.observePlanningRetry(item);
+        this.renderPlanningRetry();
+        if (item.purpose === 'planning') this.setSection('[data-item-diagnostic]', taskDiagnostic(this.presentation, task ?? projectKanbanTask(item), this.board.items));
         this.loadItemSections(generation, item, !!archive || item.deletedAt !== undefined);
         const resources = this.panel().querySelector<HTMLDetailsElement>('[data-work-resources]');
         if (referencesChanged && resources) {
@@ -900,7 +911,8 @@ export class KanbanWorkbench {
             if(!conversation?.resourceId)throw Object.assign(new Error('Coordination conversation unavailable'),{code:'COORDINATION_SESSION_UNAVAILABLE'});
             await this.options.openSession?.(conversation.resourceId);return;
         }
-        if(action==='retry-analysis'&&this.item){target.dataset.operationId??=randomUUID();await this.execute({type:'retry-analysis',itemId:this.item.id,retryId:target.dataset.operationId});return;}
+        if (action === 'retry-analysis' || action === 'reanalyze') {await this.retryPlanning();return;}
+        if (action === 'refresh-planning-retry') {await this.refresh();return;}
         if(action==='comments-earlier'&&this.item){
             const item=this.item,key=this.boardId+'/'+item.id+'/'+item.revision,rows=await this.readItemEvents(item),before=rows[0]?.sequence??1;
             if(before<=1)return;
@@ -1000,7 +1012,6 @@ export class KanbanWorkbench {
             else if(action==='task-pause'||action==='task-resume')await this.execute({type:'request-control',itemId:this.item.id,controlId:randomUUID(),action:action==='task-pause'?'pause':'resume'});
             return;
         }
-        if (action === 'reanalyze' && this.item?.planning) {await this.execute({type:'retry-analysis',itemId:this.item.id,retryId:randomUUID()}); return;}
         if (action === 'cancel-board' && this.board && this.options.service?.cancelBoard) {
             this.drawer.show(`${panelHeader(this.presentation,this.ui.label('cancelBoard'),this.board)}<p>${escapeHTML(this.ui.label('cancelBoardHelp'))}</p>${this.ui.button('confirm-cancel-board','cancelBoard')}`, 'cancel-board');return;
         }
@@ -1130,7 +1141,69 @@ export class KanbanWorkbench {
         if(this.abort.signal.aborted||generation!==this.generation)return;
         this.itemId='';this.drawer.show(this.ui.newItemForm(board,parent,resources),parent?'new-child':'new-item');this.dirty=true;
     }
-    private async execute(command: KanbanCommand): Promise<void> {
+    private async retryPlanning(): Promise<void> {
+        const item = this.item;
+        if (!item || this.itemArchived || !canRetryPlanning(item) || this.currentPlanningRetry()) return;
+        const retry: PlanningRetry = {boardId: this.boardId, itemId: item.id, itemRevision: item.revision, previousEpoch: item.launch?.analysisEpoch,
+            retryId: randomUUID(), phase: 'submitting', since: Date.now()};
+        this.planningRetry = retry;
+        this.renderPlanningRetry();
+        this.operationStage = 'ui.planning.retry';
+        try {
+            await this.execute({type: 'retry-analysis', itemId: item.id, retryId: retry.retryId}, () => {
+                retry.phase = 'accepted'; retry.since = Date.now(); this.renderPlanningRetry();
+            });
+        } catch (error) {await this.planningRetryFailed(retry, error);}
+    }
+    private currentPlanningRetry(): PlanningRetry | undefined {
+        const retry = this.planningRetry;
+        return retry?.boardId === this.boardId && retry.itemId === this.itemId ? retry : undefined;
+    }
+    private observePlanningRetry(item: KanbanItem): void {
+        const retry = this.currentPlanningRetry();
+        if (!retry) return;
+        const epoch = item.launch?.analysisEpoch;
+        if (epoch !== retry.retryId && (item.revision <= retry.itemRevision || epoch === retry.previousEpoch)) return;
+        if (this.pendingPlanningRetry(retry)) this.pending = undefined;
+        if (epoch === retry.retryId && observedPlanningRetry(item)) retry.phase = 'accepted';
+        else this.planningRetry = undefined;
+    }
+    private pendingPlanningRetry(retry: PlanningRetry): boolean {
+        const command = this.pending?.request.command;
+        return this.pending?.boardId === retry.boardId && command?.type === 'retry-analysis' && command.retryId === retry.retryId;
+    }
+    private renderPlanningRetry(): void {
+        clearTimeout(this.planningRetryTimer);
+        if (!this.item || this.item.id !== this.itemId || this.itemArchived || this.abort.signal.aborted || !this.panel()?.querySelector('[data-planning-retry]')) return;
+        const view = planningRetryView(this.presentation, this.item, this.currentPlanningRetry());
+        this.setSection('[data-planning-retry]', view.html);
+        if (this.visible && view.wait !== undefined) this.planningRetryTimer = setTimeout(() => this.renderPlanningRetry(), view.wait);
+    }
+    private async planningRetryFailed(retry: PlanningRetry, error: unknown): Promise<void> {
+        const stage = 'ui.planning.retry', value = error as {code?: string; remoteCode?: string; outcome?: string};
+        if (retry.phase === 'accepted') {
+            this.reportRead('ui.planning.retry.refresh', error, retry.retryId, retry.since);
+            this.renderPlanningRetry();
+            return;
+        }
+        const code = value?.remoteCode ?? value?.code;
+        if (value?.outcome !== 'unknown' && ['ANALYSIS_NOT_RETRYABLE', 'ANALYSIS_CLARIFICATION_PENDING', 'REVISION_CONFLICT'].includes(code ?? '')) {
+            if (this.pendingPlanningRetry(retry)) this.pending = undefined;
+            this.planningRetry = undefined;
+            await this.refresh();
+            if (!this.item || !canRetryPlanning(this.item)) return;
+        } else if (this.pendingPlanningRetry(retry)) {
+            retry.phase = 'unknown';
+            this.reportRead(stage, error, retry.retryId, retry.since);
+            this.renderPlanningRetry();
+            return;
+        }
+        this.planningRetry = undefined;
+        this.renderPlanningRetry();
+        this.operationStage = stage;
+        throw error;
+    }
+    private async execute(command: KanbanCommand, committed?: () => void): Promise<void> {
         if (this.unavailable) throw new Error(this.ui.label('resourceUnavailable'));
         if (!this.board || !this.options.service) return;
         if (command.type === 'review') {
@@ -1148,7 +1221,7 @@ export class KanbanWorkbench {
             if ((error as Error)?.name === 'KanbanError' || (error as {outcome?: string})?.outcome === 'not-committed') this.pending = undefined;
             throw error;
         }
-        this.pending = undefined; this.options.committed?.();
+        this.pending = undefined; committed?.(); this.options.committed?.();
         if (command.type === 'configure-automation' || command.type==='configure-board-settings') this.closePanel();
         this.dirty = false; this.query.cursor = undefined; this.recordCursor = undefined;
         if (command.type === 'create-item') {
@@ -1245,7 +1318,7 @@ export class KanbanWorkbench {
         const result=await service.restartTask(saved.boardId,saved.request);if(result.state==='restarted')this.restartRequest=undefined;
         this.options.committed?.();await this.refresh();
     }
-    private closePanel(): void {this.recordDetailKind=undefined;this.dirty = false; this.itemId = ''; this.recordId = ''; this.item = undefined; this.drawer.close();}
+    private closePanel(): void {clearTimeout(this.planningRetryTimer);this.recordDetailKind=undefined;this.dirty = false; this.itemId = ''; this.recordId = ''; this.item = undefined; this.drawer.close();}
     private async requestClose(explicit: boolean): Promise<void> {
         if (this.unavailable) {
             if (this.dirty && !explicit) throw new Error(this.ui.label('unsaved'));
