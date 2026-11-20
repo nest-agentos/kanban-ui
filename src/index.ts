@@ -945,7 +945,10 @@ export class KanbanWorkbench {
         const service = this.options.service, boardId = this.boardId, itemId = this.item?.id;
         const section = this.panel().querySelector<HTMLDetailsElement>('[data-work-resources]');
         if (!service?.workResources || !itemId || !section || section.dataset.loading || !refresh && section.dataset.loaded) return;
-        const operationId = randomUUID(), started = Date.now(), revision = section.dataset.associationRevision; section.dataset.loading = 'true';
+        const operationId = randomUUID(), started = Date.now(), revision = section.dataset.associationRevision;
+        const controls = section.querySelectorAll<HTMLButtonElement>('button[data-action="inspect-work-resources"], button[data-action="refresh-work-resources"]');
+        section.dataset.loading = 'true';
+        for (const control of controls) control.disabled = true;
         if (!section.dataset.loaded) this.setSection('[data-work-resource-body]', `<p role="status">${escapeHTML(this.ui.label('loading'))}</p>`);
         try {
             const resources = await service.workResources(boardId, itemId, {inspect});
@@ -960,6 +963,7 @@ export class KanbanWorkbench {
             notice.setAttribute('role', 'alert'); notice.textContent = errorText(error, this.ui.label, 'ui.item.work-resources'); body?.append(notice);
         } finally {
             delete section.dataset.loading;
+            for (const control of controls) control.disabled = false;
             if (!this.abort.signal.aborted && section.isConnected && (section.open||section.hasAttribute('data-resource-table')) && revision !== section.dataset.associationRevision) void this.loadWorkResources(false, true);
         }
     }

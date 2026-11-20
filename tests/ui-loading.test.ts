@@ -206,9 +206,15 @@ it('preserves an expanded resource section and its single pending read across re
     const view = await f.mount(), section = f.editor.querySelector<HTMLDetailsElement>('[data-work-resources]')!;
     section.open = true;
     await vi.waitFor(() => expect(f.service.workResources).toHaveBeenCalledOnce());
+    const inspect = section.querySelector<HTMLButtonElement>('[data-action="inspect-work-resources"]')!;
+    const refresh = section.querySelector<HTMLButtonElement>('[data-action="refresh-work-resources"]')!;
+    expect(inspect.disabled).toBe(true);
+    expect(refresh.disabled).toBe(true);
     view.invalidateFromEvents();
     gate.resolve(resources);
     await vi.waitFor(() => expect(f.editor.querySelector('[data-work-resource]')).not.toBeNull());
+    expect(inspect.disabled).toBe(false);
+    expect(refresh.disabled).toBe(false);
     expect(f.editor.querySelector('[data-work-resources]')).toBe(section); expect(section.open).toBe(true);
     view.invalidateFromEvents(); await new Promise(resolve=>setTimeout(resolve,30));
     expect(f.service.workResources).toHaveBeenCalledExactlyOnceWith('work','one',{inspect:false});
