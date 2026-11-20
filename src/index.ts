@@ -32,7 +32,7 @@ import {escapeHTML, escapeAttr} from './html';
 import {childrenView,childrenProgressView, childType} from './children';
 import {sessionLink,linkPair} from './session-links';
 import {failureDetails} from './diagnostics';
-import {itemOperationsView,scopeOperationView,operationEntries,updateDeliverySelection} from './operations';
+import {itemOperationsView,scopeOperationView,operationEntries,cleanupRetryButtons,updateDeliverySelection} from './operations';
 import type {KanbanItemOperationRequest,KanbanItemOperations,KanbanTaskProjection} from '@nestos/kanban/contracts';
 import {workResourcesView} from './work-resources';
 import {finalizationStatus} from './group-finalization';
@@ -175,11 +175,9 @@ export class KanbanWorkbench {
         }, {signal});
         for (const element of sidebar ? [sidebar, editor] : [editor]) element.addEventListener('click', event => {
             if (event instanceof MouseEvent && (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0)) return;
-            const deliveryAction=(event.target as HTMLElement).closest<HTMLElement>('[data-action="show-delivery-confirmation"],[data-action="show-cleanup-recovery"]');
+            const deliveryAction=(event.target as HTMLElement).closest<HTMLElement>('[data-action="show-delivery-confirmation"]');
             if(deliveryAction){
-                const selector=deliveryAction.dataset.action==='show-cleanup-recovery'
-                    ?'form[data-operation=cleanup] button:enabled':'form:has([data-operation-confirmation]) :is(select,[name=confirmed],[name=delivery-step]:enabled)';
-                this.panel().querySelector<HTMLElement>(selector)?.focus();
+                this.panel().querySelector<HTMLElement>('form:has([data-operation-confirmation]) :is(select,[name=confirmed],[name=delivery-step]:enabled)')?.focus();
                 return;
             }
             const help=(event.target as HTMLElement).closest<HTMLElement>('[data-context-help]');
@@ -574,10 +572,13 @@ export class KanbanWorkbench {
         if(!task||this.item?.planning?.execution!=='children')return;
         this.groupTask=task;
         const waiting=this.panel().querySelector('[data-operation-confirmation]');
-        const cleanup=operationEntries(this.operations).find(row=>row.runAction==='cleanup'&&row.state==='failed');
+        const cleanupEntries=operationEntries(this.operations).filter(row=>row.runAction==='cleanup');
+        const cleanup=cleanupEntries.find(row=>row.state==='failed');
         const current=cleanup?{...task,phase:'error' as const,reason:cleanup.code,reasonDetail:undefined}:task;
-        const status=waiting&&current.reason==='GROUP_SETTLEMENT_PENDING'?'':taskDiagnostic(this.presentation,current,this.board?.items);
-        const action=cleanup?.enabled?this.ui.button('show-cleanup-recovery','reviewCleanupRecovery'):waiting?this.ui.button('show-delivery-confirmation','reviewDeliveryConfirmation'):'';
+        const status=!cleanup&&cleanupEntries.some(row=>row.state==='running')
+            ?`<p role="status">${escapeHTML(this.ui.label('deliveryCleanupRunning'))}</p>`
+            :waiting&&current.reason==='GROUP_SETTLEMENT_PENDING'?'':taskDiagnostic(this.presentation,current,this.board?.items);
+        const action=cleanup?cleanupRetryButtons(this.presentation,this.operations,this.item.id):waiting?this.ui.button('show-delivery-confirmation','reviewDeliveryConfirmation'):'';
         this.setSection('[data-item-diagnostic]',status+action);
     }
     private async submitOperation(form: HTMLFormElement, data: FormData, binding: boolean, skip=false, cancel=false, reconcile=false): Promise<void> {
@@ -688,16 +689,17 @@ export class KanbanWorkbench {
     }
     private async retryCardCleanup(target:HTMLElement):Promise<void> {
         const service=this.options.service,board=this.boardId,itemId=target.dataset.cleanupItem,scopeId=target.dataset.cleanupScope;
-        if(!itemId||!scopeId||!service?.itemOperations||!service.runItemOperation)return;
-        const key=JSON.stringify([board,itemId,scopeId]);
+        if(!itemId||!service?.itemOperations||!service.runItemOperation)return;
+        const pluginId=target.dataset.cleanupPlugin;
+        const key=JSON.stringify([board,itemId,scopeId,pluginId]);
         let request=this.cardCleanupRequests.get(key);
         if(!request){
             const view=await service.itemOperations(board,itemId);
-            const plugin=view.plugins?.find(row=>row.view.scopes?.some(scope=>scope.id===scopeId))?.id;
+            const plugin=pluginId??view.plugins?.find(row=>row.view.scopes?.some(scope=>scope.id===scopeId))?.id;
             const scope=scopeOperationView(view,scopeId,plugin);
             if(!scope?.operations.some(row=>row.runAction==='cleanup'&&row.state==='failed'&&row.enabled)){await this.refresh();return;}
             if(!await showConfirmDialog(this.ui.label('cleanupWorkResourceConfirm'),{title:this.ui.label('operationRetryCleanup'),confirmText:this.ui.label('operationRetryCleanup'),cancelText:this.ui.label('cancel')}))return;
-            request={itemId,scopeId,operationId:randomUUID(),action:'cleanup',expectedRevision:scope.revision,...(plugin?{pluginId:plugin}:{})};
+            request={itemId,scopeId,operationId:randomUUID(),action:'cleanup',expectedRevision:scope.revision,confirmed:true,...(plugin?{pluginId:plugin}:{})};
             this.cardCleanupRequests.set(key,request);
         }
         this.operationStage='ui.operation.cleanup';

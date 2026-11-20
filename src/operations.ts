@@ -11,6 +11,18 @@ export function operationEntries(view:KanbanItemOperations|undefined):KanbanItem
     if(view?.plugins)return view.plugins.flatMap(plugin=>operationEntries(plugin.view));
     return view?.scopes?view.scopes.flatMap(scope=>operationEntries(scope.view)):view?.operations??[];
 }
+type CleanupTarget = {scopeId?:string;pluginId?:string;label?:string};
+function cleanupTargets(view:KanbanItemOperations|undefined, target:CleanupTarget={}):CleanupTarget[] {
+    if(!view)return [];
+    if(view.plugins)return view.plugins.flatMap(plugin=>cleanupTargets(plugin.view,{...target,pluginId:plugin.id,label:plugin.label}));
+    if(view.scopes)return view.scopes.flatMap(scope=>cleanupTargets(scope.view,{...target,scopeId:scope.id,label:scope.label}));
+    return view.operations.some(operation=>operation.runAction==='cleanup'&&operation.state==='failed'&&operation.enabled)
+        ?[{...target,pluginId:target.pluginId??view.pluginId}]:[];
+}
+export function cleanupRetryButtons(ui:KanbanPresentation,view:KanbanItemOperations|undefined,itemId:string):string {
+    const targets=cleanupTargets(view);
+    return targets.map(({scopeId,pluginId,label})=>`<button type="button" data-action="retry-card-cleanup" data-cleanup-item="${escapeAttr(itemId)}"${scopeId?` data-cleanup-scope="${escapeAttr(scopeId)}"`:''}${pluginId?` data-cleanup-plugin="${escapeAttr(pluginId)}"`:''}>${escapeHTML(ui.text('operationRetryCleanup')+(targets.length>1&&label?' · '+label:''))}</button>`).join('');
+}
 export function itemOperationsView(ui: KanbanPresentation, view: KanbanItemOperations, sessionUrl?: (id: string) => string, focusCurrent=false, scopeChild=false): string {
     if(view.plugins)return view.plugins.map(plugin=>`<section data-operation-plugin="${escapeAttr(plugin.id)}"><h4>${escapeHTML(plugin.label)}</h4>${itemOperationsView(ui,plugin.view,sessionUrl,focusCurrent)}</section>`).join('');
     const owner=view.owner?`<p><a data-action="open-decision-task" data-progress-board="${escapeAttr(view.owner.boardId)}" data-progress-item="${escapeAttr(view.owner.itemId)}" href="${escapeAttr(ui.referenceUrl?.(`/board/${encodeURIComponent(view.owner.boardId)}/${encodeURIComponent(view.owner.itemId)}`)??'#')}">${escapeHTML(ui.text('viewCoordinationTask'))}</a></p>`:'';

@@ -420,3 +420,31 @@ it('chooses the delivery scope and submits one approval without moving to the se
  expect(f.service.runItemOperation).toHaveBeenCalledWith('work',expect.objectContaining({action:'merge',confirmed:true,deliveryThrough:'deploy'}));
  expect(f.openSession).not.toHaveBeenCalled();
 });
+
+it('opens a real scoped cleanup retry from the management diagnostic and preserves confirmation',async()=>{
+ const f=await fixture(),manager='management-root',read=f.service.item.bind(f.service),query=f.service.query.bind(f.service);
+ const task={phase:'waiting-dependency' as const,reason:'GROUP_SETTLEMENT_PENDING',actions:[]};
+ f.service.item=async(board,id)=>{const detail=await read(board,id);return id===manager?{...detail,task,item:{...detail.item,planning:{...detail.item.planning!,execution:'children'}}}:detail;};
+ f.service.query=async(board,input)=>{const page=await query(board,input);return input?.parentId===manager?{...page,parentTask:task}:page;};
+ const delivery=(running:boolean):KanbanItemOperations=>({revision:'aggregate',operations:[],plugins:[{
+  id:'software',version:'1',label:'Software',view:{revision:'plugin',operations:[],scopes:[
+   {id:'repo',label:'Project',contributors:[],view:{revision:'scope-revision',operations:[{
+    id:'merge',runAction:'cleanup',label:'Cleanup',state:running?'running':'failed',enabled:!running,
+    ...(running?{}:{code:'WORKTREE_NOT_INTEGRATED'}),
+   }]}},
+  ]},
+ }]});
+ f.setState(delivery(false));await f.view.openResource('/board/work/'+manager);
+ f.service.runItemOperation=vi.fn(async()=>{const view=delivery(true);f.setState(view);return view;});
+ const action=()=>f.editor.querySelector<HTMLButtonElement>('[data-item-diagnostic] [data-action=retry-card-cleanup]');
+ await vi.waitFor(()=>expect(action()?.textContent).toBe('operationRetryCleanup'));
+ action()!.click();
+ await vi.waitFor(()=>expect(document.querySelector('.settings-modal-overlay.show')).not.toBeNull());
+ expect(f.service.runItemOperation).not.toHaveBeenCalled();
+ document.querySelector<HTMLButtonElement>('.settings-modal-overlay.show .settings-modal-confirm')!.click();
+ await vi.waitFor(()=>expect(f.service.runItemOperation).toHaveBeenCalledExactlyOnceWith('work',expect.objectContaining({
+  itemId:manager,scopeId:'repo',pluginId:'software',expectedRevision:'scope-revision',action:'cleanup',confirmed:true,
+ })));
+ await vi.waitFor(()=>expect(f.editor.querySelector('[data-item-diagnostic] [role=status]')?.textContent).toBe('deliveryCleanupRunning'));
+ expect(action()).toBeNull();expect(f.openSession).not.toHaveBeenCalled();
+});
