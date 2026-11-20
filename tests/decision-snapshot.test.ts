@@ -32,3 +32,11 @@ it('consumes the matching bootstrap response once and uses a fresh query after i
  const f=await fixture(true);expect(f.editor.querySelector('[data-record=decision]')).not.toBeNull();expect(f.service.decisionSnapshot).not.toHaveBeenCalled();
  f.view.invalidateFromEvents();await vi.waitFor(()=>expect(f.service.decisionSnapshot).toHaveBeenCalledOnce());
 });
+
+it('refreshes page rows and projects without repeating the board directory read',async()=>{
+ const f=await fixture();
+ f.editor.querySelector<HTMLButtonElement>('[data-titlebar-action][data-action=refresh]')!.click();
+ await vi.waitFor(()=>expect(f.service.decisionSnapshot).toHaveBeenCalledTimes(2));
+ expect(f.service.decisionSnapshot.mock.calls[1][1].sections).toEqual(['page','projects']);
+ expect(f.catalogPrepared).toHaveBeenCalledOnce();
+});

@@ -77,13 +77,38 @@ function operationIndicator(ui:KanbanPresentation,operation:KanbanItemOperation,
     return `<button type="button" class="kanban__indicator-button" data-context-help="${escapeAttr(tooltip)}" title="${escapeAttr(tooltip)}"><span class="kanban__task-indicator" data-task-phase="${phases[operation.state]}" role="img" aria-label="${escapeAttr(ui.text('operationState.'+operation.state))}" title="${escapeAttr(tooltip)}">${ui.statusIcons?.[phases[operation.state]]??ui.icons.refreshView}</span></button>`;
 }
 function operationLaunch(ui:KanbanPresentation,view:KanbanItemOperations,operation:KanbanItemOperation,tooltip:string):string {
-    const label=operation.runLabel??operation.label;
+    const scope=operation.enabled&&view.deliveryChoices?.action===operation.id?view.deliveryChoices:undefined;
+    const label=scope?.action==='build'?ui.text('deliveryChoiceBuildSubmit'):operation.runLabel??operation.label;
     const confirmation=operation.enabled?operation.confirmation:undefined;
-    const quickRun=confirmation?'':`<button type="submit" class="kanban__icon-button" title="${escapeAttr(label+' · '+tooltip)}" aria-label="${escapeAttr(label)}"${operation.enabled?'':' disabled'}>${ui.icons.run??ui.icons.more}</button>`;
+    const delivery=scope?deliverySelection(ui,scope):'';
+    const quickRun=confirmation||delivery?'':`<button type="submit" class="kanban__icon-button" title="${escapeAttr(label+' · '+tooltip)}" aria-label="${escapeAttr(label)}"${operation.enabled?'':' disabled'}>${ui.icons.run??ui.icons.more}</button>`;
     return `<form class="kanban__operation-form" data-form="item-operation" data-operation="${escapeAttr(operation.runAction??operation.id)}" data-revision="${escapeAttr(view.revision)}"${view.pluginId?` data-plugin-id="${escapeAttr(view.pluginId)}"`:''}>
         <div class="kanban__operation-launch">${quickRun}<strong tabindex="0" role="button" data-context-help="${escapeAttr(tooltip)}" title="${escapeAttr(tooltip)}">${escapeHTML(operation.label)}</strong></div>
-        ${operation.fields?.length||operation.followUp||confirmation?`<div class="kanban__operation-inputs"${operation.enabled?'':' hidden'}>${choices(ui,operation)}${operation.followUp?`<label><input type="checkbox" name="follow-up" value="${escapeAttr(operation.followUp.action)}">${escapeHTML(operation.followUp.label)} · ${escapeHTML(operation.followUp.confirmation)}</label>`:''}
-        ${confirmation?`<label><input type="checkbox" name="confirmed" required>${escapeHTML(confirmation)}</label>${confirmationButtons(operation,label)}`:''}</div>`:''}</form>`;
+        ${operation.fields?.length||operation.followUp||confirmation||delivery?`<div class="kanban__operation-inputs"${operation.enabled?'':' hidden'}>${choices(ui,operation)}${operation.followUp&&!delivery?`<label><input type="checkbox" name="follow-up" value="${escapeAttr(operation.followUp.action)}">${escapeHTML(operation.followUp.label)} · ${escapeHTML(operation.followUp.confirmation)}</label>`:''}
+        ${confirmation||delivery?`${delivery||`<label><input type="checkbox" name="confirmed" required>${escapeHTML(confirmation)}</label>`}${confirmationButtons(operation,label)}`:''}</div>`:''}</form>`;
+}
+function deliverySelection(ui:KanbanPresentation,{action,steps}:NonNullable<KanbanItemOperations['deliveryChoices']>):string {
+    const skip=steps.filter(row=>row.id!=='build').map(row=>row.label).join('、');
+    return `<fieldset data-delivery-choices data-skip-label="${escapeAttr(ui.text('deliveryChoiceSkipped'))}"><legend>${escapeHTML(ui.text('deliveryChoiceTitle'))}</legend>
+        ${action==='merge'?`<label><input type="checkbox" checked disabled>${escapeHTML(ui.text('deliveryChoiceMerge'))}</label>`:''}
+        ${steps.map(row=>`<label><input type="checkbox" name="delivery-step" value="${escapeAttr(row.id)}" data-delivery-label="${escapeAttr(row.label)}"${row.id==='build'?(action==='build'?' checked disabled data-delivery-required':' checked'):row.id==='accept'?' disabled':''}>${escapeHTML(row.label)}</label>`).join('')}
+        <p data-delivery-skipped aria-live="polite">${escapeHTML(ui.text('deliveryChoiceSkipped')+' '+skip)}</p>
+        <p data-delivery-deploy-note hidden>${escapeHTML(ui.text('deliveryChoiceDeployNote'))}</p>
+        <p data-delivery-accept-note hidden>${escapeHTML(ui.text('deliveryChoiceAcceptNote'))}</p>
+    </fieldset>`;
+}
+
+export function updateDeliverySelection(input:HTMLInputElement):void {
+    const panel=input.closest<HTMLElement>('[data-delivery-choices]');
+    if(!panel)return;
+    const steps=[...panel.querySelectorAll<HTMLInputElement>('[name=delivery-step]')];
+    let enabled=true;
+    for(const step of steps){step.disabled=!enabled||step.hasAttribute('data-delivery-required');if(!enabled)step.checked=false;enabled=enabled&&step.checked;}
+    const skipped=steps.filter(step=>!step.checked).map(step=>step.dataset.deliveryLabel);
+    const preview=panel.querySelector<HTMLElement>('[data-delivery-skipped]')!;
+    preview.hidden=!skipped.length;preview.textContent=panel.dataset.skipLabel+' '+skipped.join('、');
+    panel.querySelector<HTMLElement>('[data-delivery-deploy-note]')!.hidden=!steps.some(step=>step.value==='deploy'&&step.checked);
+    panel.querySelector<HTMLElement>('[data-delivery-accept-note]')!.hidden=!steps.some(step=>step.value==='accept'&&step.checked);
 }
 function confirmationButtons(operation:KanbanItemOperation,label:string):string {
     const submit=`<button type="submit" class="kanban__primary" data-operation-confirmation>${escapeHTML(label)}</button>`;

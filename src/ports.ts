@@ -14,6 +14,7 @@ export interface KanbanPresentation {
 }
 export interface KanbanReviewGuidance {title: string; paragraphs: string[]}
 export interface KanbanUIOptions {
+    initialBoard?:{boardId:string;snapshot:import('@nestos/kanban/contracts').KanbanBoardPageSnapshot};
     initialDecision?:import('@nestos/kanban/contracts').KanbanPreparedDecision;
     itemOperationsAvailable?(board: KanbanBoardSummary, item: KanbanItem): boolean;
     reviewGuidance?(board: KanbanBoardSummary, item: KanbanItem): KanbanReviewGuidance | undefined;

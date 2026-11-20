@@ -400,3 +400,23 @@ it('shows the concrete failed operation diagnosis beside its original Session li
  expect(f.editor.querySelector('.kanban__operation-diagnostic unsafe')).toBeNull();
  expect(f.editor.querySelector('[data-operation-id=build] [data-operation-session]')).not.toBeNull();
 });
+
+it('chooses the delivery scope and submits one approval without moving to the session',async()=>{
+ const f=await fixture(true);
+ f.setState({revision:'delivery',deliveryChoices:{action:'merge',steps:[{id:'build',label:'Build'},{id:'deploy',label:'Deploy'},{id:'accept',label:'Verify'}]},
+  operations:[{id:'merge',label:'Merge',state:'waiting-confirmation',enabled:true,confirmation:'Approve merge',openSessionOnRun:true}]});
+ f.editor.querySelector<HTMLButtonElement>('[data-action=refresh-item-operations]')!.click();
+ await vi.waitFor(()=>expect(f.editor.querySelector('[data-delivery-choices]')).not.toBeNull());
+ const step=(id:string)=>f.editor.querySelector<HTMLInputElement>(`[name=delivery-step][value=${id}]`)!;
+ expect(step('build').checked).toBe(true);
+ expect(step('accept').disabled).toBe(true);
+ step('deploy').click();step('accept').click();
+ expect(f.editor.querySelector<HTMLElement>('[data-delivery-accept-note]')?.hidden).toBe(false);
+ step('build').click();
+ expect(step('deploy').checked).toBe(false);expect(step('deploy').disabled).toBe(true);expect(step('accept').checked).toBe(false);
+ step('build').click();step('deploy').click();
+ f.editor.querySelector<HTMLButtonElement>('form[data-operation=merge] button[type=submit]')!.click();
+ await vi.waitFor(()=>expect(f.service.runItemOperation).toHaveBeenCalledOnce());
+ expect(f.service.runItemOperation).toHaveBeenCalledWith('work',expect.objectContaining({action:'merge',confirmed:true,deliveryThrough:'deploy'}));
+ expect(f.openSession).not.toHaveBeenCalled();
+});
