@@ -95,6 +95,7 @@ export class KanbanWorkbench {
     private recordCursor?: string;
     private decisionAttentionOnly=false;
     private decisionArchived=false;
+    private decisionDependencies=new Set<string>();
     private decisionSelectionScope='';
     private readonly decisionSelection=new DecisionArchiveSelection();
     private decisionBadge?:{scope:string;count:number;revision?:number};
@@ -273,16 +274,20 @@ export class KanbanWorkbench {
         this.options.editor.classList.remove('kanban'); this.options.sidebar?.classList.remove('kanban__sidebar');
         this.container?.replaceChildren(); this.container?.classList.remove('kanban-layout');
     }
-    invalidateFromEvents(): void {
+    showsDecisionFromBoard(boardId:string):boolean {
+        return this.recordKind==='decision'&&(this.boardId===boardId||this.decisionDependencies.has(boardId));
+    }
+    invalidateFromEvents(projectionOnly=false): void {
         if (this.unavailable) return;
-        this.invalid = true; this.eventGeneration++;this.resources.invalidate();
+        this.invalid = true; this.eventGeneration++;
+        if(!projectionOnly)this.resources.invalidate();
         this.refreshInBackground();
     }
     setVisible(visible: boolean): void {
         this.visible = visible;
         if (visible) this.renderPlanningRetry();
         else clearTimeout(this.planningRetryTimer);
-        if (visible && this.invalid) this.invalidateFromEvents();
+        if (visible && this.invalid) this.refreshInBackground();
     }
     private backgroundScheduled=false;
     private backgroundFull=false;
@@ -424,7 +429,7 @@ export class KanbanWorkbench {
         const service = this.options.service!;
         if(this.recordKind==='decision'&&this.boardId&&service.decisionSnapshot){
             const current=this.board?.id===this.boardId?this.board:undefined;
-            const includeCatalog=fromNavigation||this.invalid||!current||!this.resourceCatalog;
+            const includeCatalog=fromNavigation||!current||!this.resourceCatalog;
             return this.readDecisionSnapshot(includeCatalog,includeCatalog||refreshProjects).then(snapshot=>[
                 snapshot.boards??(current?[current]:[]),undefined,undefined,undefined,snapshot.page,undefined] as const);
         }
@@ -778,6 +783,7 @@ export class KanbanWorkbench {
             try {snapshot=await read();}catch(error){if((error as {code?:string}).code!=='CURSOR_STALE'||!this.recordCursor)throw error;this.recordCursor=undefined;query.cursor=undefined;snapshot=await read();}
             if(!snapshot.page)throw Object.assign(new Error('Decision page missing'),{code:'DECISION_PAGE_MISSING'});
             if(this.alive(generation)) {
+                this.decisionDependencies=new Set(snapshot.dependencyBoards);
                 if(snapshot.resources!==undefined||snapshot.resourceCode)this.resources.accept(snapshot.resources,snapshot.resourceCode);
                 if(snapshot.boards)this.options.catalogPrepared?.(snapshot.boards);
             }
