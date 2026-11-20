@@ -18,7 +18,8 @@ export function itemOperationsView(ui: KanbanPresentation, view: KanbanItemOpera
     const groups=operationGroups(view.operations);
     const error=view.code?`<p role="alert">${escapeHTML(ui.text('errors.'+view.code))}</p>`:'';
     if(view.owner&&!view.operations.length)return owner+error;
-    return owner+error+(scopeChild?'':`<div class="kanban__operation-toolbar">${refreshOperations(ui)}</div>`)
+    const checks=view.verificationChecks?.length?`<section data-management-verification><strong>${escapeHTML(ui.text('managementVerificationChecks'))}</strong><ul>${view.verificationChecks.map(check=>`<li>${escapeHTML(check)}</li>`).join('')}</ul></section>`:'';
+    return owner+error+checks+(scopeChild?'':`<div class="kanban__operation-toolbar">${refreshOperations(ui)}</div>`)
         +groups.map((group,index)=>operationGroupView(ui,view,group,sessionUrl,index)).join('')+waiverHistory(ui,view);
 }
 function refreshOperations(ui:KanbanPresentation):string {

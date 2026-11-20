@@ -135,7 +135,7 @@ function formalVerificationPrompt(ui:KanbanPresentation,item:KanbanItem,task:Ret
  const approved=item.executionCheckWaivers?.some(row=>row.dispatchId===issue.attemptId&&row.deferredIssueId===issue.id);
  if(approved)return '';
  const parent=item.planning?.parentId;
- return `<section class="kanban__detail-section" data-formal-verification><p>${escapeHTML(ui.text('formalVerificationQuestion'))}</p><ul>${issue.deferredChecks!.map(check=>`<li>${escapeHTML(check)}</li>`).join('')}</ul>
+ return `<section class="kanban__detail-section" data-formal-verification><p>${escapeHTML(ui.text(parent?'formalVerificationSourceHandoff':'formalVerificationQuestion'))}</p><ul>${issue.deferredChecks!.map(check=>`<li>${escapeHTML(check)}</li>`).join('')}</ul>
  ${parent?`<button type="button" data-action="open-task-session" data-participation-kind="management" data-progress-item="${escapeAttr(parent)}">${escapeHTML(ui.text('formalVerificationOpenManagement'))}</button>`:''}</section>`;
 }
 
