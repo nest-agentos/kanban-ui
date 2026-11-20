@@ -64,6 +64,8 @@ export class KanbanWorkbench {
     private itemArchived = false;
     private operations?: KanbanItemOperations;
     private groupTask?: KanbanTaskProjection;
+    private sourceRecoveryRequests=new Map<string,import('@nestos/kanban/contracts').KanbanTaskRecoveryRequest>();
+    private acceptedSourceRecoveries=new Map<string,number>();
     private workResourceSnapshot?:{itemId:string;rows:import('@nestos/kanban/contracts').KanbanWorkResource[]};
     private recovery?:import('@nestos/kanban/contracts').KanbanTaskRecovery;
     private boardId = '';
@@ -627,7 +629,37 @@ export class KanbanWorkbench {
         if(page.parentTask)this.setSection('[data-detail-actions]',taskControls(this.presentation,{...page.parentTask,actions:page.parentTask.actions.filter(action=>['run','pause','resume'].includes(action))})||taskIndicator(this.presentation,page.parentTask));
         if(page.parentTask)this.paintGroupDiagnostic(page.parentTask);
         const slot=this.panel().querySelector<HTMLElement>('[data-children]');
-        if(slot)updateChildrenSection(slot,childrenView(this.presentation,board,page,cursor,item.planning?.execution!=='children'&&!['completed','cancelled'].includes(item.status)&&!item.closedAt,this.options.sessionUrl,item.externalRefs));
+        if(slot){
+            const allowed=!!service.recoverTask&&!!service.taskRecovery&&item.planning?.execution==='children'&&!['completed','cancelled'].includes(item.status)&&!this.itemArchived;
+            const accepted=new Set<string>();
+            for(const child of page.items){
+                const key=JSON.stringify([board.id,item.id,child.id]);
+                if(child.task?.phase!=='waiting-input'||this.acceptedSourceRecoveries.has(key)&&this.acceptedSourceRecoveries.get(key)!==child.task?.waitRevision){this.acceptedSourceRecoveries.delete(key);this.sourceRecoveryRequests.delete(key);}
+                if(this.acceptedSourceRecoveries.has(key))accepted.add(child.id);
+            }
+            updateChildrenSection(slot,childrenView(this.presentation,board,page,cursor,item.planning?.execution!=='children'&&!['completed','cancelled'].includes(item.status)&&!item.closedAt,this.options.sessionUrl,item.externalRefs,allowed?accepted:undefined));
+        }
+    }
+    private async recoverChildSource(target:HTMLElement):Promise<void> {
+        const service=this.options.service,owner=this.item,source=target.dataset.sourceItem,board=this.boardId;
+        if(!owner||!source||!service?.taskRecovery||!service.recoverTask)return;
+        const key=JSON.stringify([board,owner.id,source]);
+        if(this.acceptedSourceRecoveries.has(key))return;
+        let request=this.sourceRecoveryRequests.get(key);
+        if(!request){
+            const state=await service.taskRecovery(board,source);
+            request={operationId:randomUUID(),itemId:source,managementItemId:owner.id,action:'resume-source',expectedRevision:state.revision};
+            this.sourceRecoveryRequests.set(key,request);
+        }
+        this.operationStage='ui.task.recovery.source';
+        try{
+            const result=await service.recoverTask(board,request);
+            if(result.state==='accepted')this.acceptedSourceRecoveries.set(key,Number(target.dataset.waitRevision));
+            await this.showChildren(this.generation,this.childPageCursor);
+        }catch(error){
+            if((error as {code?:string}).code==='RECOVERY_STALE_REFRESH')this.sourceRecoveryRequests.delete(key);
+            throw error;
+        }
     }
     private async readWorktrees(): Promise<import('@nestos/kanban/contracts').KanbanBoardWorkResourcePage> {
         const read=this.options.service?.boardWorkResources;
@@ -1038,6 +1070,7 @@ export class KanbanWorkbench {
             await this.options.service.controlRecord(this.boardId, {recordId:this.recordId, operationId:target.dataset.operationId, action:control,expectedRevision:this.recordRevision});
             this.options.committed?.(); await this.refresh(); return;
         }
+        if(action==='recover-child-source'){await this.recoverChildSource(target);return;}
         if(action?.startsWith('recovery-')&&this.item&&this.recovery?.itemId===this.item.id) {
             target.dataset.operationId??=randomUUID();
             if(action==='recovery-session'){const opened=await this.options.service?.openTaskRecovery?.(this.boardId,{itemId:this.item.id,operationId:target.dataset.operationId});if(opened?.resourceId)await this.options.openSession(opened.resourceId);return;}
