@@ -698,7 +698,7 @@ export class KanbanWorkbench {
             const plugin=pluginId??view.plugins?.find(row=>row.view.scopes?.some(scope=>scope.id===scopeId))?.id;
             const scope=scopeOperationView(view,scopeId,plugin);
             if(!scope?.operations.some(row=>row.runAction==='cleanup'&&row.state==='failed'&&row.enabled)){await this.refresh();return;}
-            if(!await showConfirmDialog(this.ui.label('cleanupWorkResourceConfirm'),{title:this.ui.label('operationRetryCleanup'),confirmText:this.ui.label('operationRetryCleanup'),cancelText:this.ui.label('cancel')}))return;
+            if(!await showConfirmDialog(this.ui.label('cleanupWorkResourceConfirm'),{title:this.ui.label('operationRetryCleanup'),confirmText:this.ui.label('operationRetryCleanup'),cancelText:this.ui.label('deleteCancel')}))return;
             request={itemId,scopeId,operationId:randomUUID(),action:'cleanup',expectedRevision:scope.revision,confirmed:true,...(plugin?{pluginId:plugin}:{})};
             this.cardCleanupRequests.set(key,request);
         }
