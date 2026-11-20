@@ -23,13 +23,14 @@ export function cardTaskStatus(ui:KanbanPresentation,item:KanbanSessionItemSumma
 }
 function deliveryCardStatus(ui:KanbanPresentation,item:KanbanSessionItemSummary):string {
     const delivery=item.delivery!;
-    const label=delivery.stage==='cleanup'?ui.text(delivery.state==='blocked'?'deliveryCleanupFailed':'deliveryCleanupRunning'):
+    const mergeApproval=delivery.stage==='merge'&&delivery.state==='waiting-confirmation';
+    const label=mergeApproval?ui.text('deliveryAwaitMerge'):delivery.stage==='cleanup'?ui.text(delivery.state==='blocked'?'deliveryCleanupFailed':'deliveryCleanupRunning'):
         ui.text(delivery.state==='blocked'?'deliveryCardBlocked':delivery.state==='waiting-confirmation'?'deliveryCardConfirmation':'deliveryCardRunning');
     const phase=delivery.state==='blocked'?'error':delivery.state==='waiting-confirmation'?'waiting-input':'running';
     const detail=delivery.code?`<small>${escapeHTML(decisionFailure(ui,delivery.code))}</small>`:'';
     const action=delivery.retryCleanup&&delivery.scopeId?
         `<button type="button" data-action="retry-card-cleanup" data-cleanup-item="${escapeAttr(item.id)}" data-cleanup-scope="${escapeAttr(delivery.scopeId)}">${escapeHTML(ui.text('operationRetryCleanup'))}</button>`
-        :delivery.state==='running'?'':`<button type="button" data-item="${escapeAttr(item.id)}">${escapeHTML(ui.text('deliveryCardOpen'))}</button>`;
+        :delivery.state==='running'?'':`<button type="button" data-item="${escapeAttr(item.id)}">${escapeHTML(ui.text(mergeApproval?'deliveryOpenMerge':'deliveryCardOpen'))}</button>`;
     return `<span class="kanban__task-state" data-task-phase="${phase}" data-delivery-state="${delivery.state}"><span data-task-label>${escapeHTML(label)}</span>${detail}${action}</span>`;
 }
 

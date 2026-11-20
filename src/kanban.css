@@ -7,9 +7,11 @@
 .kanban__decision-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block: 10px; }
 .kanban__decision-filters .kanban__project-filter { margin: 0; }
 .kanban__decision-filters > button { flex: 0 0 auto; }
-.kanban__decision-filters > label { display: inline-flex; align-items: center; gap: 6px; margin: 0; white-space: nowrap; }
+.kanban .kanban__decision-filters [data-decision-attention-filter][aria-pressed="true"] { border-color: currentColor; color: var(--kanban-color-primary, #5277dd); background: var(--kanban-bg-hover, #eef3ff); }
 .kanban__decision-filters select { max-width: min(100%, 18rem); }
-.kanban__decision-table th button[data-action=decision-sort-column] { display: inline-flex; align-items: center; gap: 6px; padding: 0; margin: 0; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 600; }
+.kanban__decision-heading { display: flex; align-items: center; flex-wrap: nowrap; gap: 6px; white-space: nowrap; }
+.kanban__decision-heading input { flex: none; margin: 0; }
+.kanban__decision-table th button[data-action=decision-sort-column] { display: inline-flex; flex: none; align-items: center; gap: 6px; padding: 0; margin: 0; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 600; white-space: nowrap; }
 .kanban__decision-table th[aria-sort]:not([aria-sort=none]) { color: var(--kanban-color-primary, #5277dd); box-shadow: inset 0 -2px currentColor; }
 .kanban__sort-indicator { display: none; width: 0; height: 0; border-inline: 4px solid transparent; }
 .kanban__decision-table th[aria-sort=ascending] .kanban__sort-indicator { display: inline-block; border-bottom: 6px solid currentColor; }
@@ -342,13 +344,13 @@
 .kanban__decision-table { width: 100%; min-width: 1200px; border-collapse: separate; border-spacing: 0; table-layout: fixed; background: var(--kanban-bg-primary, #fff); font-size: 13px; }
 .kanban__decision-table th { position: sticky; top: 0; z-index: 1; text-align: start; background: var(--kanban-bg-secondary, #f8fafc); }
 .kanban__decision-table th, .kanban__decision-table td { padding: 12px; border-bottom: 1px solid var(--kanban-border-color, #dce1e8); vertical-align: top; overflow-wrap: anywhere; }
-.kanban__decision-table th:nth-child(1) { width: 32%; }
+.kanban__decision-table th:nth-child(1) { width: 31%; }
 .kanban__decision-table th:nth-child(2) { width: 10%; }
 .kanban__decision-table th:nth-child(3) { width: 12%; }
 .kanban__decision-table th:nth-child(4) { width: 8%; }
 .kanban__decision-table th:nth-child(5) { width: 12%; }
 .kanban__decision-table th:nth-child(6) { width: 9%; }
-.kanban__decision-table th:nth-child(7) { width: 9%; }
+.kanban__decision-table th:nth-child(7) { width: 10%; }
 .kanban__decision-table th:nth-child(8) { width: 8%; }
 .kanban__decision-table td > small { display: block; margin-top: 5px; color: var(--kanban-text-secondary, #666); }
 .kanban__decision-table td > button { text-align: start; max-width: 100%; font-weight: 600; }
@@ -505,8 +507,9 @@
 @media (max-width: 600px) {
     .kanban__decision-table { display: block; min-width: 0; }
     .kanban__decision-table thead, .kanban__decision-table tbody { display: block; }
-    .kanban__decision-table thead tr { display: flex; flex-wrap: wrap; }
-    .kanban__decision-table th:nth-child(n) { width: auto; flex: 1 1 auto; }
+    .kanban__decision-table thead tr { display: flex; flex-wrap: nowrap; overflow-x: auto; }
+    .kanban__decision-table th:nth-child(n) { width: auto; flex: 1 0 auto; padding: 0 6px; }
+    .kanban__decision-heading { gap: 4px; }
     .kanban__decision-table th:nth-child(4), .kanban__decision-table th:nth-child(5), .kanban__decision-table th:nth-child(8) { display: none; }
     .kanban__decision-table th button { min-height: 44px; }
     .kanban__decision-table tr[data-decision-row] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: 12px; gap: 8px 12px; border-bottom: 1px solid var(--kanban-border-color, #dce1e8); }
@@ -516,8 +519,9 @@
     .kanban__decision-table td:nth-child(4) { grid-row: 3; }
     .kanban__decision-table td:nth-child(5) { grid-row: 4; }
     .kanban__decision-table td:nth-child(2) { grid-row: 5; }
-    .kanban__decision-table td:nth-child(6) { grid-column: 1; }
-    .kanban__decision-table td:nth-child(7) { grid-column: 2; }
+    .kanban__decision-table td:nth-child(6) { grid-row: 6; grid-column: 1; }
+    .kanban__decision-table td:nth-child(7) { grid-row: 6; grid-column: 2; }
+    .kanban__decision-table td:nth-child(8) { grid-row: 7; }
     .kanban__decision-table td:nth-child(6)::before, .kanban__decision-table td:nth-child(7)::before { content: attr(data-label); display: block; color: var(--kanban-text-secondary, #666); font-size: 12px; }
     .kanban__decision-table td button, .kanban__decision-table td a { min-height: 44px; }
     .kanban__decision-table .kanban__decision-table-actions { flex-direction: row; flex-wrap: wrap; }

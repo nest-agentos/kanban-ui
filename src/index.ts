@@ -148,9 +148,6 @@ export class KanbanWorkbench {
         }, {capture: true, signal});
         editor.addEventListener('change',event=>{
             const archiveTarget=event.target;
-            if(archiveTarget instanceof HTMLInputElement&&archiveTarget.hasAttribute('data-decision-attention-filter')){
-                void this.run(()=>this.setDecisionAttention(archiveTarget.checked));return;
-            }
             if(archiveTarget instanceof HTMLSelectElement&&archiveTarget.hasAttribute('data-decision-archive-view')){void this.run(async()=>{this.decisionArchived=archiveTarget.value==='archived';this.decisionSelection.clear();this.decisionDraftSelection.clear();this.recordCursor=undefined;await this.refresh();});return;}
             if(archiveTarget instanceof HTMLInputElement&&(archiveTarget.hasAttribute('data-decision-select')||archiveTarget.hasAttribute('data-decision-draft-select')||archiveTarget.hasAttribute('data-decision-select-all'))){
                 for(const record of this.recordPage?.items??[])if(archiveTarget.hasAttribute('data-decision-select-all')||record.id===archiveTarget.dataset.decisionSelect)this.decisionSelection.select(record,archiveTarget.checked);
@@ -650,7 +647,8 @@ export class KanbanWorkbench {
     }
     private async setDecisionAttention(value:boolean):Promise<void>{
         this.decisionAttentionOnly=value;this.recordKind='decision';this.worktreeView=false;this.recordCursor=undefined;
-        this.closePanel();await this.refresh();
+        if(this.drawer.open)this.closePanel();
+        await this.refresh();
     }
     private async retryCardCleanup(target:HTMLElement):Promise<void> {
         const service=this.options.service,board=this.boardId,itemId=target.dataset.cleanupItem,scopeId=target.dataset.cleanupScope;
@@ -980,6 +978,11 @@ export class KanbanWorkbench {
         if (path && this.options.navigate) {await this.options.navigate(path); return;}
         if (target.dataset.board) {if(!this.boardId&&this.recordResource){this.boardId=target.dataset.board;this.recordKind='decision';this.recordCursor=undefined;await this.refresh();}else await this.navigate(target.dataset.board,path?.endsWith('/@decision')?'decision':undefined);return;}
         if(target.dataset.action==='decision-attention'){await this.setDecisionAttention(true);return;}
+        if(target.dataset.action==='decision-attention-filter'){
+            await this.setDecisionAttention(!this.decisionAttentionOnly);
+            this.content().querySelector<HTMLButtonElement>('[data-decision-attention-filter]')?.focus({preventScroll:true});
+            return;
+        }
         if (target.dataset.context) {this.worktreeView=target.dataset.context==='worktrees';this.worktreeCursor=undefined;this.recordKind = ['board','worktrees'].includes(target.dataset.context)?undefined:target.dataset.context as 'log'|'decision'; this.recordCursor = undefined; this.closePanel(); await this.refresh(true); return;}
         if (target.dataset.record) {this.worktreeView=false;this.itemId = ''; this.item = undefined; await this.showRecord(target.dataset.record); return;}
         if (target.dataset.item) {this.worktreeView=false;this.recordId = ''; this.itemId = target.dataset.item; await this.showItem(); return;}
