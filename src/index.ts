@@ -318,13 +318,17 @@ export class KanbanWorkbench {
         return this.query.execution && this.query.execution !== 'all' && service.queryActivity
             ? service.queryActivity(this.boardId, this.query) : service.query(this.boardId, this.query);
     }
-    private async refreshActivity(generation: number): Promise<void> {
+    private async refreshActivity(generation: number, includeDecisionCount = false): Promise<void> {
         if (this.unavailable) return;
         if(this.board&&(this.recordKind||this.recordId))await this.refreshAttention(generation);
         if (this.item && this.itemId) {await Promise.all([this.loadExecutionSections(generation,this.item,this.itemArchived),this.childrenTotal?this.supplement('ui.item.children',generation,()=>this.showChildren(generation,this.childPageCursor),()=>{},'[data-children]'):undefined,(this.item.planning?.execution==='children'||this.operations?.automatic?.state==='running'||operationEntries(this.operations).some(operation => ["running", "unknown","cancelling"].includes(operation.state))) ? this.loadOperations(generation) : undefined]); return;}
         if (!this.board || this.worktreeView || this.recordId || this.recordKind || !this.options.service?.queryActivity) return;
-        await this.supplement('ui.activity', generation, () => this.options.service!.queryActivity!(this.boardId, this.query), page => {
+        const includeDecisionAttention=this.canReadDecisionAttentionWithActivity()&&(includeDecisionCount||this.decisionBadge?.revision!==this.board.revision);
+        const query=includeDecisionAttention?{...this.query,includeDecisionAttention}:this.query;
+        await this.supplement('ui.activity', generation, () => this.options.service!.queryActivity!(this.boardId,query), result => {
+            const {decisionAttention,...page}=result;
             if (page.revision !== this.page?.revision) {this.invalid = true; this.refreshInBackground(); return;}
+            if(includeDecisionAttention)this.applyActivityDecisionAttention(generation,decisionAttention,page.revision);
             if (JSON.stringify(page) === JSON.stringify(this.page)) return;
             const sameGroups=JSON.stringify((page.groups??[]).map(group=>[group.parentId,group.total,group.items.map(item=>item.id)]))===JSON.stringify((this.page.groups??[]).map(group=>[group.parentId,group.total,group.items.map(item=>item.id)]));
             const sameItems = sameGroups && page.total === this.page.total && page.nextCursor === this.page.nextCursor
@@ -345,6 +349,14 @@ export class KanbanWorkbench {
             preserveBoardScroll(this.content(), () => {this.content().innerHTML = this.ui.boardView(this.board!, page, this.query, true, !!this.options.service?.automationCatalog, this.options.sessionUrl, !!this.options.service?.cancelBoard,!!this.options.service?.boardWorkResources);});
             this.mountHeaderActions();
         });
+    }
+    private canReadDecisionAttentionWithActivity():boolean {
+        const service=this.options.service;
+        return !!(service?.queryActivity&&service.decisionSnapshot&&!this.recordKind&&!this.recordId&&!this.itemId&&!this.worktreeView);
+    }
+    private applyActivityDecisionAttention(generation:number,value:import('@nestos/kanban/contracts').KanbanDecisionAttention|undefined,revision:number):void {
+        if(!value){void this.refreshDecisionBadge(generation);return;}
+        if(value.revision===revision&&typeof value.count==='number')this.updateDecisionBadge(value.count);
     }
     private async readDecisionReports(generation:number):Promise<import('@nestos/kanban/contracts').KanbanRecordConversation[]|undefined> {
         if(!this.boardId||!this.options.service?.recordConversations)return;
@@ -377,6 +389,7 @@ export class KanbanWorkbench {
         const service = this.options.service, generation = ++this.generation, events = this.eventGeneration;
         if (!service) {this.content().innerHTML = `<p>${escapeHTML(this.ui.label('unavailable'))}</p>`; return;}
         this.operationStage = 'ui.snapshot';
+        const refreshDecisionAttention=this.invalid;
         const [boards, actor, initialPage, initialItem, records, resources] = await this.readSnapshot(fromNavigation,refreshProjects);
         if (!this.alive(generation)) return;
         this.actor = actor;
@@ -402,8 +415,8 @@ export class KanbanWorkbench {
         if (navigation && !this.options.mountTitleBar) this.releaseNavigation = this.options.mountNavigation?.(navigation);
         if (this.recordId) await this.showRecord(this.recordId, generation);
         else if (this.itemId) await this.showItem(generation, initialItem);
-        else if (!this.recordKind&&!this.worktreeView) void this.refreshActivity(generation);
-        if(this.recordKind!=='decision'&&this.boardId)void this.refreshDecisionBadge(generation);
+        else if (!this.recordKind&&!this.worktreeView) void this.refreshActivity(generation,refreshDecisionAttention);
+        if(this.recordKind!=='decision'&&this.boardId&&!this.canReadDecisionAttentionWithActivity())void this.refreshDecisionBadge(generation);
         this.mountHeaderActions();
         this.operationStage = 'ui.selection'; this.options.selected(this.getActiveResourceId());
     }

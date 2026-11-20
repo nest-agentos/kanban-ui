@@ -361,3 +361,23 @@ it('resolves project names on nested child cards opened through a direct parent 
  await (view as any).refreshActivity((view as any).generation);
  expect(f.editor.querySelector('[data-child-id="child"]')?.textContent).toContain('cr1:cx1');expect(resources).toHaveBeenCalledOnce();
 });
+
+it('loads the board before the coalesced attention count and skips both decision-list reads',async()=>{
+    const f=await fixture(),gate=deferred<KanbanSessionItemPage>(),page=await f.service.query('work',{view:'all'});
+    const records=vi.spyOn(f.service,'records'),conversations=vi.fn(async()=>[]);
+    f.service.recordConversations=conversations;
+    f.service.decisionSnapshot=vi.fn();
+    f.service.queryActivity=vi.fn(()=>gate.promise);
+    const view=await f.mount('/board/work');
+    expect(f.editor.querySelector('[data-item-card]')).not.toBeNull();
+    expect(f.service.queryActivity).toHaveBeenCalledExactlyOnceWith('work',expect.objectContaining({includeDecisionAttention:true}));
+    expect(records).not.toHaveBeenCalled();expect(conversations).not.toHaveBeenCalled();
+    gate.resolve({...page,decisionAttention:{revision:page.revision,count:2}});
+    const badge=()=>f.editor.querySelector<HTMLElement>('[data-context-count=decision]')!;
+    await vi.waitFor(()=>expect(badge().textContent).toBe('2'));
+    vi.mocked(f.service.queryActivity).mockResolvedValue({...page,decisionAttention:{code:'EACCES'}});
+    view.invalidateFromEvents();
+    await vi.waitFor(()=>expect(f.service.queryActivity).toHaveBeenCalledTimes(2));
+    expect(badge().textContent).toBe('2');
+    expect(records).not.toHaveBeenCalled();expect(conversations).not.toHaveBeenCalled();
+});
