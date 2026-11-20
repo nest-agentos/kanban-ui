@@ -83,11 +83,16 @@ function operationLaunch(ui:KanbanPresentation,view:KanbanItemOperations,operati
     return `<form class="kanban__operation-form" data-form="item-operation" data-operation="${escapeAttr(operation.runAction??operation.id)}" data-revision="${escapeAttr(view.revision)}"${view.pluginId?` data-plugin-id="${escapeAttr(view.pluginId)}"`:''}>
         <div class="kanban__operation-launch">${quickRun}<strong tabindex="0" role="button" data-context-help="${escapeAttr(tooltip)}" title="${escapeAttr(tooltip)}">${escapeHTML(operation.label)}</strong></div>
         ${operation.fields?.length||operation.followUp||confirmation?`<div class="kanban__operation-inputs"${operation.enabled?'':' hidden'}>${choices(ui,operation)}${operation.followUp?`<label><input type="checkbox" name="follow-up" value="${escapeAttr(operation.followUp.action)}">${escapeHTML(operation.followUp.label)} · ${escapeHTML(operation.followUp.confirmation)}</label>`:''}
-        ${confirmation?`<label><input type="checkbox" name="confirmed" required>${escapeHTML(confirmation)}</label><button type="submit" class="kanban__primary" data-operation-confirmation>${escapeHTML(label)}</button>`:''}</div>`:''}</form>`;
+        ${confirmation?`<label><input type="checkbox" name="confirmed" required>${escapeHTML(confirmation)}</label>${confirmationButtons(operation,label)}`:''}</div>`:''}</form>`;
+}
+function confirmationButtons(operation:KanbanItemOperation,label:string):string {
+    const submit=`<button type="submit" class="kanban__primary" data-operation-confirmation>${escapeHTML(label)}</button>`;
+    const skip=operation.skip?.label;
+    return skip?`<div class="kanban__actions">${submit}<button type="button" data-action="operation-skip-open">${escapeHTML(skip)}</button></div>`:submit;
 }
 function operationTools(ui:KanbanPresentation,operation:KanbanItemOperation):string {
     const cancel=operation.cancel&&!['cancelled','not-required'].includes(operation.cancel.state??'');
-    const action=cancel?'operation-cancel-open':operation.skip?'operation-skip-open':undefined;
+    const action=cancel?'operation-cancel-open':operation.skip&&!(operation.skip.label&&operation.confirmation&&operation.enabled)?'operation-skip-open':undefined;
     if(!action)return '';
     const label=ui.text(cancel?'operationCancel':'operationSkip'),icon=cancel?ui.icons.close:ui.icons.skip??ui.icons.more;
     return `<span class="kanban__operation-tools"><button type="button" class="kanban__icon-button" data-action="${action}" title="${escapeAttr(label)}" aria-label="${escapeAttr(label)}">${icon}</button></span>`;
@@ -116,10 +121,11 @@ function configuration(ui: KanbanPresentation, view: KanbanItemOperations, opera
 }
 function skipForm(ui:KanbanPresentation,view:KanbanItemOperations,operation:KanbanItemOperation):string {
     if(!operation.skip)return '';
-    return `<section class="kanban__operation-decision" data-operation-skip-panel hidden><strong>${escapeHTML(ui.text('operationSkip'))}</strong><form data-form="item-operation-skip" data-operation="${escapeAttr(operation.id)}" data-revision="${escapeAttr(view.revision)}"${view.pluginId?` data-plugin-id="${escapeAttr(view.pluginId)}"`:``} data-affected="${escapeAttr(JSON.stringify(operation.skip.affected.map(row=>row.id)))}">
+    const label=operation.skip.label??ui.text('operationSkip');
+    return `<section class="kanban__operation-decision" data-operation-skip-panel hidden><strong>${escapeHTML(label)}</strong><form data-form="item-operation-skip" data-operation="${escapeAttr(operation.id)}" data-revision="${escapeAttr(view.revision)}"${view.pluginId?` data-plugin-id="${escapeAttr(view.pluginId)}"`:``} data-affected="${escapeAttr(JSON.stringify(operation.skip.affected.map(row=>row.id)))}">
         <p>${escapeHTML(ui.text('operationSkipImpact'))}</p><ul>${impactList(ui,operation.skip.affected,operation.id)}</ul>
         <label>${escapeHTML(ui.text('operationSkipReason'))}<textarea name="skip-reason" required maxlength="2000"></textarea></label>
-        <label><input type="checkbox" name="confirmed" required>${escapeHTML(ui.text('operationSkipConfirm'))}</label><button type="submit">${escapeHTML(ui.text('operationSkip'))}</button><button type="button" data-action="operation-panel-close">${escapeHTML(ui.text('operationKeepCurrent'))}</button></form></section>`;
+        <label><input type="checkbox" name="confirmed" required>${escapeHTML(ui.text('operationSkipConfirm'))}</label><button type="submit">${escapeHTML(label)}</button><button type="button" data-action="operation-panel-close">${escapeHTML(ui.text('operationKeepCurrent'))}</button></form></section>`;
 }
 function impactList(ui:KanbanPresentation,rows:Array<{id:string;label:string;group?:{id:string;label:string}}>,direct:string):string {
     const groups=new Map<string,{label:string;direct:boolean}>();
@@ -129,7 +135,9 @@ function impactList(ui:KanbanPresentation,rows:Array<{id:string;label:string;gro
 
 function waiverHistory(ui:KanbanPresentation,view:KanbanItemOperations):string {
     const history=view.waiverHistory??view.waivers;if(!history?.length)return '';
-    return `${view.waivers?.length?`<p role="status">${escapeHTML(ui.text(view.acceptance?.outcome==='waived'?'operationAcceptanceWaived':'operationHasWaivers'))}</p>`:''}<details><summary>${escapeHTML(ui.text('operationWaiverHistory'))}</summary>${history.map(row=>`<section><strong>${escapeHTML(ui.text('operationAction.'+row.action))}</strong><p>${escapeHTML(row.reason)}</p><p>${escapeHTML(row.actor.id??row.actor.agentId??'')} · <time datetime="${new Date(row.at).toISOString()}">${escapeHTML(formatDateTime(new Date(row.at)))}</time></p><code>${escapeHTML(row.id)} · ${escapeHTML(row.dispatchId)}</code><ul>${row.operations.map(op=>`<li>${escapeHTML(ui.text('operationAction.'+op.id))} · ${escapeHTML(ui.text(op.cause==='direct'?'operationSkipDirect':'operationSkipDependency'))} · ${escapeHTML(ui.text('operationState.'+op.previousState))}${op.previousRunId?` · <code>${escapeHTML(op.previousRunId)}</code>`:''}</li>`).join('')}</ul></section>`).join('')}</details>`;
+    const skipped=view.waivers?.some(row=>'scopeId' in row&&row.acceptanceWaived);
+    const label=skipped?'operationRuntimeAcceptanceSkipped':view.acceptance?.outcome==='waived'?'operationAcceptanceWaived':'operationHasWaivers';
+    return `${view.waivers?.length?`<p role="status">${escapeHTML(ui.text(label))}</p>`:''}<details><summary>${escapeHTML(ui.text('operationWaiverHistory'))}</summary>${history.map(row=>`<section><strong>${escapeHTML(ui.text('operationAction.'+row.action))}</strong><p>${escapeHTML(row.reason)}</p><p>${escapeHTML(row.actor.id??row.actor.agentId??'')} · <time datetime="${new Date(row.at).toISOString()}">${escapeHTML(formatDateTime(new Date(row.at)))}</time></p><code>${escapeHTML(row.id)} · ${escapeHTML('dispatchId' in row?row.dispatchId:row.scopeId)}</code><ul>${row.operations.map(op=>`<li>${escapeHTML(ui.text('operationAction.'+op.id))} · ${escapeHTML(ui.text(op.cause==='direct'?'operationSkipDirect':'operationSkipDependency'))} · ${escapeHTML(ui.text('operationState.'+op.previousState))}${op.previousRunId?` · <code>${escapeHTML(op.previousRunId)}</code>`:''}</li>`).join('')}</ul></section>`).join('')}</details>`;
 }
 
 function cancelForm(ui:KanbanPresentation,view:KanbanItemOperations,operation:KanbanItemOperation):string {

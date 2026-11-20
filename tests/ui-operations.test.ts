@@ -191,6 +191,19 @@ it('keeps rebuild available and submits artifact verification as a readback of t
   action:'build',reconcile:{runId:'original-build'},expectedRevision:'artifact-check',confirmed:false})));
  expect(f.openSession).not.toHaveBeenCalled();
 });
+it('shows replacement and skip choices together and previews the dependent acceptance',async()=>{
+ const f=await fixture(),affected=[{id:'deploy',label:'Replace current service'},{id:'accept',label:'Runtime acceptance'}];
+ f.setState({revision:'scope',operations:[{id:'deploy',label:'Replace current service',state:'waiting-confirmation',enabled:true,
+  confirmation:'Approve candidate',skip:{label:'Skip replacement',affected}}]});
+ f.editor.querySelector<HTMLButtonElement>('[data-action=refresh-item-operations]')!.click();
+ const skip=()=>f.editor.querySelector<HTMLButtonElement>('[data-form=item-operation] [data-action=operation-skip-open]');
+ await vi.waitFor(()=>expect(skip()?.textContent).toBe('Skip replacement'));
+ expect(f.editor.querySelector('[data-operation-confirmation]')?.textContent).toBe('Replace current service');
+ skip()!.click();
+ const panel=f.editor.querySelector<HTMLElement>('[data-operation-skip-panel]')!;
+ expect(panel.hidden).toBe(false);expect(panel.querySelector('ul')?.textContent).toContain('Runtime acceptance · operationSkipDependency');
+ expect(f.service.runItemOperation).not.toHaveBeenCalled();
+});
 it('confirms cancellation for the exact run and shows cancelling without cancelling the task',async()=>{
  const f=await fixture();f.setState({revision:'cancel-revision',operations:[{id:'build',label:'Build',state:'running',enabled:false,runId:'original-build',cancel:{runId:'original-build',enabled:true}}]});
  f.editor.querySelector<HTMLButtonElement>('[data-action=refresh-item-operations]')!.click();await vi.waitFor(()=>expect(f.editor.querySelector('[data-form=item-operation-cancel]')).not.toBeNull());
