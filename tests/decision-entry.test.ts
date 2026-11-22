@@ -19,6 +19,13 @@ it('uses the existing cross-board root after confirmation and keeps coordination
     expect(root.querySelector('[data-action=open-record-coordination]')).toBeNull();expect(root.querySelector<HTMLDetailsElement>('[data-decision-sessions]')?.open).toBe(false);
     expect(managementTasks(record,[run,{...run,id:'older',archivedAt:1}],board.id)).toEqual([{boardId:'target',itemId:'manager'}]);
 });
+it('shows each recurring round with its own task and Session entry',()=>{
+ const runs=[{id:'one',boardId:'source',rootItemId:'first',state:'completed',createdAt:1000},{id:'two',boardId:'source',rootItemId:'second',state:'running',createdAt:2000}] as any;
+ const root=document.createElement('div');root.innerHTML=recordDetail(ui as any,{...record,status:'confirmed',recurrence:{state:'active'}},board,runs);
+ const rounds=[...root.querySelectorAll('[data-recurrence-run]')];expect(rounds).toHaveLength(2);
+ expect(rounds.map(row=>row.querySelector('[data-action=open-decision-task]')?.getAttribute('data-progress-item'))).toEqual(['first','second']);
+ expect(rounds.map(row=>row.querySelector('[data-action=open-decision-task-session]')?.getAttribute('data-progress-item'))).toEqual(['first','second']);
+});
 
 it('keeps confirmed decision discussion in the header without duplicate links or an empty-source hint',()=>{
     const root=document.createElement('div');root.innerHTML=recordDetail(ui as any,{...record,status:'confirmed',sources:[{sessionId:'/native/discussion'}]},board,[]);

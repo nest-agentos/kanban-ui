@@ -1,5 +1,6 @@
 import {mountDetailIdentity} from './detail-identity';
 import {DecisionDeliveryEditor} from './decision-delivery-editor';
+import {DecisionRecurrenceEditor,recurrenceReceipts} from './decision-recurrence';
 import {DecisionDraftSelection} from './decision-drafts';
 import {updateDecisionDurations} from './decision-duration';
 import {ContextHint} from './context-hint';
@@ -45,6 +46,7 @@ import {actionCommand, boardInput, formCommand, value} from './commands';
 
 export class KanbanWorkbench {
     private deliveryEditor?:DecisionDeliveryEditor;
+    private recurrenceEditor?:DecisionRecurrenceEditor;
     private readonly decisionDraftSelection=new DecisionDraftSelection();
     private readonly hints=new ContextHint();
     private settingsEditor?:{boardId:string;revision:number;values:Record<string,string>;catalog:import('@nestos/kanban/contracts').KanbanBoardSettingsCatalog};
@@ -75,6 +77,10 @@ export class KanbanWorkbench {
     private get resourceCatalog(){return this.resources.resources;}
     private get resourceCatalogError(){return this.resources.error;}
     private recordId = '';
+    private recurrenceHistoryKey='';
+    private recurrenceHistoryCursor?:string;
+    private recurrenceHistoryPrevious:Array<string|undefined>=[];
+    private recurrenceHistoryNext?:string;
     private recordDetailKind?:'log'|'decision';
     private recordRevision?:number;
     private childPageCursor?:string;
@@ -719,15 +725,19 @@ export class KanbanWorkbench {
     private async showRecord(id: string, generation = this.generation,conversations?:import('@nestos/kanban/contracts').KanbanRecordConversation[]): Promise<void> {
         if (!this.options.service) return;
         const record = await this.options.service.record(this.boardId, id);
-        const [executions]=await Promise.all([record.kind==='decision'?this.options.service.recordExecutions?.(this.boardId,id):undefined,
+        const key=JSON.stringify([this.boardId,id]);if(this.recurrenceHistoryKey!==key){this.recurrenceHistoryKey=key;this.recurrenceHistoryCursor=undefined;this.recurrenceHistoryPrevious=[];}
+        const paged=!!(record.recurrence||record.hadRecurrence)&&!!this.options.service.recordExecutionPage;
+        const [result]=await Promise.all([record.kind==='decision'?(paged?this.options.service.recordExecutionPage!(this.boardId,id,{limit:20,cursor:this.recurrenceHistoryCursor}):this.options.service.recordExecutions?.(this.boardId,id)):undefined,
             record.kind==='decision'&&!this.resourceCatalog&&!this.resourceCatalogError?this.readRecordResources():undefined]);
         if (!this.alive(generation)) return;
+        const page=paged?result as import('@nestos/kanban/contracts').KanbanRecordExecutionPage|undefined:undefined;
+        const executions=page?[...page.active,...page.items.filter(row=>!page.active.some(active=>active.id===row.id))]:result as import('@nestos/kanban/contracts').KanbanRecordExecution[]|undefined;this.recurrenceHistoryNext=page?.nextCursor;
         this.recordDetailKind=record.kind;
         for(const button of this.content().querySelectorAll<HTMLButtonElement>('[data-action=new-item]')){
             button.dataset.action=record.kind==='decision'?'new-decision':'new-log';button.textContent=this.ui.label(record.kind==='decision'?'newDecision':'newLog');
         }
         this.attentionRevision??=this.board?.revision;
-        this.recordId=id;this.recordRevision=record.revision; this.drawer.show(this.ui.recordDetail(record, this.board!, executions, !!this.options.service.controlRecord, this.resourceCatalog,this.options.sessionUrl), 'record:' + id);
+        this.recordId=id;this.recordRevision=record.revision; this.drawer.show(this.ui.recordDetail(record, this.board!, executions, !!this.options.service.controlRecord, this.resourceCatalog,this.options.sessionUrl,paged?{previous:this.recurrenceHistoryPrevious.length>0,next:!!this.recurrenceHistoryNext,activeIds:page?.active.map(row=>row.id)??[]}:undefined), 'record:' + id);
         if(record.kind==='decision'){const rows=conversations??await this.readDecisionReports(generation);if(rows&&this.alive(generation)){this.conversationSnapshot={boardId:this.boardId,signature:JSON.stringify(rows)};const report=rows.find(row=>row.recordId===id&&row.state==='blocked');this.setSection('[data-decision-reports]',report?.code?`<p role="status">${escapeHTML(record.title)} · ${escapeHTML(decisionFailure(this.presentation,report.code))}</p>`:'');}}
         await this.showReferenceLinks(record.externalRefs ?? [], generation); this.options.selected(this.getActiveResourceId());
     }
@@ -841,6 +851,27 @@ export class KanbanWorkbench {
             this.deliveryEditor??=new DecisionDeliveryEditor(this.options.service!,this.presentation,value=>{this.dirty=value;},async()=>{this.options.committed?.();await this.refresh();},(error,id,started)=>this.reportRead('ui.record.delivery',error,id,started));
             const binding=this.recordId?{boardId:this.boardId,recordId:this.recordId,revision:this.recordRevision!,mode:target.dataset.deliveryMode as import('@nestos/kanban/contracts').KanbanVerificationMode,editable:true}:undefined;
             await this.deliveryEditor.open(element,this.boardId,this.itemId,binding);return;
+        }
+        if(['recurrence-edit','recurrence-pause','recurrence-resume','recurrence-stop'].includes(target.dataset.action??'')&&this.recordId&&this.options.service){
+            this.recurrenceEditor??=new DecisionRecurrenceEditor(this.options.service,this.presentation,value=>{this.dirty=value;},async()=>{this.options.committed?.();await this.refresh();},(error,id,started)=>this.reportRead('ui.record.recurrence.save',error,id,started),(error,id,started)=>this.reportRead('ui.record.recurrence.refresh',error,id,started));
+            const record=await this.options.service.record(this.boardId,this.recordId);
+            if(target.dataset.action==='recurrence-edit'){const element=this.panel().querySelector<HTMLElement>('[data-recurrence-editor]');if(element)this.recurrenceEditor.open(element,record,this.boardId);}
+            else await this.recurrenceEditor.control(this.boardId,record,target.dataset.action==='recurrence-pause'?'paused':target.dataset.action==='recurrence-stop'?'stopped':'active');
+            return;
+        }
+        if((target.dataset.action==='recurrence-next'||target.dataset.action==='recurrence-previous')&&this.recordId){
+            const oldCursor=this.recurrenceHistoryCursor,oldPrevious=[...this.recurrenceHistoryPrevious];
+            if(target.dataset.action==='recurrence-next'&&this.recurrenceHistoryNext){this.recurrenceHistoryPrevious.push(oldCursor);this.recurrenceHistoryCursor=this.recurrenceHistoryNext;}
+            else if(target.dataset.action==='recurrence-previous'&&this.recurrenceHistoryPrevious.length)this.recurrenceHistoryCursor=this.recurrenceHistoryPrevious.pop();else return;
+            try{await this.showRecord(this.recordId);}catch(error){this.recurrenceHistoryCursor=oldCursor;this.recurrenceHistoryPrevious=oldPrevious;throw error;}return;
+        }
+        if(target.dataset.action==='recurrence-receipts'){
+            const service=this.options.service,board=target.dataset.progressBoard,item=target.dataset.progressItem,section=target.closest('[data-recurrence-run]')?.querySelector<HTMLElement>('[data-recurrence-receipts]');
+            if(!service?.itemOperations||!board||!item||!section)throw Object.assign(Error('Operation receipts unavailable'),{code:'OPERATION_UNAVAILABLE'});
+            const started=Date.now(),operationId=randomUUID();section.textContent=this.ui.label('loading');
+            try{const view=await service.itemOperations(board,item);if(section.isConnected)section.innerHTML=recurrenceReceipts(this.presentation,view);}
+            catch(error){this.reportRead('ui.record.recurrence.receipts',error,operationId,started);const code=(error as {code?:string})?.code??'OPERATION_UNAVAILABLE';if(section.isConnected)section.textContent=decisionFailure(this.presentation,code);}
+            return;
         }
         if(target.dataset.action==='decision-sort-column'){await this.sortDecisions(target.dataset.sort!);return;}
         if(['dismiss-conversation-attention','cleanup-conversation-reference'].includes(target.dataset.action??'')){await this.controlConversation(target,target.dataset.action==='cleanup-conversation-reference'?'cleanup-reference':'dismiss-attention');return;}
