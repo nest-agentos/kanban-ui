@@ -2,6 +2,7 @@ import {randomUUID} from './random';
 import {measureDetailText,renderDetailMarkdown} from './detail-content';
 import {escapeAttr} from './html';
 import type {KanbanPresentation} from './ports';
+const expandableSections=['[data-task-definition]','[data-item-comments]','[data-item-history]','[data-item-fixes]'] as const;
 
 /** A bounded modal inspector preserves the board's independent scroll positions. */
 export class KanbanDrawer {
@@ -24,9 +25,11 @@ export class KanbanDrawer {
         }
         this.focusRequested ||= same && panel.contains(document.activeElement);
         const retained = same ? ['[data-work-resource-section]', '[data-related-sessions-section]'].map(selector => ({selector, node: panel.querySelector(selector)})) : [];
+        const opened = same ? expandableSections.filter(selector=>panel.querySelector<HTMLDetailsElement>(selector)?.open) : [];
         const expanded=same?[...panel.querySelectorAll<HTMLElement>('[data-detail-text]')].filter(node=>node.querySelector('button')?.getAttribute('aria-expanded')==='true').map(node=>node.dataset.detailText):[];
         this.textRendering?.abort();
         panel.innerHTML = html;
+        for(const selector of opened){const details=panel.querySelector<HTMLDetailsElement>(selector);if(details)details.open=true;}
         for(const region of panel.querySelectorAll<HTMLElement>('[data-detail-text]'))if(expanded.includes(region.dataset.detailText)){region.dataset.expanded='true';const button=region.querySelector('button')!;button.setAttribute('aria-expanded','true');button.textContent=this.ui?.text('collapseText')??'…';button.setAttribute('aria-label',this.ui?.text('collapseText')??'…');}
         const header = panel.querySelector('.kanban__panel-header');
         if (header) {
@@ -44,8 +47,8 @@ export class KanbanDrawer {
         if (header) header.after(error); else panel.prepend(error);
         panel.hidden = false; panel.scrollTop = top;
         measureDetailText(panel);
-        const controller=this.textRendering=new AbortController(),renderStarted=Date.now();
-        void renderDetailMarkdown(panel,controller.signal).catch(error=>{if(!controller.signal.aborted)this.ui?.log?.({operationId:randomUUID(),stage:'ui.detail.markdown',result:'failure',code:'MARKDOWN_RENDER_FAILED',errorName:error instanceof Error?error.name:undefined,durationMs:Date.now()-renderStarted});});
+        this.textRendering=new AbortController();
+        this.renderVisibleMarkdown();
         if(typeof ResizeObserver!=='undefined'){
             this.resizeObserver??=new ResizeObserver(()=>measureDetailText(panel));
             this.resizeObserver.observe(panel);
@@ -54,6 +57,14 @@ export class KanbanDrawer {
         this.editor.querySelector<HTMLElement>('[data-content]')!.inert = true; if (this.sidebar) this.sidebar.inert = true;
         this.editor.querySelector<HTMLElement>('[data-backdrop]')!.hidden = false;
         this.editor.classList.add('kanban--detail');
+    }
+    renderVisibleMarkdown():void {
+        const signal=this.textRendering?.signal,started=Date.now();
+        if(!signal||signal.aborted)return;
+        void renderDetailMarkdown(this.element,signal).catch(error=>{
+            if(!signal.aborted)this.ui?.log?.({operationId:randomUUID(),stage:'ui.detail.markdown',result:'failure',code:'MARKDOWN_RENDER_FAILED',
+                errorName:error instanceof Error?error.name:undefined,durationMs:Date.now()-started});
+        });
     }
     close(): void {
         this.textRendering?.abort();this.resizeObserver?.disconnect();

@@ -12,3 +12,9 @@ it('preserves formal recovery actions for a settled failure',()=>{
  const root=document.createElement('div');root.innerHTML=recoveryView(ui,{itemId:'task',revision:'r',resourceId:'/native/original',related:[],canRetry:true,canSelectCurrentVersion:false});
  expect(root.textContent).toContain('recoveryHelp');expect(root.querySelector('[data-action=recovery-session]')).not.toBeNull();expect(root.querySelector('[data-action=recovery-retry]')).not.toBeNull();
 });
+
+it('shows the environment recheck action for a retained software task',()=>{
+ const root=document.createElement('div');root.innerHTML=recoveryView(ui,{itemId:'task',revision:'r',resourceId:'/native/original',related:[],canRetry:false,canRecheck:true,canSelectCurrentVersion:false});
+ expect(root.querySelector('[data-action=recovery-recheck]')?.textContent).toBe('recoveryRecheck');
+ expect(root.querySelector('[data-action=recovery-retry]')).toBeNull();
+});

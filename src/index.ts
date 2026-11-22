@@ -1,6 +1,7 @@
+import type {KanbanDecisionFilters,DecisionFilterState,KanbanExternalReference} from '@nestos/kanban/contracts';
 import {mountDetailIdentity} from './detail-identity';
 import {DecisionDeliveryEditor} from './decision-delivery-editor';
-import {DecisionRecurrenceEditor,recurrenceReceipts} from './decision-recurrence';
+import {DecisionRecurrenceEditor,recurrenceReceipts,readDecisionRecurrence,syncDecisionRunMode} from './decision-recurrence';
 import {DecisionDraftSelection} from './decision-drafts';
 import {updateDecisionDurations} from './decision-duration';
 import {ContextHint} from './context-hint';
@@ -14,11 +15,13 @@ import {boardWorkResourcesView,boardResourceRow} from './board-work-resources';
 import {commentsView} from './detail-content';
 import {recoveryView} from './recovery';
 import {updateChildrenSection,sameGroupDetails} from './children-render';
+import {itemOverviewStatus} from './item-overview';
 import {resourceSortText,decisionResourcesForm,selectedDecisionResources,syncDecisionResources} from './decision-resources';
 import {decisionListPath,decisionResourceFilter,sameResource} from './decision-navigation';
-import {taskControls,taskIndicator,taskDiagnostic,taskStatus} from './task-state';
+import {taskControls,taskIndicator,taskStatus} from './task-state';
 import {itemMetadata} from './item-summary';
 import {cardSessionId,cardSessionView} from './card-session';
+import {canRetryPlanning,observedPlanningRetry,planningRetryView,type PlanningRetry} from './planning-retry';
 import {planningSessionsView} from './planning-session';
 import {panelHeader} from './panel-header';
 import {updateTaskCountdowns} from './task-state';
@@ -33,7 +36,7 @@ import {childrenView,childrenProgressView, childType} from './children';
 import {sessionLink,linkPair} from './session-links';
 import {failureDetails} from './diagnostics';
 import {itemOperationsView,scopeOperationView,operationEntries} from './operations';
-import type {KanbanItemOperations} from '@nestos/kanban/contracts';
+import type {KanbanItemOperations,KanbanTaskRead,KanbanTaskSnapshot} from '@nestos/kanban/contracts';
 import {workResourcesView} from './work-resources';
 import {finalizationStatus} from './group-finalization';
 import {relatedSessionsView} from './session-view';
@@ -45,6 +48,8 @@ import type {KanbanBoardSummary, KanbanCommand, KanbanItem, KanbanSessionItemPag
 import {actionCommand, boardInput, formCommand, value} from './commands';
 
 export class KanbanWorkbench {
+    private planningRetry?: PlanningRetry;
+    private planningRetryTimer?: ReturnType<typeof setTimeout>;
     private deliveryEditor?:DecisionDeliveryEditor;
     private recurrenceEditor?:DecisionRecurrenceEditor;
     private readonly decisionDraftSelection=new DecisionDraftSelection();
@@ -63,7 +68,7 @@ export class KanbanWorkbench {
     private workResourceSnapshot?:{itemId:string;rows:import('@nestos/kanban/contracts').KanbanWorkResource[]};
     private recovery?:import('@nestos/kanban/contracts').KanbanTaskRecovery;
     private boardId = '';
-    private decisionOperation?:{boardId:string;id:string;selectScope?:boolean;resources?:import('@nestos/kanban/contracts').KanbanExternalReference[];primaryResource?:import('@nestos/kanban/contracts').KanbanExternalReference};
+    private decisionOperation?:{boardId:string;id:string;selectScope?:boolean;resources?:import('@nestos/kanban/contracts').KanbanExternalReference[];primaryResource?:import('@nestos/kanban/contracts').KanbanExternalReference;moduleIds?:string[];recurrence?:import('@nestos/kanban/contracts').KanbanRecurrence|null};
     private worktreeView=false;
     private worktreeCursor?:string;
     private includeCleanedWorktrees=false;
@@ -90,8 +95,7 @@ export class KanbanWorkbench {
     private conversationSnapshot?:{boardId:string;signature:string};
     private recordPage?: import('@nestos/kanban/contracts').KanbanRecordPage;
     private recordCursor?: string;
-    private decisionAttentionOnly=false;
-    private decisionArchived=false;
+    private decisionFilters:KanbanDecisionFilters={};
     private decisionSelectionScope='';
     private readonly decisionSelection=new DecisionArchiveSelection();
     private decisionBadge?:{scope:string;count:number;revision?:number};
@@ -137,21 +141,23 @@ export class KanbanWorkbench {
             if(opened instanceof HTMLDetailsElement&&opened.open&&opened.hasAttribute('data-decision-sessions')){void this.loadDecisionSessions();return;}
             if(opened instanceof HTMLDetailsElement&&opened.open&&opened.hasAttribute('data-item-comments')){if(this.item)this.loadComments(this.generation,this.item);return;}
             if (opened instanceof HTMLDetailsElement && opened.open && opened.hasAttribute('data-item-history')) {if(this.item)this.loadItemHistory(this.generation,this.item); return;}
+            if (opened instanceof HTMLDetailsElement && opened.open && opened.hasAttribute('data-item-fixes')) {if(this.item)this.loadTaskFixes(this.generation,this.item);return;}
+            if (opened instanceof HTMLDetailsElement && opened.open && opened.hasAttribute('data-task-definition')) {this.drawer.renderVisibleMarkdown();return;}
             if (opened instanceof HTMLDetailsElement && opened.open && opened.hasAttribute('data-related-sessions')) {void this.loadRelatedSessions(); return;}
             if (opened instanceof HTMLDetailsElement && opened.open && opened.hasAttribute('data-work-resources')) {void this.loadWorkResources(); return;}
-            if (!(opened instanceof HTMLDetailsElement) || !opened.open || !opened.hasAttribute('data-popover')) return;
+            if (!(opened instanceof HTMLDetailsElement) || !opened.hasAttribute('data-popover')) return;
+            if(!opened.open){if(opened.matches('.kanban__filter-checklist')&&this.invalid)this.refreshInBackground();return;}
             for (const menu of editor.querySelectorAll<HTMLDetailsElement>('[data-popover][open]')) if (menu !== opened) menu.open = false;
         }, {capture: true, signal});
         editor.addEventListener('change',event=>{
             const archiveTarget=event.target;
-            if(archiveTarget instanceof HTMLSelectElement&&archiveTarget.hasAttribute('data-decision-archive-view')){void this.run(async()=>{this.decisionArchived=archiveTarget.value==='archived';this.decisionSelection.clear();this.decisionDraftSelection.clear();this.recordCursor=undefined;await this.refresh();});return;}
             if(archiveTarget instanceof HTMLInputElement&&(archiveTarget.hasAttribute('data-decision-select')||archiveTarget.hasAttribute('data-decision-draft-select')||archiveTarget.hasAttribute('data-decision-select-all'))){
                 for(const record of this.recordPage?.items??[])if(archiveTarget.hasAttribute('data-decision-select-all')||record.id===archiveTarget.dataset.decisionSelect)this.decisionSelection.select(record,archiveTarget.checked);
                 for(const row of (this.recordPage as import('./decision-table-data').DecisionTablePage|undefined)?.decisionRows??[])if(row.kind==='conversation'&&(archiveTarget.hasAttribute('data-decision-select-all')||row.value.id===archiveTarget.dataset.decisionDraftSelect))this.decisionDraftSelection.select(row.value,archiveTarget.checked);
                 this.paintRecords();return;
             }
             if(event.target instanceof HTMLSelectElement&&event.target.hasAttribute('data-record-resource')){const value=event.target.value;void this.run(()=>this.filterDecisionResources(value));return;}
-            const target=event.target;if(target instanceof HTMLSelectElement&&target.name==='primaryResource'){syncDecisionResources(target.closest('form')!);return;}if(!(target instanceof HTMLSelectElement)||target.name!=='kind')return;
+            const target=event.target;if(target instanceof HTMLSelectElement&&['decisionRunMode','cadence','trigger'].includes(target.name)&&target.form?.dataset.form==='decision-conversation'){syncDecisionRunMode(target.form);return;}if(target instanceof HTMLSelectElement&&target.name==='primaryResource'){syncDecisionResources(target.closest('form')!);return;}if(!(target instanceof HTMLSelectElement)||target.name!=='kind')return;
             const resource=target.closest('form')?.querySelector<HTMLSelectElement>('select[name="itemResource"]');
             if(resource)resource.required=resource.dataset.resourceRequired==='true'&&target.selectedOptions[0]?.dataset.executable==='true';
         },{signal});
@@ -210,6 +216,7 @@ export class KanbanWorkbench {
         const parts = path.split('/'); this.boardId = decodeURIComponent(parts[2] ?? ''); this.itemId = decodeURIComponent(parts[3] ?? '');
         const scoped=parts[1]==='@resource';
         this.recordResource=scoped&&parts[2]&&parts[3]?{system:decodeURIComponent(parts[2]),id:decodeURIComponent(parts[3])}:parts[3]==='@decision'&&parts[4]&&parts[5]?{system:decodeURIComponent(parts[4]),id:decodeURIComponent(parts[5])}:undefined;
+        this.decisionFilters={};
         if(scoped){this.boardId='';this.itemId='';}
         this.worktreeView=parts[3]==='@worktrees';this.worktreeCursor=undefined;if(this.worktreeView)this.itemId='';
         this.recordId = parts[3] === '@record' ? decodeURIComponent(parts[4] ?? '') : '';
@@ -250,7 +257,7 @@ export class KanbanWorkbench {
     }
     captureRecovery(): unknown {if (this.busy || this.dirty) throw new Error(this.ui.label('unsaved')); return null;}
     restoreRecovery(): void {}
-    suspendForRecovery(): void {this.generation++; this.abort.abort(); this.suggestions?.destroy();if(this.activityTimer) clearInterval(this.activityTimer);}
+    suspendForRecovery(): void {this.generation++; this.abort.abort(); clearTimeout(this.planningRetryTimer); this.suggestions?.destroy();if(this.activityTimer) clearInterval(this.activityTimer);}
     async destroy(): Promise<void> {
         for (const release of this.windowMounts.values()) release(); this.windowMounts.clear();
         this.suspendForRecovery(); this.releaseNavigation?.(); this.releaseNavigation = undefined; this.suggestions?.destroy(); this.drawer?.destroy(); this.options.sidebar?.replaceChildren(); this.options.editor.replaceChildren(); this.options.editor.inert = false;
@@ -262,7 +269,12 @@ export class KanbanWorkbench {
         this.invalid = true; this.eventGeneration++;this.resources.invalidate();
         this.refreshInBackground();
     }
-    setVisible(visible: boolean): void {this.visible = visible; if (visible && this.invalid) this.invalidateFromEvents();}
+    setVisible(visible: boolean): void {
+        this.visible = visible;
+        if (visible) this.renderPlanningRetry();
+        else clearTimeout(this.planningRetryTimer);
+        if (visible && this.invalid) this.invalidateFromEvents();
+    }
     private backgroundScheduled=false;
     private backgroundFull=false;
     private refreshInBackground(activityOnly=false):void {
@@ -273,7 +285,7 @@ export class KanbanWorkbench {
         queueMicrotask(()=>{const full=this.backgroundFull;this.backgroundFull=false;this.backgroundScheduled=false;this.runBackground(!full);});
     }
     private runBackground(activityOnly = false): void {
-        if (this.unavailable || this.background || this.busy || this.dirty || !this.visible || this.abort.signal.aborted || this.options.editor.querySelector('[data-form=decision-conversation]')) return;
+        if (this.unavailable || this.background || this.busy || this.dirty || !this.visible || this.abort.signal.aborted || this.options.editor.querySelector('[data-form=decision-conversation], .kanban__filter-checklist[open]')) return;
         if (document.activeElement?.closest('form') && this.options.editor.contains(document.activeElement)) return;
         const started = Date.now(), operationId = randomUUID();
         const reading = activityOnly ? this.refreshActivity(this.generation) : this.refresh(), generation = this.generation;
@@ -349,6 +361,7 @@ export class KanbanWorkbench {
     private async refresh(fromNavigation = false): Promise<void> {
         const service = this.options.service, generation = ++this.generation, events = this.eventGeneration;
         if (!service) {this.content().innerHTML = `<p>${escapeHTML(this.ui.label('unavailable'))}</p>`; return;}
+        if(this.boardId&&this.itemId&&service.taskSnapshot){await this.refreshTaskSnapshot(generation,events);return;}
         this.operationStage = 'ui.snapshot';
         const [boards, actor, initialPage, initialItem, records, resources] = await this.readSnapshot(fromNavigation);
         if (!this.alive(generation)) return;
@@ -376,9 +389,29 @@ export class KanbanWorkbench {
         if (this.recordId) await this.showRecord(this.recordId, generation);
         else if (this.itemId) await this.showItem(generation, initialItem);
         else if (!this.recordKind&&!this.worktreeView) void this.refreshActivity(generation);
-        if(this.recordKind!=='decision'&&this.boardId)void this.refreshDecisionBadge(generation);
+        if(this.recordKind!=='decision'&&this.boardId&&!this.itemId)void this.refreshDecisionBadge(generation);
         this.mountHeaderActions();
         this.operationStage = 'ui.selection'; this.options.selected(this.getActiveResourceId());
+    }
+    private initialTaskConsumed=false;
+    private async refreshTaskSnapshot(generation:number,events:number):Promise<void> {
+        const service=this.options.service!,boardId=this.boardId,itemId=this.itemId;
+        this.operationStage='ui.item.snapshot';
+        const seed=!this.initialTaskConsumed?this.options.initialTask:undefined;
+        this.initialTaskConsumed=true;
+        const prepared=seed?.boardId===boardId&&seed.itemId===itemId&&seed.code!=='STARTUP_SOURCE_UNAVAILABLE'?seed:undefined;
+        const snapshot=await (prepared?readTaskSection<KanbanTaskSnapshot>(prepared):this.options.includeTaskSidebar?.()===false?
+            service.taskSnapshot!(boardId,itemId,{includeSidebar:false}):service.taskSnapshot!(boardId,itemId));
+        if(!this.alive(generation))return;
+        const board=snapshot.boards.find(row=>row.id===boardId);
+        if(!board||snapshot.detail.item.id!==itemId)throw Object.assign(Error('Task snapshot scope mismatch'),{code:'ITEM_NOT_FOUND'});
+        this.board=board;this.actor=snapshot.actor;this.page=undefined;this.invalid=events!==this.eventGeneration;
+        this.resources.accept(snapshot.resources?.value,snapshot.resources?.code);
+        if(snapshot.sidebarIncluded!==false)this.options.catalogPrepared?.(snapshot.boards);
+        if(this.options.sidebar)this.options.sidebar.innerHTML=this.ui.navigation(snapshot.boards,boardId);
+        await this.showItem(generation,snapshot.detail,snapshot);
+        if(this.resourceCatalogError)this.error(errorText(this.resourceCatalogError,this.ui.label,'ui.decision.resources'));
+        if(this.alive(generation))this.mountHeaderActions();
     }
     private readSnapshot(fromNavigation: boolean) {
         const service = this.options.service!;
@@ -399,33 +432,37 @@ export class KanbanWorkbench {
         if (projected?.id === this.boardId) return Promise.resolve([structuredClone(projected)]);
         return service.catalog?.() ?? service.list();
     }
-    private async showItem(generation = this.generation, loaded?: Awaited<ReturnType<NonNullable<KanbanUIOptions['service']>['item']>>): Promise<void> {
+    private async showItem(generation = this.generation, loaded?: Awaited<ReturnType<NonNullable<KanbanUIOptions['service']>['item']>>,snapshot?:KanbanTaskSnapshot): Promise<void> {
         const service = this.options.service;
         if (!service || !this.board || !this.itemId) return;
         this.operationStage='ui.item.load';
         const [detail]=await Promise.all([loaded??service.item(this.boardId,this.itemId),
-            !this.resourceCatalog&&!this.resourceCatalogError?this.readRecordResources():undefined]);
+            !snapshot&&!this.resourceCatalog&&!this.resourceCatalogError?this.readRecordResources():undefined]);
         const {item,archive,task}=detail;
         if (!this.alive(generation)) return;
         this.operationStage='ui.item.render';
         if(this.item?.id!==item.id){this.operations=undefined;this.workResourceSnapshot=undefined;}
         const referencesChanged = this.item?.id === item.id && JSON.stringify(this.item.externalRefs) !== JSON.stringify(item.externalRefs);
+        if(referencesChanged&&snapshot)this.workResourceSnapshot=undefined;
         if (this.itemResourceCatalog!==this.resourceCatalog || !this.drawer.open || this.itemArchived !== !!archive || !sameGroupDetails(this.item,item)&&JSON.stringify(this.item) !== JSON.stringify(item)) this.drawer.show(this.ui.detailView(this.board, item, this.actor, !!archive, [], !!service.executionSession, this.options.reviewGuidance?.(this.board, item), !!service.itemOperations&&item.planning?.execution!=='children' && !archive && (this.options.itemOperationsAvailable?.(this.board, item) ?? true), task ?? projectKanbanTask(item), !!service.fixTask), 'item:' + item.id);
         this.itemResourceCatalog=this.resourceCatalog;
         this.item = item; this.itemArchived = !!archive;
-        this.loadItemSections(generation, item, !!archive || item.deletedAt !== undefined);
+        this.observePlanningRetry(item);
+        this.renderPlanningRetry();
+        if (item.purpose === 'planning') this.setSection('[data-item-diagnostic]', itemOverviewStatus(this.presentation,item,task??projectKanbanTask(item),this.board.items));
+        this.loadItemSections(generation, item, !!archive || item.deletedAt !== undefined,snapshot);
         const resources = this.panel().querySelector<HTMLDetailsElement>('[data-work-resources]');
-        if (referencesChanged && resources) {
+        if (referencesChanged && resources&&!snapshot) {
             resources.dataset.associationRevision = String(Number(resources.dataset.associationRevision ?? 0) + 1);
             delete resources.dataset.loaded; if (resources.open||resources.hasAttribute('data-resource-table')) void this.loadWorkResources(false, true);
         }
         this.options.selected(this.getActiveResourceId());
     }
-    private loadItemSections(generation: number, item: KanbanItem, archived: boolean): void {
+    private loadItemSections(generation: number, item: KanbanItem, archived: boolean,snapshot?:KanbanTaskSnapshot): void {
         const service = this.options.service!, boardId = this.boardId;
         if(!service.restartTask)this.panel().querySelector('[data-action="task-restart"]')?.remove();
         if (item.status === 'cancelled') void this.supplement('ui.item.successors', generation,
-            () => service.query(boardId,{view:'all',restartedFrom:item.id,limit:50}), page => {
+            () => snapshot?readTaskSection(snapshot.successors):service.query(boardId,{view:'all',restartedFrom:item.id,limit:50}), page => {
                 this.setSection('[data-restarted-items]',page.items.length ? `<p>${escapeHTML(this.ui.label('restartedAs'))}: ${page.items.map(row=>`<button type="button" data-item="${escapeAttr(row.id)}">${escapeHTML(kanbanReference(this.board!,row)+' · '+row.title)}</button>`).join(' ')}</p>` : '');
             },'[data-restarted-items]');
         if(service.executionSession&&item.planning?.execution!=='children' && !this.panel().querySelector('[data-related-sessions]'))
@@ -434,21 +471,16 @@ export class KanbanWorkbench {
             const resources = this.panel().querySelector<HTMLDetailsElement>('[data-work-resources]');
             const group=item.planning?.execution==='children';
             if (!resources) this.setSection('[data-work-resource-section]',group?`<section data-work-resources data-resource-table><div class="kanban__actions"><button type="button" data-action="inspect-work-resources">${escapeHTML(this.ui.label('inspectWorkResources'))}</button>${service.openTaskCommunication?`<button type="button" data-action="open-task-communication" data-communication-item="${escapeAttr(item.id)}">${escapeHTML(this.ui.label('openCoordinationConversation'))}</button>`:''}</div><div data-work-resource-body></div></section>`:`<details data-work-resources><summary>${escapeHTML(this.ui.label('workResourceTitle'))}</summary><div class="kanban__actions"><button type="button" data-action="refresh-work-resources">${escapeHTML(this.ui.label('refresh'))}</button><button type="button" data-action="inspect-work-resources">${escapeHTML(this.ui.label('inspectWorkResources'))}</button></div><div data-work-resource-body></div></details>`);
-            if(group){this.setSection('[data-finalization-status]',finalizationStatus(this.presentation,this.operations,this.workResourceSnapshot?.rows));void this.loadWorkResources(false);}
+            if(group){this.setSection('[data-finalization-status]',finalizationStatus(this.presentation,this.operations,this.workResourceSnapshot?.rows));void this.loadWorkResources(false,!!snapshot,snapshot);}
         }
-        if(service.taskFixes)void this.supplement('ui.item.fixes', generation, () => service.taskFixes!(boardId, item.id), fixes => {
-            this.setSection('[data-task-fixes]', fixes.length ? `<h4>${escapeHTML(this.ui.label('fixSessions'))}</h4>${fixes.map(fix => `<p>${escapeHTML(this.ui.label('fixState.' + fix.state))}${fix.code ? ' · ' + escapeHTML(fix.code) : ''} ${service.cancelFix && !['accepted','cancelled'].includes(fix.state) ? `<button type="button" data-action="cancel-fix" data-fix-id="${escapeAttr(fix.id)}">${escapeHTML(this.ui.label('cancelFix'))}</button>` : ''}</p>`).join('')}` : '');
-        }, '[data-task-fixes]');
-        if(this.panel().querySelector('[data-item-comments]'))this.loadComments(generation,item);
+        const fixes=this.panel().querySelector<HTMLDetailsElement>('[data-item-fixes]');
+        if(fixes){fixes.hidden=!service.taskFixes;if(fixes.open)this.loadTaskFixes(generation,item);}
+        if(this.panel().querySelector<HTMLDetailsElement>('[data-item-comments]')?.open)this.loadComments(generation,item);
         if(this.panel().querySelector<HTMLDetailsElement>('[data-item-history]')?.open)this.loadItemHistory(generation,item);
-        if(item.externalRefs?.some(ref=>ref.system==='nestos-decision-run'))void this.supplement('ui.item.decision',generation,
-            ()=>service.records(boardId,{kind:'decision',itemId:item.id,limit:1}),records=>{
-                const decision=records.items[0];this.setSection('[data-decision-link]',decision?`<button type="button" data-record="${escapeAttr(decision.id)}">${escapeHTML(this.ui.label('viewDecision'))}</button>`:'');
-            },'[data-decision-link]');
-        void this.loadOperations(generation);
-        void this.loadExecutionSections(generation, item, archived, true);
+        void this.loadOperations(generation,snapshot);
+        void this.loadExecutionSections(generation, item, archived, true,snapshot);
         if (!service.executionSession) this.loadReferenceSection(generation, item);
-        void this.supplement('ui.item.children', generation, () => this.showChildren(generation), () => {}, '[data-children]');
+        void this.supplement('ui.item.children', generation, () => this.showChildren(generation,undefined,snapshot), () => {}, '[data-children]');
     }
     private readItemEvents(item:KanbanItem):Promise<import('@nestos/kanban/contracts').KanbanEvent[]> {
         const key=this.boardId+'/'+item.id+'/'+item.revision;
@@ -456,13 +488,18 @@ export class KanbanWorkbench {
         const promise=this.options.service!.events(this.boardId,'latest',200).catch(error=>{if(this.eventRead?.promise===promise)this.eventRead=undefined;throw error;});
         this.eventRead={key,promise};return promise;
     }
-    private loadComments(generation:number,item:KanbanItem):void {
-        void this.supplement('ui.item.comments',generation,()=>this.readItemEvents(item),events=>{
-            this.setSection('[data-comments-list]',commentsView(this.presentation,events.filter(event=>event.itemId===item.id))+(events[0]?.sequence>1?this.ui.button('comments-earlier','earlierComments'):''));
+    private loadComments(generation:number,item:KanbanItem,updateHistory=false):Promise<void> {
+        return this.supplement('ui.item.comments',generation,()=>this.readItemEvents(item),events=>{
+            const own=events.filter(event=>event.itemId===item.id);
+            this.setSection('[data-comments-list]',commentsView(this.presentation,own)+(events[0]?.sequence>1?this.ui.button('comments-earlier','earlierComments'):''));
+            if(updateHistory&&this.panel().querySelector<HTMLDetailsElement>('[data-item-history]')?.open)this.setSection('[data-item-events]',this.ui.itemEventsView(own.reverse()));
         },'[data-comments-list]');
     }
     private loadItemHistory(generation: number, item: KanbanItem): void {
         const service=this.options.service!,boardId=this.boardId;
+        const details=this.panel().querySelector<HTMLDetailsElement>('[data-item-history]');
+        if(!details?.open||details.dataset.readGeneration===String(generation))return;
+        details.dataset.readGeneration=String(generation);
         void this.supplement('ui.item.events', generation, () => this.readItemEvents(item), events => {
             this.setSection('[data-item-events]', this.ui.itemEventsView(events.filter(event => event.itemId === item.id).reverse()));
         }, '[data-item-events]');
@@ -470,31 +507,39 @@ export class KanbanWorkbench {
             this.setSection('[data-related-records]', `<h4>${escapeHTML(this.ui.label('relatedRecords'))} (${records.total})</h4>${this.ui.recordLinks(records, this.board!)}<div class="kanban__actions">${this.ui.button('new-log', 'newLog')}${this.ui.button('new-decision', 'newDecision')}</div>`);
         }, '[data-related-records]');
     }
-    private async loadExecutionSections(generation: number, item: KanbanItem, archived: boolean, references = false): Promise<void> {
+    private loadTaskFixes(generation:number,item:KanbanItem):void {
+        const service=this.options.service!,boardId=this.boardId,details=this.panel().querySelector<HTMLDetailsElement>('[data-item-fixes]');
+        if(!service.taskFixes||!details?.open||details.dataset.readGeneration===String(generation))return;
+        details.dataset.readGeneration=String(generation);
+        void this.supplement('ui.item.fixes',generation,()=>service.taskFixes!(boardId,item.id),fixes=>{
+            this.setSection('[data-task-fixes]',fixes.length?fixes.map(fix=>`<p>${escapeHTML(this.ui.label('fixState.'+fix.state))}${fix.code?' · '+escapeHTML(fix.code):''} ${service.cancelFix&&!['accepted','cancelled'].includes(fix.state)?`<button type="button" data-action="cancel-fix" data-fix-id="${escapeAttr(fix.id)}">${escapeHTML(this.ui.label('cancelFix'))}</button>`:''}</p>`).join(''):`<p>${escapeHTML(this.ui.label('none'))}</p>`);
+        },'[data-task-fixes]');
+    }
+    private async loadExecutionSections(generation: number, item: KanbanItem, archived: boolean, references = false,snapshot?:KanbanTaskSnapshot): Promise<void> {
         const service = this.options.service!, boardId = this.boardId, reads: Promise<void>[] = [];
-        if(kanbanTaskType(item)==='coordination')reads.push(this.supplement('ui.item.coordination',generation,()=>service.planningSession?.(boardId,item.id)??Promise.resolve(undefined),session=>{
+        if(kanbanTaskType(item)==='coordination')reads.push(this.supplement('ui.item.coordination',generation,()=>snapshot&&service.planningSession?readTaskSection(snapshot.planning):service.planningSession?.(boardId,item.id)??Promise.resolve(undefined),session=>{
             const id=session?.resourceId??session?.sessionId;
             const communication=!id&&service.openTaskCoordination&&!archived&&!['completed','cancelled'].includes(item.status)?`<button type="button" data-action="open-task-coordination">${escapeHTML(this.ui.label('openCoordinationConversation'))}</button>`:'';
             this.setSection('[data-execution-session]',session?this.ui.executionSessionView({current:session,history:[]},this.options.sessionUrl):'');
             const controls=`<div class="kanban__actions">${service.recordDelivery&&!archived?`<button type="button" data-action="edit-decision-delivery" title="${escapeAttr(this.ui.label('deliveryOptionsEffect'))}">${escapeHTML(this.ui.label('verificationMode'))}</button>`:''}${projectKanbanTask(item).actions.includes('cancel')?`<button type="button" data-action="task-cancel">${escapeHTML(this.ui.label('taskAction.cancel'))}</button>`:''}</div><section data-decision-delivery-editor></section>`;
             this.setSection('[data-coordination-details]',controls+communication+(id?`${session?.coordination&&['failed','unknown'].includes(session.coordination.state)?`<p>${escapeHTML(this.ui.label('taskPhase.'+(session.coordination.code==='WORKSPACE_INPUT_REQUIRED'?'waiting-input':session.coordination.state)))}</p>`:''}${session?.coordination?.summary?`<details><summary>${escapeHTML(this.ui.label('coordinationSession'))}</summary><p>${escapeHTML(session.coordination.summary)}</p></details>`:''}${(session?.coordination?.suggestions??[]).filter(()=>!['completed','cancelled'].includes(item.status)).map(suggestion=>`<p><button type="button" data-item="${escapeAttr(suggestion.itemId)}">${escapeHTML(this.ui.label('operationAction.'+suggestion.action))}</button> ${escapeHTML(suggestion.reason)}</p>`).join('')}`:''));
         },'[data-execution-session]'));
-        if(service.executionSession&&kanbanTaskType(item)==='execution')reads.push(this.supplement('ui.item.session', generation, () => service.executionSession!(boardId, item.id), execution => {
+        if(service.executionSession&&kanbanTaskType(item)==='execution')reads.push(this.supplement('ui.item.session', generation, () => snapshot?readTaskSection(snapshot.execution):service.executionSession!(boardId, item.id), execution => {
             this.setSection('[data-execution-session]', this.ui.executionSessionView(execution, this.options.sessionUrl, projectKanbanTask(item).phase==='waiting-input'));
             if(execution.current&&item.issues?.some(issue=>issue.type==='clarification'&&!issue.resolvedBy))this.linkClarification(execution.current.resourceId??execution.current.sessionId);
             if (references) this.loadReferenceSection(generation, item, new Set(execution.history.map(binding => binding.sessionId)));
         }, '[data-execution-session]'));
-        if(service.taskRecovery&&!archived&&kanbanTaskType(item)==='execution'&&['error','unknown'].includes(projectKanbanTask(item).phase))reads.push(this.supplement('ui.item.recovery',generation,()=>service.taskRecovery!(boardId,item.id),recovery=>{this.recovery=recovery;this.setSection('[data-task-recovery]',recoveryView(this.presentation,recovery,this.options.sessionUrl));},'[data-task-recovery]'));
+        if(service.taskRecovery&&!archived&&kanbanTaskType(item)==='execution'&&['error','unknown'].includes(projectKanbanTask(item).phase))reads.push(this.supplement('ui.item.recovery',generation,()=>snapshot?readTaskSection(snapshot.recovery):service.taskRecovery!(boardId,item.id),recovery=>{this.recovery=recovery;this.setSection('[data-task-recovery]',recoveryView(this.presentation,recovery,this.options.sessionUrl));},'[data-task-recovery]'));
         await Promise.all(reads);
     }
     private linkClarification(id:string):void {
         const label=this.panel().querySelector('[data-task-phase="waiting-input"] [data-task-label]');
         if(label)label.innerHTML=sessionLink(this.presentation,id,this.ui.label('taskPhase.waiting-input'),this.options.sessionUrl?.(id));
     }
-    private async loadOperations(generation: number): Promise<void> {
+    private async loadOperations(generation: number,snapshot?:KanbanTaskSnapshot): Promise<void> {
         const service = this.options.service, item = this.item;
         if (!service?.itemOperations || !item || !this.panel().querySelector('[data-item-operations], [data-group-finalization]')) return;
-        await this.supplement('ui.item.operations', generation, () => service.itemOperations!(this.boardId, item.id), view => {
+        await this.supplement('ui.item.operations', generation, () => snapshot?readTaskSection(snapshot.operations):service.itemOperations!(this.boardId, item.id), view => {
             this.operations = view;
             this.setSection('[data-item-operations]', this.panel().querySelector('[data-group-finalization]')&&!view.scopes&&!view.plugins?'':itemOperationsView(this.presentation, view, this.options.sessionUrl, !!this.panel().querySelector('[data-review-operations]')));
             this.setSection('[data-finalization-status]',finalizationStatus(this.presentation,view,this.workResourceSnapshot?.rows));
@@ -505,9 +550,11 @@ export class KanbanWorkbench {
         const scopeId=form.closest<HTMLElement>('[data-operation-scope]')?.dataset.operationScope;
         const pluginId=form.dataset.pluginId;
         const request = {...(pluginId?{pluginId}:{}),operationId: form.dataset.resourceId!, itemId, action, expectedRevision: form.dataset.revision!,...(scopeId?{scopeId}:{})};
-        const entry = scopeOperationView(this.operations,scopeId,pluginId)?.operations.find(operation => operation.id === action);
+        const entryId = form.closest<HTMLElement>('[data-operation-id]')?.dataset.operationId ?? action;
+        const entry = scopeOperationView(this.operations,scopeId,pluginId)?.operations.find(operation => operation.id === entryId);
         this.operationStage = binding ? 'ui.operation.bind' : reconcile?'ui.operation.reconcile':cancel?'ui.operation.cancel':skip?'ui.operation.skip':'ui.operation.start';
-        const feedback=operationFeedback(form,this.presentation,cancel||skip?this.ui.label(cancel?'operationCancel':'operationSkip')+' · '+(entry?.label??action):entry?.label??this.ui.label(binding?'operationConfigure':'operationsTitle'));
+        const label=reconcile?entry?.recovery?.label??this.ui.label('operationReconcile'):entry?.runLabel??entry?.label??this.ui.label(binding?'operationConfigure':'operationsTitle');
+        const feedback=operationFeedback(form,this.presentation,cancel||skip?this.ui.label(cancel?'operationCancel':'operationSkip')+' · '+label:label);
         let view:KanbanItemOperations;
         try {
             view = binding ? await service.bindItemOperation!(this.boardId, {...request, target: JSON.parse(value(data, 'target'))})
@@ -527,8 +574,9 @@ export class KanbanWorkbench {
         this.dirty = false; this.operations = view; this.options.committed?.();
         this.setSection('[data-item-operations]', this.panel().querySelector('[data-group-finalization]')&&!view.scopes&&!view.plugins?'':itemOperationsView(this.presentation, view, this.options.sessionUrl, !!this.panel().querySelector('[data-review-operations]')));
         this.options.changed?.();
-        const result = scopeOperationView(view,scopeId,pluginId)?.operations.find(operation => operation.id === action);
-        if (!binding && (result?.state === 'succeeded'||result?.state==='skipped'||result?.state==='cancelled')) await this.refresh();
+        const result = scopeOperationView(view,scopeId,pluginId)?.operations.find(operation => operation.id === entryId);
+        if (!binding && entry?.inspectWorkResources) await this.loadWorkResources(false, true);
+        else if (!binding && (result?.state === 'succeeded'||result?.state==='skipped'||result?.state==='cancelled')) await this.refresh();
         if (!binding && !skip && !cancel && !reconcile && entry?.openSessionOnRun && result?.sessionId) await this.options.openSession(result.sessionId);
     }
     private loadReferenceSection(generation: number, item: KanbanItem, skip?: Set<string>): void {
@@ -562,17 +610,17 @@ export class KanbanWorkbench {
         const raw = (error as {code?: unknown})?.code;
         try {this.presentation.log?.({operationId, stage, result: 'failure', ...failureDetails(error), code: typeof raw === 'string' && /^[A-Z][A-Z0-9_]{0,79}$/.test(raw) ? raw : 'KANBAN_OPERATION_FAILED', durationMs: Date.now() - started});} catch { /* Diagnostics cannot change a read result. */ }
     }
-    private async showChildren(generation: number, cursor?: string): Promise<void> {
+    private async showChildren(generation: number, cursor?: string,snapshot?:KanbanTaskSnapshot): Promise<void> {
         const {service} = this.options, item = this.item, board = this.board;
         if (!service || !item || !board || !childType(board, item)) return;
         if(this.childPageItemId!==item.id){cursor=undefined;this.childPageItemId=item.id;}this.childPageCursor=cursor;
         const query = {parentId: item.id, view: 'all' as const, limit: 50, ...(cursor ? {cursor} : {})};
-        let page;try{page=await (service.queryActivity?.(board.id,query)??service.query(board.id,query));}
+        let page;try{page=await (snapshot?readTaskSection(snapshot.children):service.queryActivity?.(board.id,query)??service.query(board.id,query));}
         catch(error){if(cursor&&(error as {code?:string}).code==='CURSOR_STALE'){await this.showChildren(generation);return;}throw error;}
         if(!this.alive(generation)||this.item?.id!==item.id)return;this.childrenTotal=page.total;
         this.setSection('[data-children-progress]',childrenProgressView(this.presentation,page,this.options.sessionUrl));
         if(page.parentTask)this.setSection('[data-detail-actions]',taskControls(this.presentation,{...page.parentTask,actions:page.parentTask.actions.filter(action=>['run','pause','resume'].includes(action))})||taskIndicator(this.presentation,page.parentTask));
-        if(item.planning?.execution==='children'&&page.parentTask)this.setSection('[data-item-diagnostic]',taskDiagnostic(this.presentation,page.parentTask,this.board?.items));
+        if(item.planning?.execution==='children'&&page.parentTask)this.setSection('[data-item-diagnostic]',itemOverviewStatus(this.presentation,item,page.parentTask,board.items));
         const slot=this.panel().querySelector<HTMLElement>('[data-children]');
         if(slot)updateChildrenSection(slot,childrenView(this.presentation,board,page,cursor,item.planning?.execution!=='children'&&!['completed','cancelled'].includes(item.status)&&!item.closedAt,this.options.sessionUrl,item.externalRefs));
     }
@@ -596,13 +644,13 @@ export class KanbanWorkbench {
     }
     private async readRecords(conversations?:import('@nestos/kanban/contracts').KanbanRecordConversation[]): Promise<import('@nestos/kanban/contracts').KanbanRecordPage> {
         const boardId = this.boardId, kind = this.recordKind!, cursor = this.recordCursor, includeArchived = false;
-        const resource=kind==='decision'?this.recordResource:undefined;
+        const resource=kind==='decision'&&this.decisionFilters.resources===undefined?this.recordResource:undefined;
         if(kind==='decision'){
             if(this.options.service!.decisionSnapshot)return (await this.readDecisionSnapshot(false)).page;
             if(this.decisionSort.startsWith('project-')&&!this.resourceCatalog&&!this.resourceCatalogError)await this.readRecordResources();
             const started=Date.now(),report=(error:unknown)=>this.reportRead('ui.record.conversations',error,randomUUID(),started);
-            try{return await readDecisionTablePage(this.options.service!,boardId,resource,cursor,report,conversations,this.decisionSort,this.decisionAttentionOnly,this.decisionArchived,row=>this.projectSortLabel(row));}
-            catch(error){if((error as {code?:string})?.code!=='CURSOR_STALE'||!cursor)throw error;this.recordCursor=undefined;return readDecisionTablePage(this.options.service!,boardId,resource,undefined,report,conversations,this.decisionSort,this.decisionAttentionOnly,this.decisionArchived,row=>this.projectSortLabel(row));}
+            try{return await readDecisionTablePage(this.options.service!,boardId,resource,cursor,report,conversations,this.decisionSort,false,false,row=>this.projectSortLabel(row),this.decisionFilters);}
+            catch(error){if((error as {code?:string})?.code!=='CURSOR_STALE'||!cursor)throw error;this.recordCursor=undefined;return readDecisionTablePage(this.options.service!,boardId,resource,undefined,report,conversations,this.decisionSort,false,false,row=>this.projectSortLabel(row),this.decisionFilters);}
         }
         try {return await this.options.service!.records(boardId, {kind, includeArchived, limit:50,...(resource?{resource}:{}), ...(cursor ? {cursor} : {})});}
         catch (error) {
@@ -621,8 +669,8 @@ export class KanbanWorkbench {
     }
     private async readDecisionSnapshot(includeCatalog:boolean):Promise<import('@nestos/kanban/contracts').KanbanDecisionSnapshot & {page:import('@nestos/kanban/contracts').KanbanDecisionPage}> {
         const started=Date.now(),operationId=randomUUID(),generation=this.generation;
-        const query:import('@nestos/kanban/contracts').KanbanDecisionQuery={resource:this.recordResource,cursor:this.recordCursor,sort:this.decisionSort,
-            attentionOnly:this.decisionAttentionOnly,archived:this.decisionArchived,sections:includeCatalog?['page','catalog','projects']:['page'],locale:this.options.editor.ownerDocument.defaultView?.navigator.language};
+        const query:import('@nestos/kanban/contracts').KanbanDecisionQuery={resource:this.decisionFilters.resources===undefined?this.recordResource:undefined,cursor:this.recordCursor,sort:this.decisionSort,
+            ...this.decisionFilters,sections:includeCatalog?['page','catalog','projects']:['page'],locale:this.options.editor.ownerDocument.defaultView?.navigator.language};
         const read=()=>this.consumePreparedDecision(query)??this.options.service!.decisionSnapshot!(this.boardId,query);
         try {
             let snapshot;
@@ -652,6 +700,30 @@ export class KanbanWorkbench {
         }
         this.presentation.log?.({operationId,stage:'ui.decision.filter',result:'success',durationMs:Date.now()-started});
     }
+    private async applyDecisionFilter(target:HTMLElement):Promise<void> {
+        const next={...this.decisionFilters};
+        const values=[...target.closest('details')?.querySelectorAll<HTMLInputElement>('input:checked')??[]].map(input=>input.value);
+        switch(target.dataset.action) {
+            case 'decision-filter-states':
+                next.includeArchived=values.includes('include-archived');
+                next.states=values.filter(value=>value!=='include-archived') as DecisionFilterState[];
+                break;
+            case 'decision-filter-projects': next.resources=values.map(value=>JSON.parse(value) as KanbanExternalReference);break;
+        }
+        try{await this.updateDecisionFilters(next);}
+        catch(error){this.paintRecords();throw error;}
+        const current=this.content().querySelector<HTMLElement>(`[data-action="${target.dataset.action}"]`);
+        (current?.closest('details')?.querySelector('summary')??current)?.focus();
+    }
+    private async updateDecisionFilters(next:KanbanDecisionFilters):Promise<void> {
+        if(this.dirty)throw new Error(this.ui.label('unsaved'));
+        this.operationStage='ui.decision.filter';
+        const started=Date.now(),operationId=randomUUID(),previous=this.decisionFilters,cursor=this.recordCursor;
+        this.decisionFilters=next;this.recordCursor=undefined;
+        try{await this.showRecords(this.generation);}
+        catch(error){this.decisionFilters=previous;this.recordCursor=cursor;this.reportRead('ui.decision.filter',error,operationId,started);throw error;}
+        this.presentation.log?.({operationId,stage:'ui.decision.filter',result:'success',durationMs:Date.now()-started});
+    }
     private decisionBadgeScope():string {return JSON.stringify([this.boardId,this.recordResource??null]);}
     private updateDecisionBadge(count:number):void {
         this.decisionBadge={scope:this.decisionBadgeScope(),count,revision:this.board?.revision};
@@ -673,7 +745,7 @@ export class KanbanWorkbench {
         this.operationStage='ui.decision.sort';
         const previous=this.decisionSort,cursor=this.recordCursor;
         this.decisionSort=decisionSort(value);this.recordCursor=undefined;
-        try{await this.refresh();}
+        try{await this.showRecords(this.generation);}
         catch(error){this.decisionSort=previous;this.recordCursor=cursor;throw error;}
         decisionSortPreference(this.options.editor,error=>this.reportRead('ui.decision.sort.preference.write',error,randomUUID(),Date.now()),this.decisionSort);
     }
@@ -684,17 +756,18 @@ export class KanbanWorkbench {
         const signature=(page as import('./decision-table-data').DecisionTablePage).conversationSignature;
         if(signature!==undefined)this.conversationSnapshot={boardId:this.boardId,signature};
         const attention=(page as import('./decision-table-data').DecisionTablePage).attentionTotal;
-        if(attention!==undefined&&(!(page as import('./decision-table-data').DecisionTablePage).conversationCode||this.decisionBadge?.scope!==this.decisionBadgeScope()))this.updateDecisionBadge(attention);
+        if(this.decisionFilters.resources===undefined&&!this.decisionFilters.search&&!this.decisionFilters.states?.length&&attention!==undefined&&(!(page as import('./decision-table-data').DecisionTablePage).conversationCode||this.decisionBadge?.scope!==this.decisionBadgeScope()))this.updateDecisionBadge(attention);
         this.recordPage=page;this.paintRecords();
 
     }
     private paintRecords():void {
         if(!this.recordPage||!this.recordKind||!this.options.service)return;
-        const scope=JSON.stringify([this.boardId,this.recordResource,this.decisionArchived]);
+        const scope=JSON.stringify([this.boardId,this.recordResource,this.decisionFilters]);
         if(this.decisionSelectionScope&&this.decisionSelectionScope!==scope){this.decisionSelection.clear();this.decisionDraftSelection.clear();}this.decisionSelectionScope=scope;
         const page=this.recordPage as import('./decision-table-data').DecisionTablePage;
-        page.archiveView={archived:this.decisionArchived,available:!!this.options.service.archiveRecords,selected:[...this.decisionSelection.items.keys()],results:this.decisionSelection.results,drafts:{available:!!this.options.service.removeRecordConversations,selected:[...this.decisionDraftSelection.items.keys()],results:this.decisionDraftSelection.results}};
-        this.content().innerHTML=this.ui.recordsView(page,this.recordKind,!!this.recordCursor,this.board,!!this.options.service.boardWorkResources,this.options.service.recordResources?{resources:this.resourceCatalog,selected:this.recordResource}:undefined,this.decisionSort,this.decisionAttentionOnly);
+        page.archiveView={archived:false,available:!!this.options.service.archiveRecords,selected:[...this.decisionSelection.items.keys()],results:this.decisionSelection.results,drafts:{available:!!this.options.service.removeRecordConversations,selected:[...this.decisionDraftSelection.items.keys()],results:this.decisionDraftSelection.results}};
+        this.content().innerHTML=this.ui.recordsView(page,this.recordKind,!!this.recordCursor,this.board,!!this.options.service.boardWorkResources,this.options.service.recordResources?{resources:this.resourceCatalog}:undefined,this.decisionSort,
+            {...this.decisionFilters,resources:this.decisionFilters.resources??(this.recordResource?[this.recordResource]:undefined)});
     }
     private async removeSelectedDecisionDrafts():Promise<void>{
         const service=this.options.service!,selection=this.decisionDraftSelection;
@@ -727,8 +800,9 @@ export class KanbanWorkbench {
         const record = await this.options.service.record(this.boardId, id);
         const key=JSON.stringify([this.boardId,id]);if(this.recurrenceHistoryKey!==key){this.recurrenceHistoryKey=key;this.recurrenceHistoryCursor=undefined;this.recurrenceHistoryPrevious=[];}
         const paged=!!(record.recurrence||record.hadRecurrence)&&!!this.options.service.recordExecutionPage;
-        const [result]=await Promise.all([record.kind==='decision'?(paged?this.options.service.recordExecutionPage!(this.boardId,id,{limit:20,cursor:this.recurrenceHistoryCursor}):this.options.service.recordExecutions?.(this.boardId,id)):undefined,
-            record.kind==='decision'&&!this.resourceCatalog&&!this.resourceCatalogError?this.readRecordResources():undefined]);
+        const [result,,modules]=await Promise.all([record.kind==='decision'?(paged?this.options.service.recordExecutionPage!(this.boardId,id,{limit:20,cursor:this.recurrenceHistoryCursor}):this.options.service.recordExecutions?.(this.boardId,id)):undefined,
+            record.kind==='decision'&&!this.resourceCatalog&&!this.resourceCatalogError?this.readRecordResources():undefined,
+            record.externalRefs?.some(ref=>ref.system==='nestos-decision-module')?this.options.service.decisionModules?.().catch(()=>undefined):undefined]);
         if (!this.alive(generation)) return;
         const page=paged?result as import('@nestos/kanban/contracts').KanbanRecordExecutionPage|undefined:undefined;
         const executions=page?[...page.active,...page.items.filter(row=>!page.active.some(active=>active.id===row.id))]:result as import('@nestos/kanban/contracts').KanbanRecordExecution[]|undefined;this.recurrenceHistoryNext=page?.nextCursor;
@@ -737,9 +811,13 @@ export class KanbanWorkbench {
             button.dataset.action=record.kind==='decision'?'new-decision':'new-log';button.textContent=this.ui.label(record.kind==='decision'?'newDecision':'newLog');
         }
         this.attentionRevision??=this.board?.revision;
-        this.recordId=id;this.recordRevision=record.revision; this.drawer.show(this.ui.recordDetail(record, this.board!, executions, !!this.options.service.controlRecord, this.resourceCatalog,this.options.sessionUrl,paged?{previous:this.recurrenceHistoryPrevious.length>0,next:!!this.recurrenceHistoryNext,activeIds:page?.active.map(row=>row.id)??[]}:undefined), 'record:' + id);
+        this.recordId=id;this.recordRevision=record.revision; this.drawer.show(this.ui.recordDetail(record, this.board!, executions, !!this.options.service.controlRecord, this.resourceCatalog,this.options.sessionUrl,modules,paged?{previous:this.recurrenceHistoryPrevious.length>0,next:!!this.recurrenceHistoryNext,activeIds:page?.active.map(row=>row.id)??[]}:undefined), 'record:' + id);
         if(record.kind==='decision'){const rows=conversations??await this.readDecisionReports(generation);if(rows&&this.alive(generation)){this.conversationSnapshot={boardId:this.boardId,signature:JSON.stringify(rows)};const report=rows.find(row=>row.recordId===id&&row.state==='blocked');this.setSection('[data-decision-reports]',report?.code?`<p role="status">${escapeHTML(record.title)} · ${escapeHTML(decisionFailure(this.presentation,report.code))}</p>`:'');}}
-        await this.showReferenceLinks(record.externalRefs ?? [], generation); this.options.selected(this.getActiveResourceId());
+        await this.showReferenceLinks(record.externalRefs?.filter(ref=>ref.system!=='nestos-decision-module')??[], generation); this.options.selected(this.getActiveResourceId());
+    }
+    private get decisionProject():KanbanExternalReference|undefined {
+        const projects=this.decisionFilters.resources;
+        return projects===undefined?this.recordResource:projects.length===1?projects[0]:undefined;
     }
     private async startDecisionConversation(target:HTMLElement):Promise<void> {
         this.operationStage='ui.decision.create';
@@ -748,7 +826,7 @@ export class KanbanWorkbench {
         if(target.dataset.conversationId)this.decisionOperation={boardId:this.boardId,id:target.dataset.conversationId,selectScope:target.dataset.selectScope==='true'};
         if(this.decisionOperation?.selectScope){await this.chooseDecisionResources();return;}
         if(this.decisionOperation?.boardId!==this.boardId){this.decisionOperation=undefined;await this.chooseDecisionResources();return;}
-        if(this.recordResource&&this.decisionOperation.primaryResource&&!sameResource(this.decisionOperation.primaryResource,this.recordResource))throw Object.assign(new Error('Frozen creation belongs to another project'),{code:'DECISION_PROJECT_SELECTION_FROZEN'});
+        if(this.decisionProject&&this.decisionOperation.primaryResource&&!sameResource(this.decisionOperation.primaryResource,this.decisionProject))throw Object.assign(new Error('Frozen creation belongs to another project'),{code:'DECISION_PROJECT_SELECTION_FROZEN'});
         await this.createDecisionConversation();
     }
     private async chooseDecisionResources():Promise<void> {
@@ -760,16 +838,16 @@ export class KanbanWorkbench {
     private async loadDecisionResources(boardId:string,generation:number):Promise<void> {
         const started=Date.now(),operationId=randomUUID();
         try {
-            const resources=await this.options.service?.recordResources?.();
+            const [resources,modules]=await Promise.all([this.options.service?.recordResources?.(),this.options.service?.decisionModules?.()]);
             if(!this.alive(generation)||boardId!==this.boardId||!this.drawer.open)return;
-            this.drawer.show(decisionResourcesForm(this.presentation,resources??[],false,this.recordResource),'decision-resources');syncDecisionResources(this.panel());
+            this.drawer.show(decisionResourcesForm(this.presentation,resources??[],false,this.decisionProject,modules),'decision-resources');syncDecisionResources(this.panel());
             this.presentation.log?.({operationId,stage:'ui.decision.resources',result:'success',count:resources?.length??0,durationMs:Date.now()-started});
         }catch(error){if(!this.alive(generation)||!this.drawer.open)return;this.drawer.show(decisionResourcesForm(this.presentation,undefined,true),'decision-resources');this.error(errorText(error,this.ui.label,'ui.decision.resources'));const code=(error as {code?:string})?.code;this.presentation.log?.({operationId,stage:'ui.decision.resources',result:'failure',code:typeof code==='string'&&/^[A-Z_]{1,80}$/.test(code)?code:'DECISION_RESOURCES_FAILED',durationMs:Date.now()-started,...failureDetails(error)});}
     }
     private async createDecisionConversation():Promise<void> {
         this.operationStage='ui.decision.create';
         const operation=this.decisionOperation!;
-        const created=await this.options.service!.startRecordConversation!(operation.boardId,{operationId:operation.id,...(operation.resources?{resources:operation.resources}:{}),...(operation.primaryResource?{primaryResource:operation.primaryResource}:{})});
+        const created=await this.options.service!.startRecordConversation!(operation.boardId,{operationId:operation.id,...(operation.recurrence!==undefined?{recurrence:operation.recurrence}:{}),...(operation.resources?{resources:operation.resources}:{}),...(operation.primaryResource?{primaryResource:operation.primaryResource}:{}),...(operation.moduleIds?{moduleIds:operation.moduleIds}:{})});
         if(!created.resourceId)throw Object.assign(new Error('Decision session unavailable'),{code:created.code??'DECISION_SESSION_OUTCOME_UNKNOWN'});
         this.options.committed?.();await this.options.openSession(created.resourceId);this.decisionOperation=undefined;
         this.dirty=false;if(!this.abort.signal.aborted)this.drawer.close();
@@ -790,15 +868,19 @@ export class KanbanWorkbench {
             this.presentation.log?.({operationId: randomUUID(), stage: 'ui.reference-links', result: 'failure', code, ...failureDetails(errors[0].reason), durationMs: Date.now() - started});
         }
     }
-    private async loadWorkResources(inspect = false, refresh = false): Promise<void> {
+    private async loadWorkResources(inspect = false, refresh = false,snapshot?:KanbanTaskSnapshot): Promise<void> {
         const service = this.options.service, boardId = this.boardId, itemId = this.item?.id;
         const section = this.panel().querySelector<HTMLDetailsElement>('[data-work-resources]');
         if (!service?.workResources || !itemId || !section || section.dataset.loading || !refresh && section.dataset.loaded) return;
         const operationId = randomUUID(), started = Date.now(), revision = section.dataset.associationRevision; section.dataset.loading = 'true';
         if (!section.dataset.loaded) this.setSection('[data-work-resource-body]', `<p role="status">${escapeHTML(this.ui.label('loading'))}</p>`);
         try {
-            const resources = await service.workResources(boardId, itemId, {inspect});
+            let resources = await (snapshot?readTaskSection(snapshot.workResources):service.workResources(boardId, itemId, {inspect}));
             if (this.abort.signal.aborted || !section.isConnected || this.item?.id !== itemId || this.boardId !== boardId || revision !== section.dataset.associationRevision) return;
+            if(snapshot&&this.workResourceSnapshot?.itemId===itemId){
+                const previous=new Map(this.workResourceSnapshot.rows.map(row=>[row.id,row]));
+                resources=resources.map(row=>row.state==='associated'&&!row.resolution?previous.get(row.id)??row:row);
+            }
             this.workResourceSnapshot={itemId,rows:resources};
             this.setSection('[data-work-resource-body]', workResourcesView(this.presentation, resources,itemId,section.hasAttribute('data-resource-table'))); section.dataset.loaded = 'true';
             this.setSection('[data-finalization-status]',finalizationStatus(this.presentation,this.operations,this.workResourceSnapshot?.rows));
@@ -827,7 +909,7 @@ export class KanbanWorkbench {
         } finally {delete details.dataset.loading;}
     }
     private async click(event: Event): Promise<void> {
-        const target = (event.target as HTMLElement).closest<HTMLElement>('[data-context-help], [data-action="decision-attention"], button, a'); if (!target || target.matches(':disabled')) return;
+        const target = (event.target as HTMLElement).closest<HTMLElement>('[data-context-help], button, a'); if (!target || target.matches(':disabled')) return;
         if (this.unavailable) {
             if (target.dataset.action === 'unavailable-return') {
                 if (this.options.navigate) await this.options.navigate('/');
@@ -884,11 +966,20 @@ export class KanbanWorkbench {
         const path = this.navigationTarget(target);
         if (path && this.options.navigate) {await this.options.navigate(path); return;}
         if (target.dataset.board) {if(!this.boardId&&this.recordResource){this.boardId=target.dataset.board;this.recordKind='decision';this.recordCursor=undefined;await this.refresh();}else await this.navigate(target.dataset.board,path?.endsWith('/@decision')?'decision':undefined);return;}
-        if(target.dataset.action==='decision-attention'||target.dataset.action==='decision-attention-filter'){this.decisionAttentionOnly=target.dataset.action==='decision-attention'||!this.decisionAttentionOnly;this.recordKind='decision';this.worktreeView=false;this.recordCursor=undefined;this.closePanel();await this.refresh();return;}
+        if(target.dataset.action?.startsWith('decision-filter-')){await this.applyDecisionFilter(target);return;}
         if (target.dataset.context) {this.worktreeView=target.dataset.context==='worktrees';this.worktreeCursor=undefined;this.recordKind = ['board','worktrees'].includes(target.dataset.context)?undefined:target.dataset.context as 'log'|'decision'; this.recordCursor = undefined; this.closePanel(); await this.refresh(true); return;}
         if (target.dataset.record) {this.worktreeView=false;this.itemId = ''; this.item = undefined; await this.showRecord(target.dataset.record); return;}
-        if (target.dataset.item) {this.worktreeView=false;this.recordId = ''; this.itemId = target.dataset.item; await this.showItem(); return;}
+        if (target.dataset.item) {this.worktreeView=false;this.recordId = ''; this.itemId = target.dataset.item; if(this.options.service?.taskSnapshot)await this.refresh();else await this.showItem(); return;}
         const action = target.dataset.action;
+        if(action==='view-item-decision'&&this.item){
+            this.operationStage='ui.item.decision';
+            const {items}=await this.options.service!.records(this.boardId,{kind:'decision',itemId:this.item.id,limit:1});
+            const record=items[0];
+            if(!record)throw Object.assign(Error('Decision record unavailable'),{code:'RECORD_NOT_FOUND'});
+            if(this.options.navigate)await this.options.navigate(`/board/${encodeURIComponent(this.boardId)}/@record/${encodeURIComponent(record.id)}`);
+            else{this.worktreeView=false;this.itemId='';this.item=undefined;await this.showRecord(record.id);}
+            return;
+        }
         if (action === 'retry-read-section') {
             if (this.recordId && target.dataset.readStage === 'ui.record.planning-sessions') await this.loadDecisionSessions();
             else if (this.recordId) await this.showRecord(this.recordId);
@@ -931,7 +1022,8 @@ export class KanbanWorkbench {
             if(!conversation?.resourceId)throw Object.assign(new Error('Coordination conversation unavailable'),{code:'COORDINATION_SESSION_UNAVAILABLE'});
             await this.options.openSession?.(conversation.resourceId);return;
         }
-        if(action==='retry-analysis'&&this.item){target.dataset.operationId??=randomUUID();await this.execute({type:'retry-analysis',itemId:this.item.id,retryId:target.dataset.operationId});return;}
+        if (action === 'retry-analysis' || action === 'reanalyze') {await this.retryPlanning();return;}
+        if (action === 'refresh-planning-retry') {await this.refresh();return;}
         if(action==='comments-earlier'&&this.item){
             const item=this.item,key=this.boardId+'/'+item.id+'/'+item.revision,rows=await this.readItemEvents(item),before=rows[0]?.sequence??1;
             if(before<=1)return;
@@ -951,7 +1043,15 @@ export class KanbanWorkbench {
         if (action === 'continue-execution' && this.item && target.dataset.dispatch) {
             await this.execute({type: 'continue-execution', previousDispatchId: target.dataset.dispatch, dispatchId: randomUUID()}); return;
         }
-        if (action === 'refresh-work-resources' || action === 'inspect-work-resources') {await this.loadWorkResources(action === 'inspect-work-resources', true); return;}
+        if (action === 'refresh-work-resources' || action === 'inspect-work-resources') {
+            const section = this.panel().querySelector<HTMLDetailsElement>('[data-work-resources]');
+            await this.loadWorkResources(action === 'inspect-work-resources', true);
+            if (target.hasAttribute('data-reveal-resources') && section?.isConnected) {
+                if (section instanceof HTMLDetailsElement) section.open = true;
+                section.scrollIntoView({block:'nearest'});
+            }
+            return;
+        }
         if(action==='inspect-board-work-resource'){await this.inspectBoardResource(target);return;}
         if(action==='toggle-cleaned-worktrees'){this.includeCleanedWorktrees=!this.includeCleanedWorktrees;this.worktreeCursor=undefined;await this.showWorktrees();return;}
         if(action==='worktrees-next'||action==='worktrees-first'){this.worktreeCursor=action==='worktrees-next'?target.dataset.cursor:undefined;await this.showWorktrees();return;}
@@ -1013,9 +1113,15 @@ export class KanbanWorkbench {
             target.dataset.operationId??=randomUUID();
             if(action==='recovery-session'){const opened=await this.options.service?.openTaskRecovery?.(this.boardId,{itemId:this.item.id,operationId:target.dataset.operationId});if(opened?.resourceId)await this.options.openSession(opened.resourceId);return;}
             if(action==='recovery-current'&&!await showConfirmDialog(this.ui.label('recoveryUseCurrentConfirm'),{title:this.ui.label('recoveryUseCurrent'),confirmText:this.ui.label('recoveryRetry'),cancelText:this.ui.label('cancel')}))return;
-            const result=await this.options.service?.recoverTask?.(this.boardId,{itemId:this.item.id,operationId:target.dataset.operationId,expectedRevision:this.recovery.revision,action:action==='recovery-fix'?'fix':action==='recovery-current'?'retry-current':'retry',sourceItemId:target.dataset.sourceItem,confirmed:action==='recovery-current'});
+            const result=await this.options.service?.recoverTask?.(this.boardId,{itemId:this.item.id,operationId:target.dataset.operationId,expectedRevision:this.recovery.revision,action:action==='recovery-fix'?'fix':action==='recovery-current'?'retry-current':action==='recovery-recheck'?'recheck':'retry',sourceItemId:target.dataset.sourceItem,confirmed:action==='recovery-current'});
             if(result?.resourceId)await this.options.openSession(result.resourceId);
-            const status=this.panel().querySelector('[data-recovery-status]');if(status&&result)status.textContent=this.ui.label(result.state==='pending'?'recoveryQueued':'recoveryAccepted');
+            if(result?.state==='blocked')delete target.dataset.operationId;
+            const status=this.panel().querySelector('[data-recovery-status]');if(status&&result){
+                status.textContent=result.state==='blocked'
+                    ?result.missing?.length?[this.ui.label('recoveryPrerequisitesMissing'),...result.missing.map(entry=>entry.replace(/^(tool|file):/,''))].join(' · ')
+                        :errorText({code:result.code},this.ui.label,'ui.item.recovery')
+                    :this.ui.label(result.state==='pending'?'recoveryQueued':'recoveryAccepted');
+            }
             this.options.committed?.();return;
         }
         if(action==='task-restart'){await this.restartTask();return;}
@@ -1031,7 +1137,6 @@ export class KanbanWorkbench {
             else if(action==='task-pause'||action==='task-resume')await this.execute({type:'request-control',itemId:this.item.id,controlId:randomUUID(),action:action==='task-pause'?'pause':'resume'});
             return;
         }
-        if (action === 'reanalyze' && this.item?.planning) {await this.execute({type:'retry-analysis',itemId:this.item.id,retryId:randomUUID()}); return;}
         if (action === 'cancel-board' && this.board && this.options.service?.cancelBoard) {
             this.drawer.show(`${panelHeader(this.presentation,this.ui.label('cancelBoard'),this.board)}<p>${escapeHTML(this.ui.label('cancelBoardHelp'))}</p>${this.ui.button('confirm-cancel-board','cancelBoard')}`, 'cancel-board');return;
         }
@@ -1105,18 +1210,27 @@ export class KanbanWorkbench {
         if (!form.reportValidity()) return;
         if(kind==='record-priority'&&this.recordId){this.operationStage='ui.record.priority';const raw=value(data,'priority');await this.execute({type:'set-record-priority',recordId:this.recordId,priority:raw===''?null:Number(raw) as 0|1|2|3|4});return;}
         if(kind==='decision-conversation') {
-            const selected=selectedDecisionResources(data),{resources,primaryResource}=selected;
+            const selected={...selectedDecisionResources(data),recurrence:readDecisionRecurrence(data)},{resources,primaryResource}=selected;
             if(this.decisionOperation?.selectScope)this.decisionOperation={...this.decisionOperation,...selected,selectScope:false};
             this.decisionOperation??={boardId:this.boardId,id:randomUUID(),...selected};
             if(JSON.stringify(this.decisionOperation.resources)!==JSON.stringify(resources)||JSON.stringify(this.decisionOperation.primaryResource)!==JSON.stringify(primaryResource))throw Object.assign(new Error('Frozen selection changed'),{code:'DECISION_PROJECT_SELECTION_FROZEN'});
+            if(JSON.stringify(this.decisionOperation.moduleIds)!==JSON.stringify(selected.moduleIds))throw Object.assign(new Error('Frozen module selection changed'),{code:'DECISION_MODULE_SELECTION_FROZEN'});
+            if(JSON.stringify(this.decisionOperation.recurrence??null)!==JSON.stringify(selected.recurrence))throw Object.assign(new Error('Frozen execution mode changed'),{code:'DECISION_RUN_MODE_FROZEN'});
             await this.createDecisionConversation();return;
         }
         if (kind === 'item-operation' || kind === 'operation-binding'||kind==='item-operation-skip'||kind==='item-operation-cancel'||kind==='item-operation-reconcile') {await this.submitOperation(form, data, kind === 'operation-binding',kind==='item-operation-skip',kind==='item-operation-cancel',kind==='item-operation-reconcile'); return;}
         if (kind === 'reference') {await this.openReference(value(data, 'reference')); return;}
+        if (kind === 'decision-search') {
+            await this.updateDecisionFilters({...this.decisionFilters,search:value(data,'search').trim()||undefined});
+            this.content().querySelector<HTMLButtonElement>('.kanban__filter-submit')?.focus({preventScroll:true});
+            return;
+        }
         if (kind === 'filter') {
             if (this.dirty) throw new Error(this.ui.label('unsaved'));
             this.query = {phase:(value(data,'phase')||undefined) as KanbanSessionActivityQuery['phase'], view: value(data, 'view') as KanbanSessionActivityQuery['view'],excludeArchived:value(data,'view')!=='archive',groupBy:value(data,'view')==='archive'?undefined:'management',execution:(value(data,'execution')||'all') as KanbanSessionActivityQuery['execution'], search: value(data, 'search'), area: value(data, 'area') || undefined, milestone: value(data, 'milestone') || undefined, limit: 50};
-            await this.refresh(); return;
+            await this.refresh();
+            this.content().querySelector<HTMLButtonElement>('.kanban__filter-submit')?.focus({preventScroll:true});
+            return;
         }
         if (kind === 'board' && this.actor && this.options.service) {
             const created = await this.options.service.create(boardInput(data, this.actor));
@@ -1150,8 +1264,7 @@ export class KanbanWorkbench {
         if (kind === 'amendment') data.set('amendmentId', form.dataset.amendment ?? '');
         if (kind === 'record-link' && this.recordId) {await this.execute({type: 'link-record', recordId: this.recordId, itemId: value(data, 'itemId')}); return;}
         if (kind && this.board) {
-            await this.execute(formCommand(kind, data, this.board, this.item, form.dataset.resourceId));
-            if(kind==='message'){const comments=this.panel().querySelector<HTMLDetailsElement>('[data-item-comments]');if(comments)comments.open=true;if(this.item)this.loadComments(this.generation,this.item);}
+            await this.execute(formCommand(kind, data, this.board, this.item, form.dataset.resourceId),kind==='message'?()=>form.reset():undefined);
         }
     }
     private async showItemForm(parent?:KanbanItem):Promise<void> {
@@ -1161,7 +1274,69 @@ export class KanbanWorkbench {
         if(this.abort.signal.aborted||generation!==this.generation)return;
         this.itemId='';this.drawer.show(this.ui.newItemForm(board,parent,resources),parent?'new-child':'new-item');this.dirty=true;
     }
-    private async execute(command: KanbanCommand): Promise<void> {
+    private async retryPlanning(): Promise<void> {
+        const item = this.item;
+        if (!item || this.itemArchived || !canRetryPlanning(item) || this.currentPlanningRetry()) return;
+        const retry: PlanningRetry = {boardId: this.boardId, itemId: item.id, itemRevision: item.revision, previousEpoch: item.launch?.analysisEpoch,
+            retryId: randomUUID(), phase: 'submitting', since: Date.now()};
+        this.planningRetry = retry;
+        this.renderPlanningRetry();
+        this.operationStage = 'ui.planning.retry';
+        try {
+            await this.execute({type: 'retry-analysis', itemId: item.id, retryId: retry.retryId}, () => {
+                retry.phase = 'accepted'; retry.since = Date.now(); this.renderPlanningRetry();
+            });
+        } catch (error) {await this.planningRetryFailed(retry, error);}
+    }
+    private currentPlanningRetry(): PlanningRetry | undefined {
+        const retry = this.planningRetry;
+        return retry?.boardId === this.boardId && retry.itemId === this.itemId ? retry : undefined;
+    }
+    private observePlanningRetry(item: KanbanItem): void {
+        const retry = this.currentPlanningRetry();
+        if (!retry) return;
+        const epoch = item.launch?.analysisEpoch;
+        if (epoch !== retry.retryId && (item.revision <= retry.itemRevision || epoch === retry.previousEpoch)) return;
+        if (this.pendingPlanningRetry(retry)) this.pending = undefined;
+        if (epoch === retry.retryId && observedPlanningRetry(item)) retry.phase = 'accepted';
+        else this.planningRetry = undefined;
+    }
+    private pendingPlanningRetry(retry: PlanningRetry): boolean {
+        const command = this.pending?.request.command;
+        return this.pending?.boardId === retry.boardId && command?.type === 'retry-analysis' && command.retryId === retry.retryId;
+    }
+    private renderPlanningRetry(): void {
+        clearTimeout(this.planningRetryTimer);
+        if (!this.item || this.item.id !== this.itemId || this.itemArchived || this.abort.signal.aborted || !this.panel()?.querySelector('[data-planning-retry]')) return;
+        const view = planningRetryView(this.presentation, this.item, this.currentPlanningRetry());
+        this.setSection('[data-planning-retry]', view.html);
+        if (this.visible && view.wait !== undefined) this.planningRetryTimer = setTimeout(() => this.renderPlanningRetry(), view.wait);
+    }
+    private async planningRetryFailed(retry: PlanningRetry, error: unknown): Promise<void> {
+        const stage = 'ui.planning.retry', value = error as {code?: string; remoteCode?: string; outcome?: string};
+        if (retry.phase === 'accepted') {
+            this.reportRead('ui.planning.retry.refresh', error, retry.retryId, retry.since);
+            this.renderPlanningRetry();
+            return;
+        }
+        const code = value?.remoteCode ?? value?.code;
+        if (value?.outcome !== 'unknown' && ['ANALYSIS_NOT_RETRYABLE', 'ANALYSIS_CLARIFICATION_PENDING', 'REVISION_CONFLICT'].includes(code ?? '')) {
+            if (this.pendingPlanningRetry(retry)) this.pending = undefined;
+            this.planningRetry = undefined;
+            await this.refresh();
+            if (!this.item || !canRetryPlanning(this.item)) return;
+        } else if (this.pendingPlanningRetry(retry)) {
+            retry.phase = 'unknown';
+            this.reportRead(stage, error, retry.retryId, retry.since);
+            this.renderPlanningRetry();
+            return;
+        }
+        this.planningRetry = undefined;
+        this.renderPlanningRetry();
+        this.operationStage = stage;
+        throw error;
+    }
+    private async execute(command: KanbanCommand, committed?: () => void): Promise<void> {
         if (this.unavailable) throw new Error(this.ui.label('resourceUnavailable'));
         if (!this.board || !this.options.service) return;
         if (command.type === 'review') {
@@ -1179,9 +1354,15 @@ export class KanbanWorkbench {
             if ((error as Error)?.name === 'KanbanError' || (error as {outcome?: string})?.outcome === 'not-committed') this.pending = undefined;
             throw error;
         }
-        this.pending = undefined; this.options.committed?.();
+        this.pending = undefined; committed?.(); this.options.committed?.();
         if (command.type === 'configure-automation' || command.type==='configure-board-settings') this.closePanel();
         this.dirty = false; this.query.cursor = undefined; this.recordCursor = undefined;
+        if(command.type==='message'&&this.item&&this.item.id===command.itemId){
+            this.board={...this.board,revision:result.revision};
+            this.eventRead=undefined;
+            await this.loadComments(this.generation,this.item,true);
+            return;
+        }
         if (command.type === 'create-item') {
             const createdId = command.item.id ?? result.items.find(item => !previousIds!.has(item.id))?.id;
             if (!createdId) throw Object.assign(new Error('Created item identity missing'), {code:'CREATED_ITEM_ID_MISSING'});
@@ -1276,7 +1457,7 @@ export class KanbanWorkbench {
         const result=await service.restartTask(saved.boardId,saved.request);if(result.state==='restarted')this.restartRequest=undefined;
         this.options.committed?.();await this.refresh();
     }
-    private closePanel(): void {this.recordDetailKind=undefined;this.dirty = false; this.itemId = ''; this.recordId = ''; this.item = undefined; this.drawer.close();}
+    private closePanel(): void {clearTimeout(this.planningRetryTimer);this.recordDetailKind=undefined;this.dirty = false; this.itemId = ''; this.recordId = ''; this.item = undefined; this.drawer.close();}
     private async requestClose(explicit: boolean): Promise<void> {
         if (this.unavailable) {
             if (this.dirty && !explicit) throw new Error(this.ui.label('unsaved'));
@@ -1288,7 +1469,8 @@ export class KanbanWorkbench {
             if (this.dirty) this.closePanel();
             await this.options.navigate(`/board/${encodeURIComponent(this.boardId)}`); return;
         }
-        this.closePanel(); void this.refreshActivity(this.generation); this.options.selected(this.getActiveResourceId());
+        const deferred=!!this.itemId&&!this.page&&!!this.options.service?.taskSnapshot;
+        this.closePanel(); if(deferred)await this.refresh();else void this.refreshActivity(this.generation); this.options.selected(this.getActiveResourceId());
     }
     private alive(generation: number): boolean {return generation === this.generation && !this.abort.signal.aborted;}
     private content(): HTMLElement {return this.options.editor.querySelector('[data-content]')!;}
@@ -1339,5 +1521,10 @@ export type {KanbanUIOptions, KanbanPresentation, KanbanReviewGuidance} from './
 export {boardSettingsFields} from './settings';
 
 function decisionQueryKey(query:import('@nestos/kanban/contracts').KanbanDecisionQuery):string {
-    return JSON.stringify([query.resource??null,query.cursor??null,query.sort??DEFAULT_DECISION_SORT,!!query.attentionOnly,!!query.archived,[...query.sections??['page']].sort(),query.locale??null]);
+    return JSON.stringify([query.resource??null,query.cursor??null,query.sort??DEFAULT_DECISION_SORT,!!query.attentionOnly,!!query.archived,query.search??'',query.resources??[],query.states??[],!!query.includeArchived,[...query.sections??['page']].sort(),query.locale??null]);
+}
+
+async function readTaskSection<T>(section:KanbanTaskRead<T>|undefined):Promise<T> {
+    if(!section||section.code)throw Object.assign(Error('Task snapshot section unavailable'),{code:section?.code??'TASK_SNAPSHOT_READ_FAILED'});
+    return section.value as T;
 }

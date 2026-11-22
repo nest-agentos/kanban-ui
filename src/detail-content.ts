@@ -19,11 +19,22 @@ export function commentsView(ui:KanbanPresentation,events:KanbanEvent[]):string 
 }
 
 export async function renderDetailMarkdown(panel:HTMLElement,signal:AbortSignal):Promise<void> {
-    const {MDxRenderer} = await import('@nestos/mdxeditor');
-    if (signal.aborted) return;
-    const jobs=[...panel.querySelectorAll<HTMLElement>('[data-text-body]')].map(async element=>{
-        const renderer=new MDxRenderer({htmlPolicy:'literal',signal});
-        try{await renderer.render(element,element.textContent??'');}finally{renderer.destroy();element.classList.add('mdx-editor-renderer');}
-    });
-    await Promise.all(jobs);if(!signal.aborted)measureDetailText(panel);
+    const elements=[...panel.querySelectorAll<HTMLElement>('[data-text-body]:not([data-markdown-loading], .mdx-editor-renderer)')]
+        .filter(element=>!element.closest('details:not([open])'));
+    if(signal.aborted||!elements.length)return;
+    for(const element of elements)element.dataset.markdownLoading='';
+    try {
+        const {MDxRenderer}=await import('@nestos/mdxeditor');
+        if(signal.aborted)return;
+        await Promise.all(elements.map(async element=>{
+            if(element.closest('details:not([open])'))return;
+            const renderer=new MDxRenderer({htmlPolicy:'literal',signal});
+            try{await renderer.render(element,element.textContent??'');}
+            finally{renderer.destroy();}
+            if(!signal.aborted)element.classList.add('mdx-editor-renderer');
+        }));
+        if(!signal.aborted)measureDetailText(panel);
+    } finally {
+        for(const element of elements)delete element.dataset.markdownLoading;
+    }
 }

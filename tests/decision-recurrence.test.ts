@@ -9,14 +9,18 @@ it('renders state and next time without starting work',()=>{
  expect(root.textContent).toContain('recurrence.state.active');expect(root.textContent).toContain('recurrence.next');
  expect(root.querySelector('[data-action=recurrence-pause]')).not.toBeNull();
 });
-it('saves a schedule with one stable identity after a lost response',async()=>{
+it.each(['recurring','once'])('saves %s mode with one stable identity after a lost response',async mode=>{
  const execute=vi.fn().mockRejectedValueOnce(Object.assign(Error('lost'),{code:'HTTP_CONNECTION_LOST',outcome:'unknown'})).mockResolvedValue({});
  const service={read:vi.fn(async()=>({revision:7})),execute},changed=vi.fn(async()=>{}),failure=vi.fn(),dirty=vi.fn(),element=document.createElement('section');document.body.append(element);
- const editor=new DecisionRecurrenceEditor(service as never,ui as never,dirty,changed,failure);editor.open(element,record,'board');
- const form=element.querySelector('form')!;form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
+ const recurrence={state:'active',firstAt:Date.now()+60000,timeZone:'UTC',cadence:{kind:'interval',milliseconds:60000},trigger:'fixed',maxConcurrency:1};
+ const editor=new DecisionRecurrenceEditor(service as never,ui as never,dirty,changed,failure);editor.open(element,mode==='once'?{...record,recurrence}:record,'board');
+ const form=element.querySelector('form')!,select=form.querySelector<HTMLSelectElement>('[name=decisionRunMode]')!;
+ select.value=mode;select.dispatchEvent(new Event('change',{bubbles:true}));
+ expect(form.querySelector<HTMLFieldSetElement>('[data-recurrence-fields]')!.disabled).toBe(mode==='once');
+ form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
  await vi.waitFor(()=>expect(failure).toHaveBeenCalledOnce());expect(element.querySelector<HTMLInputElement>('[name=zone]')!.disabled).toBe(true);
  form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));await vi.waitFor(()=>expect(changed).toHaveBeenCalledOnce());
- expect(execute.mock.calls[0]).toEqual(execute.mock.calls[1]);expect(execute.mock.calls[0][1].command).toMatchObject({type:'configure-record-recurrence',recordId:'decision',expectedRecordRevision:3,recurrence:{state:'active',maxConcurrency:1}});
+ expect(execute.mock.calls[0]).toEqual(execute.mock.calls[1]);expect(execute.mock.calls[0][1].command).toMatchObject({type:'configure-record-recurrence',recordId:'decision',expectedRecordRevision:3,recurrence:mode==='once'?null:{state:'active',maxConcurrency:1}});
 });
 it('preserves the configuration when pausing a running schedule',async()=>{
  const execute=vi.fn(async()=>({})),service={read:async()=>({revision:8}),execute},changed=vi.fn(async()=>{});

@@ -30,8 +30,9 @@ function operationGroupView(ui:KanbanPresentation,view:KanbanItemOperations,grou
     if(!presentation)return `<section data-operation-group="${escapeAttr(group.map(row=>row.id).join(','))}"><ol class="kanban__operations">${group.map(op=>operationCard(ui,view,op,url)).join('')}</ol></section>`;
     const active=group.find(row=>row.progress)||group.find(row=>['running','unknown','cancelling','failed'].includes(row.state));
     const current=active??group.find(row=>!['succeeded','skipped'].includes(row.state))??group.at(-1)!;
-    const operation={...current,label:presentation.label,runLabel:current.runLabel??current.label};
-    const phase=group.length>1?current.label:undefined;
+    const label=current.group?.label??presentation.label;
+    const operation={...current,label,runLabel:current.runLabel??current.label};
+    const phase=group.length>1&&current.label!==label?current.label:undefined;
     return `<section data-operation-group="${escapeAttr(group.map(row=>row.id).join(','))}"><ol class="kanban__operations" start="${index+1}">${operationCard(ui,view,operation,url,phase)}</ol></section>`;
 }
 
@@ -66,8 +67,9 @@ function operationCard(ui: KanbanPresentation, view: KanbanItemOperations, opera
         operation.waiver?ui.text(operation.waiver.cause==='direct'?'operationSkipDirect':'operationSkipDependency')+' · '+operation.waiver.reason:undefined,operation.summary].filter(Boolean).join('\n');
     const action=operation.hideRun||automatic||operation.recovery?`<div class="kanban__operation-launch"><span class="kanban__operation-action-placeholder"></span><strong tabindex="0" role="button" data-context-help="${escapeAttr(tooltip)}" title="${escapeAttr(tooltip)}">${escapeHTML(operation.label)}</strong></div>`:operationLaunch(ui,view,operation,tooltip);
     return `<li class="kanban__operation-row" data-operation-id="${escapeAttr(operation.id)}"><div class="kanban__operation-line">${operationIndicator(ui,operation,tooltip)}${action}${operation.sessionId?operationSession(ui,operation.sessionId,url,!!operation.recovery):''}${operationTools(ui,operation)}</div>
-        ${operation.code?`<p${historical?'':' role="alert"'}>${historical?escapeHTML(ui.text('operationPreviousFailure'))+' · ':''}${escapeHTML(reason.endsWith('errors.'+operation.code)?operation.code:reason)}</p>`:''}
-        ${operation.state==='failed'&&operation.summary?`<p class="kanban__operation-diagnostic">${escapeHTML(operation.summary)}</p>`:''}
+        ${operation.code?`<p data-operation-failure${historical?'':' role="alert"'}>${historical?escapeHTML(ui.text('operationPreviousFailure'))+' · ':''}${escapeHTML(reason.endsWith('errors.'+operation.code)?operation.code:reason)}</p>`:''}
+        ${operation.state==='failed'&&operation.summary?`<p class="kanban__operation-diagnostic" data-operation-diagnostic>${escapeHTML(operation.summary)}</p>`:''}
+        ${operation.inspectWorkResources?`<div class="kanban__actions"><button type="button" data-action="inspect-work-resources" data-reveal-resources>${escapeHTML(ui.text('inspectWorkResources'))}</button></div>`:''}
         ${operation.progress?`<span class="kanban__operation-progress kanban__operation-announcement" role="status" aria-live="polite" data-operation-progress="${escapeAttr(operation.progress.stage)}" title="${escapeAttr(tooltip)}">${escapeHTML(operation.progress.label)}</span>`:''}
         ${operation.recovery?operationRecovery(ui,view,operation):''}${configuration(ui,view,operation)}${skipForm(ui,view,operation)}${cancelForm(ui,view,operation)}</li>`;
 }
@@ -77,8 +79,9 @@ function operationIndicator(ui:KanbanPresentation,operation:KanbanItemOperation,
 }
 function operationLaunch(ui:KanbanPresentation,view:KanbanItemOperations,operation:KanbanItemOperation,tooltip:string):string {
     const label=operation.runLabel??operation.label;
+    const action=operation.inspectWorkResources?escapeHTML(label):ui.icons.run??ui.icons.more;
     return `<form class="kanban__operation-form" data-form="item-operation" data-operation="${escapeAttr(operation.runAction??operation.id)}" data-revision="${escapeAttr(view.revision)}"${view.pluginId?` data-plugin-id="${escapeAttr(view.pluginId)}"`:''}>
-        <div class="kanban__operation-launch"><button type="submit" class="kanban__icon-button" title="${escapeAttr(label+' · '+tooltip)}" aria-label="${escapeAttr(label)}"${operation.enabled?'':' disabled'}>${ui.icons.run??ui.icons.more}</button><strong tabindex="0" role="button" data-context-help="${escapeAttr(tooltip)}" title="${escapeAttr(tooltip)}">${escapeHTML(operation.label)}</strong></div>
+        <div class="kanban__operation-launch"><button type="submit"${operation.inspectWorkResources?'':' class="kanban__icon-button"'} title="${escapeAttr(label+' · '+tooltip)}" aria-label="${escapeAttr(label)}"${operation.enabled?'':' disabled'}>${action}</button><strong tabindex="0" role="button" data-context-help="${escapeAttr(tooltip)}" title="${escapeAttr(tooltip)}">${escapeHTML(operation.label)}</strong></div>
         ${operation.fields?.length||operation.followUp||operation.confirmation?`<div class="kanban__operation-inputs"${operation.enabled?'':' hidden'}>${choices(ui,operation)}${operation.followUp?`<label><input type="checkbox" name="follow-up" value="${escapeAttr(operation.followUp.action)}">${escapeHTML(operation.followUp.label)} · ${escapeHTML(operation.followUp.confirmation)}</label>`:''}${operation.confirmation?`<label><input type="checkbox" name="confirmed" required>${escapeHTML(operation.confirmation)}</label>`:''}</div>`:''}</form>`;
 }
 function operationTools(ui:KanbanPresentation,operation:KanbanItemOperation):string {
@@ -93,7 +96,7 @@ function operationRecovery(ui:KanbanPresentation,view:KanbanItemOperations,opera
     return `<section data-operation-recovery><p>${escapeHTML(recovery.reason)}</p>
         <form data-form="item-operation-reconcile" data-operation="${escapeAttr(operation.id)}" data-run-id="${escapeAttr(recovery.runId)}" data-revision="${escapeAttr(view.revision)}"${view.pluginId?` data-plugin-id="${escapeAttr(view.pluginId)}"`:''}>
         <button type="submit">${escapeHTML(recovery.label)}</button></form>
-        <button type="button" data-action="copy-resource" data-copy="${escapeAttr(recovery.prompt)}">${escapeHTML(ui.text('operationRecoveryCopy'))}</button></section>`;
+        ${recovery.prompt?'<button type="button" data-action="copy-resource" data-copy="'+escapeAttr(recovery.prompt)+'">'+escapeHTML(ui.text('operationRecoveryCopy'))+'</button>':''}</section>`;
 }
 function operationSession(ui:KanbanPresentation,id:string,url?: (id:string)=>string,recovery=false):string {
     return `<span data-operation-session title="${escapeAttr(ui.text(recovery?'operationRecoverySession':'operationSessionLink'))}">${sessionLink(ui,id,ui.text('enterSession'),url?.(id))}</span>`;

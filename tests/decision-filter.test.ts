@@ -41,7 +41,13 @@ it('loads only the selected recurring round operation receipts',async()=>{
  expect(page).toHaveBeenLastCalledWith('b','shared',{limit:20,cursor:'next-page'});
  f.editor.querySelector<HTMLButtonElement>('[data-action=recurrence-previous]')!.click();await vi.waitFor(()=>expect(f.editor.querySelector('[data-progress-item=two]')).not.toBeNull());
 });
-async function filter(f:Awaited<ReturnType<typeof fixture>>,id?:string){const select=f.editor.querySelector<HTMLSelectElement>('[data-record-resource]')!;select.value=id?JSON.stringify(reference(id)):'';select.dispatchEvent(new Event('change',{bubbles:true}));await idle(f.editor);}
+async function applyFilter(root:HTMLElement,action:string,values:string[]=[]){
+ const button=root.querySelector<HTMLButtonElement>(`[data-action=decision-filter-${action}]`)!;
+ const details=button.closest('details');
+ if(details){details.open=true;for(const input of details.querySelectorAll<HTMLInputElement>('input'))input.checked=values.includes(input.value);}
+ button.click();await idle(root);
+}
+async function filter(f:Awaited<ReturnType<typeof fixture>>,...ids:string[]){await applyFilter(f.editor,'projects',ids.map(id=>JSON.stringify(reference(id))));}
 it('keeps decision attention counts across tabs and filters exactly the visibly marked records',async()=>{
  const f=await fixture();
  for(const id of ['shared','only-one','only-two'])await f.service.execute('b',{operationId:'confirm-'+id,expectedRevision:(await f.service.read('b')).revision,command:{type:'review-record',recordId:id,accept:true}});
@@ -51,13 +57,17 @@ it('keeps decision attention counts across tabs and filters exactly the visibly 
  expect(badge().textContent).toBe('2');expect(f.editor.querySelectorAll('[data-decision-attention]')).toHaveLength(2);
  for(const context of ['board','log']){f.editor.querySelector<HTMLButtonElement>('[data-context='+context+']')!.click();await idle(f.editor);expect(badge().hidden).toBe(false);expect(badge().textContent).toBe('2');}
  expect(reports).toHaveBeenCalledOnce();badge().click();await idle(f.editor);
+ expect(f.editor.querySelectorAll('[data-decision-row]')).toHaveLength(5);
+ await applyFilter(f.editor,'states',['attention']);
  expect(f.editor.querySelectorAll('[data-decision-row]')).toHaveLength(2);expect(f.editor.querySelectorAll('[data-decision-attention]')).toHaveLength(2);
- f.editor.querySelector<HTMLButtonElement>('[data-action=decision-attention-filter]')!.click();await idle(f.editor);
+ await applyFilter(f.editor,'states',['attention','waiting']);
+ expect(f.editor.querySelectorAll('[data-decision-row]')).toHaveLength(5);
+ await applyFilter(f.editor,'states');
  expect(f.editor.querySelectorAll('[data-decision-row]')).toHaveLength(5);
 });
 it('changes the complete decision order, retains project filtering and restores the browser preference',async()=>{
  const f=await fixture();
- expect(f.editor.querySelector('th:first-child')?.getAttribute('aria-sort')).toBe('ascending');
+ expect(f.editor.querySelector('th:nth-child(7)')?.getAttribute('aria-sort')).toBe('descending');
  f.editor.querySelector<HTMLButtonElement>('[data-sort=created-desc]')!.click();await idle(f.editor);f.editor.querySelector<HTMLButtonElement>('[data-sort=created-asc]')!.click();await idle(f.editor);
  expect(f.editor.querySelector('[data-record]')?.getAttribute('data-record')).toBe('shared');
  await filter(f,'two');expect(f.editor.querySelector('th:nth-child(6)')?.getAttribute('aria-sort')).toBe('ascending');
@@ -92,7 +102,7 @@ it('sorts overall progress in both directions without changing attention filteri
 it('keeps sorting usable when preference storage is unavailable',async()=>{
  vi.spyOn(preferences,'getItem').mockImplementation(()=>{throw new DOMException('PRIVATE_DETAIL','SecurityError');});
  vi.spyOn(preferences,'setItem').mockImplementation(()=>{throw new DOMException('PRIVATE_DETAIL','SecurityError');});
- const f=await fixture();expect(f.editor.querySelector('th:first-child')?.getAttribute('aria-sort')).toBe('ascending');
+ const f=await fixture();expect(f.editor.querySelector('th:nth-child(7)')?.getAttribute('aria-sort')).toBe('descending');
  f.editor.querySelector<HTMLButtonElement>('[data-sort=created-desc]')!.click();await idle(f.editor);f.editor.querySelector<HTMLButtonElement>('[data-sort=created-asc]')!.click();await idle(f.editor);
  expect(f.editor.querySelector('[data-record]')?.getAttribute('data-record')).toBe('shared');
  expect(f.editor.textContent).not.toContain('PRIVATE_DETAIL');expect(f.editor.querySelector('[data-error]')?.textContent).toBe('');
@@ -100,7 +110,7 @@ it('keeps sorting usable when preference storage is unavailable',async()=>{
 it('filters the complete decision list and prefills a new conversation without changing saved ownership',async()=>{
  const f=await fixture();expect(f.editor.querySelectorAll('[data-record]')).toHaveLength(3);
  await filter(f,'two');expect(f.editor.querySelectorAll('[data-record]')).toHaveLength(2);expect(f.editor.querySelector('tbody td:nth-child(2)')?.textContent).toContain('two');expect(f.editor.textContent).not.toContain('secondary-role');expect(f.editor.textContent).not.toContain('primary-role');
- expect(f.view.getActiveResourceId()).toBe(decisionListPath('b',reference('two')));expect(f.records).toHaveBeenLastCalledWith('b',expect.objectContaining({resource:reference('two')}));
+ expect(f.view.getActiveResourceId()).toBe(decisionListPath('b'));expect(f.records).toHaveBeenLastCalledWith('b',expect.objectContaining({resources:[reference('two')]}));
  expect(f.catalog).toHaveBeenCalledOnce();
  f.editor.querySelector<HTMLButtonElement>('[data-action=new-decision]')!.click();await idle(f.editor);await vi.waitFor(()=>expect(f.editor.querySelector('[name=primaryResource]')).not.toBeNull());
  expect(JSON.parse(f.editor.querySelector<HTMLSelectElement>('[name=primaryResource]')!.value)).toEqual(reference('two'));expect(f.start).not.toHaveBeenCalled();
@@ -109,6 +119,32 @@ it('filters the complete decision list and prefills a new conversation without c
  expect((await f.service.records('b')).total).toBe(3);
  await filter(f);expect(f.editor.querySelectorAll('[data-record]')).toHaveLength(3);
 });
+it('combines selected projects and statuses before showing the page',async()=>{
+ const f=await fixture();
+ for(const [id,accept] of [['only-one',true],['only-two',false]] as const)
+  await f.service.execute('b',{operationId:'review-'+id,expectedRevision:(await f.service.read('b')).revision,command:{type:'review-record',recordId:id,accept}});
+ await filter(f,'one','two');
+ expect(f.editor.querySelectorAll('[data-record]')).toHaveLength(3);
+ await applyFilter(f.editor,'states',['waiting','rejected']);
+ expect([...f.editor.querySelectorAll('[data-record]')].map(row=>row.getAttribute('data-record'))).toEqual(['only-two','only-one']);
+ await filter(f,'one');
+ expect(f.editor.querySelectorAll('[data-record]')).toHaveLength(1);
+ expect(f.editor.querySelector('[data-record=only-one]')).not.toBeNull();
+});
+it('submits title search with the selected projects and clears it from the same search form',async()=>{
+ const f=await fixture();await filter(f,'one');
+ const search=async (value:string)=>{
+  const form=f.editor.querySelector<HTMLFormElement>('[data-form=decision-search]')!;
+  form.querySelector<HTMLInputElement>('input[type=search]')!.value=value;
+  form.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+  await idle(f.editor);
+ };
+ await search('  SHARED ');
+ expect([...f.editor.querySelectorAll('[data-record]')].map(row=>row.getAttribute('data-record'))).toEqual(['shared']);
+ expect(f.editor.querySelector('.kanban__filter-checklist input:checked')).not.toBeNull();
+ await search('');
+ expect(f.editor.querySelectorAll('[data-record]')).toHaveLength(2);
+});
 it('opens a project shortcut directly for one board and retains its scope through board choice for multiple boards',async()=>{
  const one=await fixture(decisionListPath('',reference('two')));expect(one.view.getActiveResourceId()).toBe(decisionListPath('b',reference('two')));expect(one.editor.querySelectorAll('[data-record]')).toHaveLength(2);
  const many=await fixture(decisionListPath('',reference('two')),true);expect(many.view.getActiveResourceId()).toBe(decisionListPath('',reference('two')));expect(many.records).not.toHaveBeenCalled();
@@ -116,14 +152,14 @@ it('opens a project shortcut directly for one board and retains its scope throug
 });
 it('retains the previous filter and list after a query fails and provides a successful retry',async()=>{
  const f=await fixture();await filter(f,'one');f.records.mockRejectedValueOnce(Object.assign(Error('PRIVATE_BODY'),{code:'ECONFLICT'}));await filter(f,'two');
- expect(f.view.getActiveResourceId()).toBe(decisionListPath('b',reference('one')));expect(f.editor.querySelector<HTMLSelectElement>('[data-record-resource]')!.value).toBe(JSON.stringify(reference('one')));expect(f.editor.textContent).not.toContain('PRIVATE_BODY');
- await filter(f,'two');expect(f.view.getActiveResourceId()).toBe(decisionListPath('b',reference('two')));
+ expect(f.view.getActiveResourceId()).toBe(decisionListPath('b'));expect(f.editor.querySelector<HTMLInputElement>('.kanban__filter-checklist input:checked')!.value).toBe(JSON.stringify(reference('one')));expect(f.editor.textContent).not.toContain('PRIVATE_BODY');
+ await filter(f,'two');expect(f.editor.querySelector<HTMLInputElement>('.kanban__filter-checklist input:checked')!.value).toBe(JSON.stringify(reference('two')));
 });
 it('keeps decisions visible when the resource catalog fails and retries without losing the selected project',async()=>{
  const f=await fixture(decisionListPath('b',reference('two')));f.catalog.mockRejectedValueOnce(Object.assign(Error('PRIVATE_METADATA'),{code:'EIO'}));
  f.editor.querySelector<HTMLButtonElement>('[data-titlebar-action][data-action=refresh]')!.click();await idle(f.editor);
- expect(f.editor.querySelectorAll('[data-record]')).toHaveLength(2);expect(f.editor.querySelector<HTMLSelectElement>('[data-record-resource]')!.disabled).toBe(true);expect(f.editor.textContent).not.toContain('PRIVATE_METADATA');
- f.editor.querySelector<HTMLButtonElement>('.kanban__project-filter [data-action=refresh]')!.click();await idle(f.editor);expect(f.editor.querySelector<HTMLSelectElement>('[data-record-resource]')!.disabled).toBe(false);
+ expect(f.editor.querySelectorAll('[data-record]')).toHaveLength(2);expect(f.editor.querySelector('[data-action=decision-filter-projects]')).toBeNull();expect(f.editor.textContent).not.toContain('PRIVATE_METADATA');
+ f.editor.querySelector<HTMLButtonElement>('.kanban__decision-filters [data-action=refresh]')!.click();await idle(f.editor);expect(f.editor.querySelector('[data-action=decision-filter-projects]')).not.toBeNull();
  expect(f.view.getActiveResourceId()).toBe(decisionListPath('b',reference('two')));
 });
 
@@ -147,8 +183,21 @@ it('opens a failed coordination task directly and retries planning on that same 
  await execute({type:'link-record',recordId:'shared',itemId:'coord'});await f.view.openResource('/board/b/@decision');
  expect(f.editor.textContent).toContain('decisionTable.state.failed');f.editor.querySelector<HTMLButtonElement>('[data-action=open-decision-task][data-progress-item=coord]')!.click();await idle(f.editor);
  expect(f.editor.querySelector('[data-panel]')?.textContent).toContain('Coordination');expect(f.editor.querySelector('[data-action=retry-analysis]')).not.toBeNull();
- const before=(await f.service.read('b')).items.length;f.editor.querySelector<HTMLButtonElement>('[data-action=retry-analysis]')!.click();await idle(f.editor);
+ const before=(await f.service.read('b')).items.length;
+ const submit=f.service.execute.bind(f.service),write=vi.spyOn(f.service,'execute');
+ let release!:()=>void;
+ write.mockImplementationOnce(async(board,request)=>{await new Promise<void>(resolve=>{release=resolve;});return submit(board,request);});
+ const button=()=>f.editor.querySelector<HTMLButtonElement>('[data-action=retry-analysis]');
+ button()!.click();
+ expect(button()?.disabled).toBe(true);expect(button()?.textContent).toBe('planningRetrySubmitting');
+ button()!.click();expect(write).toHaveBeenCalledTimes(1);
+ release();await idle(f.editor);
+ expect(button()?.disabled).toBe(true);expect(button()?.textContent).toBe('planningRetryRunning');
  const item=(await f.service.item('b','coord')).item;expect(item.analysis).toBeUndefined();expect(item.launch?.analysisEpoch).toBeDefined();expect((await f.service.read('b')).items.length).toBe(before);
+ await execute({type:'report-analysis',itemId:'coord',operationId:'failed-again',status:{itemId:'coord',state:'failed',code:'GIT_RELATIVE_WORKTREES_UNSUPPORTED'}});
+ f.view.invalidateFromEvents();
+ await vi.waitFor(()=>expect(button()?.disabled).toBe(false));
+ expect(button()?.textContent).toBe('retryCoordinationPlanning');
 });
 
 it('keeps unconfirmed Sessions as resumable decision drafts without showing them as failures',async()=>{
@@ -179,7 +228,8 @@ it('hides archived decisions by default and retains detail access through the ar
  for(const type of ['request-record-cancellation','cancel-record','archive-record'] as const)await f.service.execute('b',{operationId:'archive-'+ ++serial,expectedRevision:(await f.service.read('b')).revision,command:{type,recordId:'only-one'}});
  await f.view.openResource('/board/b/@decision');expect(f.editor.querySelector('[data-record=only-one]')).toBeNull();
  expect(f.records).toHaveBeenLastCalledWith('b',expect.objectContaining({includeArchived:false,limit:200}));
- const view=f.editor.querySelector<HTMLSelectElement>('[data-decision-archive-view]')!;view.value='archived';view.dispatchEvent(new Event('change',{bubbles:true}));await idle(f.editor);
+ await applyFilter(f.editor,'states',['include-archived']);
+ expect(f.editor.querySelectorAll('[data-record]')).toHaveLength(3);
  const row=f.editor.querySelector('[data-decision-state=cancelled]')!;
  expect(row.querySelector('[data-record=only-one]')).not.toBeNull();expect(row.textContent).toContain('decisionTable.state.archived');
  expect(f.records).toHaveBeenLastCalledWith('b',expect.objectContaining({includeArchived:true,limit:200}));
@@ -283,9 +333,11 @@ it('offers retaining an unavailable discussion without cancelling an item or cha
  expect(f.editor.querySelector('[data-conversation-id=orphan] [data-decision-attention]')).not.toBeNull();
 });
 
-it('defaults to ascending identifiers and toggles the title column while preserving project filters and the chosen preference',async()=>{
+it('defaults to latest activity and toggles the title column while preserving project filters and the chosen preference',async()=>{
  const f=await fixture(),order=()=>[...f.editor.querySelectorAll('[data-record]')].map(row=>row.getAttribute('data-record'));
- expect(f.editor.querySelector('th:first-child')?.getAttribute('aria-sort')).toBe('ascending');expect(order()).toEqual(['shared','only-two','only-one']);
+ expect(f.editor.querySelector('th:nth-child(7)')?.getAttribute('aria-sort')).toBe('descending');expect(order()).toEqual(['only-one','only-two','shared']);
+ f.editor.querySelector<HTMLButtonElement>('[data-sort=title-asc]')!.click();await idle(f.editor);
+ expect(order()).toEqual(['shared','only-two','only-one']);
  f.editor.querySelector<HTMLButtonElement>('[data-sort=title-desc]')!.click();await idle(f.editor);
  expect(order()).toEqual(['only-one','only-two','shared']);expect(f.editor.querySelector('th:first-child')?.getAttribute('aria-sort')).toBe('descending');
  await filter(f,'two');expect(order()).toEqual(['only-two','shared']);
@@ -297,8 +349,58 @@ it('defaults to ascending identifiers and toggles the title column while preserv
 it('keeps conversations without a formal decision ID above numbered records for both title directions',async()=>{
  const f=await fixture();Object.assign(f.service,{recordConversations:async()=>[{id:'internal-draft',boardId:'b',title:'Zulu unfinished discussion',state:'draft',resourceId:'/native/draft',createdAt:1}]});
  await f.view.openResource('/board/b/@decision');
+ f.editor.querySelector<HTMLButtonElement>('[data-sort=title-asc]')!.click();await idle(f.editor);
  expect(f.editor.querySelector('tbody tr')?.getAttribute('data-conversation-id')).toBe('internal-draft');
  f.editor.querySelector<HTMLButtonElement>('[data-sort=title-desc]')!.click();await idle(f.editor);
  expect(f.editor.querySelector('tbody tr')?.getAttribute('data-conversation-id')).toBe('internal-draft');
  expect([...f.editor.querySelectorAll('[data-record]')].map(row=>row.getAttribute('data-record'))).toEqual(['only-one','only-two','shared']);
+});
+
+
+it('refreshes a rejected stale retry and shows the other window’s planning attempt',async()=>{
+ const f=await fixture();
+ let serial=0;
+ const command=async(value:Parameters<typeof f.service.execute>[1]['command'])=>f.service.execute('b',{operationId:'retry-race-'+ ++serial,expectedRevision:(await f.service.read('b')).revision,command:value});
+ await command({type:'create-item',item:{id:'coord',title:'Coordination',responsibility:'Plan',acceptance:'Checked',purpose:'planning'},planning:{kind:'coordination',priority:2,dependencies:[],references:[]}});
+ await command({type:'report-analysis',itemId:'coord',operationId:'failure',status:{itemId:'coord',state:'failed'}});
+ await f.view.openResource('/board/b/coord');
+ await command({type:'retry-analysis',itemId:'coord',retryId:'other-window'});
+ const submit=vi.spyOn(f.service,'execute');
+ f.editor.querySelector<HTMLButtonElement>('[data-action=retry-analysis]')!.click();
+ await idle(f.editor);
+ expect(submit).toHaveBeenCalledTimes(1);
+ const button=f.editor.querySelector<HTMLButtonElement>('[data-action=retry-analysis]');
+ expect(button?.disabled).toBe(true);
+ expect(button?.textContent).toBe('planningRetryRunning');
+ expect(f.editor.querySelector('[data-panel-error]')?.textContent).toBe('');
+ expect((await f.service.item('b','coord')).item.launch?.analysisEpoch).toBe('other-window');
+});
+
+it('checks a lost retry receipt and only reads status when the wait reaches thirty seconds',async()=>{
+ const f=await fixture();let serial=0;
+ const command=async(value:Parameters<typeof f.service.execute>[1]['command'])=>f.service.execute('b',{operationId:'retry-receipt-'+ ++serial,expectedRevision:(await f.service.read('b')).revision,command:value});
+ await command({type:'create-item',item:{id:'coord',title:'Coordination',responsibility:'Plan',acceptance:'Checked',purpose:'planning'},planning:{kind:'coordination',priority:2,dependencies:[],references:[]}});
+ await command({type:'report-analysis',itemId:'coord',operationId:'failure',status:{itemId:'coord',state:'failed'}});
+ await f.view.openResource('/board/b/coord');
+ const submit=f.service.execute.bind(f.service),write=vi.spyOn(f.service,'execute');
+ write.mockImplementationOnce(async(board,request)=>{
+  await submit(board,request);
+  throw Object.assign(new Error('Response lost'),{code:'ETIMEOUT',outcome:'unknown'});
+ });
+ const retry=()=>f.editor.querySelector<HTMLButtonElement>('[data-action=retry-analysis]');
+ const refresh=()=>f.editor.querySelector<HTMLButtonElement>('[data-action=refresh-planning-retry]');
+ vi.useFakeTimers({toFake:['Date','setTimeout','clearTimeout']});
+ try {
+  retry()!.click();await idle(f.editor);
+  expect(retry()?.textContent).toBe('planningRetryUnknown');
+  refresh()!.click();await idle(f.editor);
+  expect(retry()?.textContent).toBe('planningRetryRunning');
+  expect(refresh()).toBeNull();
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(retry()?.disabled).toBe(true);
+  expect(f.editor.querySelector('[data-planning-retry] [role=status]')?.textContent).toBe('planningRetryWaiting');
+  refresh()!.click();await idle(f.editor);
+  expect(write).toHaveBeenCalledTimes(1);
+  expect(retry()?.disabled).toBe(true);
+ }finally{vi.useRealTimers();}
 });

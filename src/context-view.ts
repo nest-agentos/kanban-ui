@@ -9,22 +9,27 @@ import {DEFAULT_DECISION_SORT,type DecisionSort} from './decision-sort';
 import type {DecisionTablePage} from './decision-table-data';
 import {menuButton} from './references';
 import {resourceSummary} from './decision-resources';
-import {decisionResourceFilter} from './decision-navigation';
+import {decisionFiltersView} from './decision-filters';
 import {decisionFailure} from './decision-conversations';
 import {sessionLink,sessionIconLink} from './session-links';
-import {kanbanVerificationMode} from '@nestos/kanban/contracts';
+import {DECISION_SEARCH_LIMIT,kanbanVerificationMode} from '@nestos/kanban/contracts';
 import {decisionActions} from './decision-actions';
 import type {KanbanPresentation} from './ports';
 import {panelHeader} from './panel-header';
 import {kanbanReference} from '@nestos/kanban/contracts';
 import {suggestionField, selectedItems} from './suggestion-field';
 import {escapeHTML, escapeAttr} from './html';
-import type {KanbanBoardSummary, KanbanItem, KanbanProjectRecord, KanbanRecordPage, KanbanSourceRef} from '@nestos/kanban/contracts';
-import {button, field, textarea, contextTabs, boardHeader} from './view';
-export function recordsView(ui: KanbanPresentation, page: KanbanRecordPage, kind: KanbanProjectRecord['kind'], hasPrevious: boolean, board?: KanbanBoardSummary,resources=false,filter?:{resources:import('@nestos/kanban/contracts').KanbanRecordResource[]|undefined;selected?:import('@nestos/kanban/contracts').KanbanExternalReference},sort:DecisionSort=DEFAULT_DECISION_SORT,attentionOnly=false): string {
+import type {KanbanBoardSummary, KanbanItem, KanbanProjectRecord, KanbanRecordPage, KanbanSourceRef, KanbanDecisionFilters, KanbanRecordResource} from '@nestos/kanban/contracts';
+import {button, field, textarea, contextTabs, boardHeader, filterBar} from './view';
+export function recordsView(ui: KanbanPresentation, page: KanbanRecordPage, kind: KanbanProjectRecord['kind'], hasPrevious: boolean, board?: KanbanBoardSummary,resources=false,catalog?:{resources:KanbanRecordResource[]|undefined},sort:DecisionSort=DEFAULT_DECISION_SORT,filters:KanbanDecisionFilters={}): string {
     return `${board ? boardHeader(ui, board, kind) : `<header class="kanban__toolbar"><h2>${escapeHTML(ui.text(kind))}</h2></header>`}
-        ${contextTabs(ui,kind,board?.attention,resources)}${kind==='decision'?`<div class="kanban__decision-filters">${decisionArchiveToolbar(ui,(page as DecisionTablePage).archiveView)}${filter?decisionResourceFilter(ui,filter.resources,filter.selected):''}<button type="button" data-action="decision-attention-filter" aria-pressed="${attentionOnly}">${escapeHTML(ui.text(attentionOnly?'showAllDecisions':'onlyAttentionDecisions'))}</button></div>${decisionTable(ui,page as DecisionTablePage,board,filter?.selected,undefined,filter?.resources,sort)}`:`<p>${escapeHTML(ui.text('recordHelp'))}</p><div class="kanban__record-list" tabindex="0" aria-label="${escapeAttr(ui.text(kind))}">${recordLinks(ui,page,board)}${!page.total?`<p>${escapeHTML(ui.text('emptyRecords'))}</p>`:''}</div>`}
+        ${contextTabs(ui,kind,board?.attention,resources)}${kind==='decision'?`${decisionToolbar(ui,(page as DecisionTablePage).archiveView,filters,catalog)}${decisionTable(ui,page as DecisionTablePage,board,undefined,undefined,catalog?.resources,sort)}`:`<p>${escapeHTML(ui.text('recordHelp'))}</p><div class="kanban__record-list" tabindex="0" aria-label="${escapeAttr(ui.text(kind))}">${recordLinks(ui,page,board)}${!page.total?`<p>${escapeHTML(ui.text('emptyRecords'))}</p>`:''}</div>`}
         <footer class="kanban__toolbar">${hasPrevious ? button(ui, 'records-first', 'first') : ''}${page.nextCursor ? button(ui, 'records-next', 'next') : ''}</footer>`;
+}
+function decisionToolbar(ui:KanbanPresentation,archive:Parameters<typeof decisionArchiveToolbar>[1],filters:KanbanDecisionFilters,catalog?:{resources:KanbanRecordResource[]|undefined}):string {
+    const {actions,results}=decisionArchiveToolbar(ui,archive);
+    return filterBar(ui,{form:'decision-search',label:'decisionFilters.search',submit:'decisionFilters.submitSearch',search:filters.search,maxLength:DECISION_SEARCH_LIMIT,
+        extraClass:'kanban__decision-filters',extras:decisionFiltersView(ui,filters,catalog?.resources,!!catalog)+actions})+results;
 }
 function executionRun(ui:KanbanPresentation,board:KanbanBoardSummary,run:import('@nestos/kanban/contracts').KanbanRecordExecution):string {
     if(run.code==='DECISION_DEPENDENCY_WAITING')return `<p role="status">${escapeHTML(ui.text('errors.DECISION_DEPENDENCY_WAITING'))}</p>`;
@@ -44,12 +49,12 @@ export function logForm(ui: KanbanPresentation, board: KanbanBoardSummary, itemI
         <input type="hidden" name="kind" value="log">${field(ui, 'title', 'name')}${textarea(ui, 'content', 'content')}
         ${itemChoices(board, itemId)}<details><summary>${escapeHTML(ui.text('sources'))}</summary>${suggestionField({name: 'sourceSession', label: 'sourceSession', kind: 'session', manual: true})}${field(ui, 'sourceMessage', 'sourceMessage', '', false)}${field(ui, 'sourceRevision', 'sourceRevision', '', false)}</details><button>${escapeHTML(ui.text('save'))}</button></form>`;
 }
-export function recordDetail(ui: KanbanPresentation, record: KanbanProjectRecord, board: KanbanBoardSummary, executions?: import('@nestos/kanban/contracts').KanbanRecordExecution[], controls = false, resourceCatalog?:readonly import('@nestos/kanban/contracts').KanbanRecordResource[],sessionUrl?:(id:string)=>string,history?:{previous:boolean;next:boolean;activeIds:string[]}): string {
+export function recordDetail(ui: KanbanPresentation, record: KanbanProjectRecord, board: KanbanBoardSummary, executions?: import('@nestos/kanban/contracts').KanbanRecordExecution[], controls = false, resourceCatalog?:readonly import('@nestos/kanban/contracts').KanbanRecordResource[],sessionUrl?:(id:string)=>string,modules?:readonly import('@nestos/kanban/contracts').KanbanDecisionModule[],history?:{previous:boolean;next:boolean;activeIds:string[]}): string {
     const priorityMenu=record.kind==='decision'&&record.deletedAt===undefined&&record.archivedAt===undefined?menuButton(ui,'record-priority','priority',ui.icons.edit):'';
     const menu=priorityMenu+(controls&&record.kind==='decision'&&record.deletedAt===undefined?`${menuButton(ui,'record-control-archive','archiveDecision',ui.icons.archive)}${menuButton(ui,'record-control-delete','deleteRecord',ui.icons.delete)}`:'');
     return `${panelHeader(ui, record.title, board, record,menu,entityTime(ui,record.createdAt,record.updatedAt)+(record.discussionSessionId?sessionIconLink(ui,record.discussionSessionId,ui.text('enterDecisionSession'),sessionUrl?.(record.discussionSessionId)):''))}${record.archivedAt!==undefined?`<p>${escapeHTML(ui.text('archive'))}</p>`:''}${record.deletedAt !== undefined ? `<p>${escapeHTML(ui.text('deletedHistory'))}</p>` : ''}
         ${record.kind==='decision'&&record.deletedAt===undefined&&record.archivedAt===undefined?recordPriorityForm(ui,record):''}<p>${escapeHTML(ui.text(record.archivedAt!==undefined?'archive':record.status))} · ${escapeHTML(ui.text(record.origin))}</p>${record.activity ? '' : `<small>${escapeHTML(ui.text('recordId'))}: ${escapeHTML(record.id)}</small>`}<p>${escapeHTML(ui.text('author'))}: ${escapeHTML(record.author.id)} · ${escapeHTML(formatDateTime(new Date(record.createdAt)))}</p>
-        ${dependencyLinks(ui,record)}${resourceSummary(ui,record.externalRefs,resourceCatalog)}${decisionEntry(ui,record,board,executions??[],sessionUrl)}${record.kind==='decision'?recordFailures(ui,record,board,executions??[])+'<section data-decision-reports></section>':''}${record.kind==='decision'?decisionOptionsSummary(ui,record):''}${record.completion==='automatic'?`<p class="kanban__automatic-badge">${escapeHTML(ui.text('automaticCompletion'))}</p>`:''}${decisionActions(ui,record,executions??[],controls)}${record.status === 'draft' && record.archivedAt===undefined && !record.discussionSessionId ? `<div class="kanban__actions" data-detail-actions>${button(ui, 'confirm-record', 'confirmRecord')}${button(ui, 'reject-record', 'rejectRecord')}</div>` : ''}${record.kind==='decision'?`<details data-decision-sessions><summary>${escapeHTML(ui.text('relatedSessions'))}</summary><section data-record-sessions></section></details>`:''}<section data-reference-links></section><section class="kanban__prose"><h4>${escapeHTML(ui.text('content'))}</h4><p>${escapeHTML(record.content)}</p>${record.rationale ? `<h4>${escapeHTML(ui.text('rationale'))}</h4><p>${escapeHTML(record.rationale)}</p>` : ''}</section>
+        ${dependencyLinks(ui,record)}${decisionModuleSummary(ui,record,modules)}${resourceSummary(ui,record.externalRefs,resourceCatalog)}${decisionEntry(ui,record,board,executions??[],sessionUrl)}${record.kind==='decision'?recordFailures(ui,record,board,executions??[])+'<section data-decision-reports></section>':''}${record.kind==='decision'?decisionOptionsSummary(ui,record):''}${record.completion==='automatic'?`<p class="kanban__automatic-badge">${escapeHTML(ui.text('automaticCompletion'))}</p>`:''}${decisionActions(ui,record,executions??[],controls)}${record.status === 'draft' && record.archivedAt===undefined && !record.discussionSessionId ? `<div class="kanban__actions" data-detail-actions>${button(ui, 'confirm-record', 'confirmRecord')}${button(ui, 'reject-record', 'rejectRecord')}</div>` : ''}${record.kind==='decision'?`<details data-decision-sessions><summary>${escapeHTML(ui.text('relatedSessions'))}</summary><section data-record-sessions></section></details>`:''}<section data-reference-links></section><section class="kanban__prose"><h4>${escapeHTML(ui.text('content'))}</h4><p>${escapeHTML(record.content)}</p>${record.rationale ? `<h4>${escapeHTML(ui.text('rationale'))}</h4><p>${escapeHTML(record.rationale)}</p>` : ''}</section>
 
 
         ${record.kind==='decision'&&record.deletedAt===undefined?recurrenceView(ui,record):''}
@@ -59,6 +64,13 @@ export function recordDetail(ui: KanbanPresentation, record: KanbanProjectRecord
         <h4>${escapeHTML(ui.text('itemIds'))}</h4>${record.itemIds.map(id => `<button type="button" data-item="${escapeAttr(id)}">${escapeHTML(board.items.find(item => item.id === id)?.title ?? id)}</button>`).join('')}
         ${record.activity || record.deletedAt !== undefined || record.archivedAt!==undefined || ['cancelling','cancelled'].includes(record.status) ? '' : `<form data-form="record-link">${suggestionField({name: 'itemId', label: 'itemIds', kind: 'item', required: true})}<button>${escapeHTML(ui.text('linkRecord'))}</button></form>`}<section data-source-context><h4>${escapeHTML(ui.text('sources'))}</h4>${recordSources(ui,record,sessionUrl)}</section>`;
 }
+function decisionModuleSummary(ui:KanbanPresentation,record:KanbanProjectRecord,modules?:readonly import('@nestos/kanban/contracts').KanbanDecisionModule[]):string {
+    const selected=record.externalRefs?.filter(ref=>ref.system==='nestos-decision-module');
+    if(!selected?.length)return '';
+    const labels=selected.map(ref=>modules?.find(module=>module.id===ref.id&&module.version===ref.revision)?.label??ref.id);
+    return `<p>${escapeHTML(ui.text('decisionModules'))} · ${labels.map(escapeHTML).join(' · ')}</p>`;
+}
+
 function recordFailures(ui:KanbanPresentation,record:KanbanProjectRecord,board:KanbanBoardSummary,runs:import('@nestos/kanban/contracts').KanbanRecordExecution[]):string {
     const failed=runs.filter(run=>run.archivedAt===undefined&&run.code!=='DECISION_DEPENDENCY_WAITING'&&['blocked','failed','unknown'].includes(run.state));
     if(!failed.length)return '';

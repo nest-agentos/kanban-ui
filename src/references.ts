@@ -27,6 +27,11 @@ export function menuButton(ui: KanbanPresentation, action: string, label: string
     return `<button type="button" data-action="${escapeAttr(action)}"${copy===undefined?'':` data-copy="${escapeAttr(copy)}"`}><span class="kanban__menu-icon" aria-hidden="true">${icon}</span><span data-action-label>${escapeHTML(ui.text(label))}</span></button>`;
 }
 
+export function iconAction(action:string,label:string,icon:string,disabled:boolean):string {
+    const title=escapeAttr(label);
+    return `<span class="kanban__icon-action" title="${title}"><button type="button" data-action="${escapeAttr(action)}" aria-label="${title}"${disabled?' disabled':''}><span aria-hidden="true">${icon}</span></button></span>`;
+}
+
 export function itemReferenceLink(ui:KanbanPresentation,board:KanbanBoardSummary,item:{id:string},label:string):string {
     const path=`/board/${encodeURIComponent(board.id)}/${encodeURIComponent(item.id)}`;
     return `<a data-item="${escapeAttr(item.id)}" href="${escapeAttr(ui.referenceUrl?.(path)??'#'+path)}">${escapeHTML(label)}</a>`;

@@ -216,8 +216,16 @@ it('uses a single locked resource for a task child and keeps decision resource s
     expect(child.externalRefs).toEqual([reference]);expect(child.planning?.parentId).toBe('parent');
     const start=vi.fn(async()=>({id:'discussion',boardId:board.id,state:'clarifying',resourceId:'/native/decision',createdAt:1}));
     Object.assign(f.service,{startRecordConversation:start});
-    await f.view.openResource('/board/resource-work/@decision');await click(f.root,'[data-action=new-decision]');await submit(f.root,'decision-conversation');
-    expect(start).toHaveBeenCalledWith(board.id,{operationId:expect.any(String),resources:[reference],primaryResource:reference});expect(f.openSession).toHaveBeenCalledWith('/native/decision');
+    await f.view.openResource('/board/resource-work/@decision');await click(f.root,'[data-action=new-decision]');
+    const mode=f.root.querySelector<HTMLSelectElement>('[name=decisionRunMode]')!;
+    const fields=f.root.querySelector<HTMLFieldSetElement>('[data-recurrence-fields]')!;
+    expect(mode.value).toBe('once');expect(fields.disabled).toBe(true);
+    mode.value='recurring';mode.dispatchEvent(new Event('change',{bubbles:true}));
+    expect(fields.disabled).toBe(false);
+    await submit(f.root,'decision-conversation');
+    expect(start).toHaveBeenCalledWith(board.id,{operationId:expect.any(String),resources:[reference],primaryResource:reference,
+        recurrence:expect.objectContaining({state:'active',trigger:'fixed',maxConcurrency:1,cadence:{kind:'interval',milliseconds:3600000}})});
+    expect(f.openSession).toHaveBeenCalledWith('/native/decision');
     expect(f.root.querySelector('[data-form=record]')).toBeNull();
 });
 
@@ -457,4 +465,24 @@ it('shows concrete issue diagnostics as escaped text while retaining the issue i
  expect(root.querySelector('small')?.title).toBe(reason);expect(root.querySelector('img')).toBeNull();
  root.innerHTML=taskStatus(presentation('one'),{phase:'error',reason,actions:['resolve']});
  expect(root.textContent).toContain(reason);
+});
+
+it('passes only checked modules to the new decision and displays the confirmed selection',async()=>{
+ const f=await fixture(),board=await f.service.create({id:'decision-modules',title:'Board',scope:{kind:'system'},members:[{kind:'human',id:'person',responsibility:'Manage'}]});
+ const start=vi.fn(async()=>({id:'discussion',boardId:board.id,state:'clarifying',resourceId:'/native/decision',createdAt:1}));
+ const modules=[{id:'software-development',version:'1',label:'Software approvals'},{id:'other-module',version:'1',label:'Other module'}];
+ Object.assign(f.service,{startRecordConversation:start,decisionModules:async()=>modules});
+ await f.view.openResource('/board/decision-modules/@decision');
+ await click(f.root,'[data-action=new-decision]');
+ await vi.waitFor(()=>expect(f.root.querySelectorAll('[name=decisionModule]')).toHaveLength(2));
+ const choice=f.root.querySelector<HTMLInputElement>('[name=decisionModule][value=software-development]')!;
+ expect(choice.checked).toBe(false);
+ choice.click();
+ await submit(f.root,'decision-conversation');
+ expect(start).toHaveBeenCalledWith(board.id,expect.objectContaining({moduleIds:['software-development']}));
+ await f.service.execute(board.id,{operationId:'modules',expectedRevision:(await f.service.read(board.id)).revision,command:{type:'append-record',record:{
+  id:'record',kind:'decision',title:'Original',content:'Scope',rationale:'Reason',itemIds:[],sources:[],externalRefs:[{system:'nestos-decision-module',id:modules[0].id,revision:'1'}],
+ }}});
+ await f.view.openResource('/board/decision-modules/@record/record');
+ expect(f.root.textContent).toContain('one:decisionModules · Software approvals');
 });

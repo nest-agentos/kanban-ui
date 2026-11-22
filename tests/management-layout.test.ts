@@ -40,6 +40,9 @@ it('places coordination and actionable child attention before definitions withou
     const f=await fixture(),create=vi.fn();f.service.openTaskCoordination=create;await f.mount('/board/b/manager');
     await vi.waitFor(()=>expect(f.editor.querySelector('[data-execution-session] [data-session="/native/manager"]')).not.toBeNull());
     const participation=f.editor.querySelector('[data-participation=coordination]')!,definition=f.editor.querySelector('[data-detail-text=responsibility]')!;
+    const overall=f.editor.querySelector('[data-management-status]')!;
+    expect(overall.querySelector('[data-task-label]')?.textContent).toMatch(/^taskPhase\./);
+    expect(overall.compareDocumentPosition(participation)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(participation.compareDocumentPosition(definition)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await vi.waitFor(()=>expect(participation.querySelector('[data-child-id=input] [data-item=input]')).not.toBeNull());
     expect(f.editor.querySelector<HTMLDetailsElement>('[data-detail-text=responsibility]')!.closest('details')?.open).toBe(false);
@@ -77,7 +80,7 @@ it('keeps session navigation beside item metadata and reveals manual reasons onl
  expect(meta.querySelector('[data-session]')).not.toBeNull();
  expect(meta.querySelector('.kanban__item-times')?.getAttribute('title')).toContain('itemCreatedAt');
  expect(meta.querySelector('.kanban__item-times')?.getAttribute('title')).toContain('itemUpdatedAt');
- expect(f.editor.querySelector('[data-item-comments]')?.tagName).toBe('DIV');
+ expect(f.editor.querySelector<HTMLDetailsElement>('[data-item-comments]')?.open).toBe(false);
  const details=f.editor.querySelector<HTMLDetailsElement>('[data-item-details]')!;
  expect(details.hidden).toBe(true);expect(f.editor.textContent).not.toContain('itemActions');
  f.editor.querySelector<HTMLButtonElement>('[data-action=show-item-details]')!.click();

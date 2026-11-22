@@ -16,12 +16,27 @@ async function fixture(management=false) {
     await service.execute('work',{operationId:'management',expectedRevision:1,command:{type:'create-item',item:{id:'management-root',taskType:'coordination',title:'Manage work',responsibility:'Coordinate',acceptance:'All children accepted'}}});
     await service.execute('work', {operationId: 'create', expectedRevision: 2, command: {type: 'create-item', item: {id: 'one', title: 'Primary task', responsibility: 'Work', acceptance: 'Reviewed'},planning:{kind:'task',parentId:management?undefined:'management-root',priority:2,dependencies:[],references:[]}}});
     const editor = document.createElement('main'); document.body.append(editor); const log = vi.fn();
-    const mount = async (path = '/board/work/one', getBoardSnapshot?: import('../src/ports').KanbanUIOptions['getBoardSnapshot']) => {
-        const view = new KanbanWorkbench({editor, service, presentation: {resourceLabel:(ref,resources)=>ref.system==='project'?resources?.find(row=>row.reference.id===ref.id)?.label??'projectNamesUnavailable':undefined,text: key => key, icons: {refreshView: '', more: '', close: ''}, log}, selected: vi.fn(), openSession: vi.fn(), sessionUrl: id => '#/workbench/' + encodeURIComponent(id), initialResource: path, getBoardSnapshot});
+    const mount = async (path = '/board/work/one', getBoardSnapshot?: import('../src/ports').KanbanUIOptions['getBoardSnapshot'],initialTask?:import('@nestos/kanban/contracts').KanbanPreparedTask) => {
+        const view = new KanbanWorkbench({editor, service, presentation: {resourceLabel:(ref,resources)=>ref.system==='project'?resources?.find(row=>row.reference.id===ref.id)?.label??'projectNamesUnavailable':undefined,text: key => key, icons: {refreshView: '', more: '', close: ''}, log}, selected: vi.fn(), openSession: vi.fn(), sessionUrl: id => '#/workbench/' + encodeURIComponent(id), initialResource: path, getBoardSnapshot,initialTask});
         closes.push(() => view.destroy()); await view.start(); return view;
     };
     return {service, editor, mount, log};
 }
+it('consumes the prepared task once without reading board cards or repeating any hydrated section',async()=>{
+    const f=await fixture(),detail=await f.service.item('work','one');
+    const snapshot={boards:await f.service.catalog(),actor:await f.service.currentPrincipal(),detail,
+        operations:{value:{revision:'receipt',operations:[]}},execution:{code:'EACCES'}} satisfies import('@nestos/kanban/contracts').KanbanTaskSnapshot;
+    const query=vi.spyOn(f.service,'query'),item=vi.spyOn(f.service,'item'),catalog=vi.spyOn(f.service,'catalog');
+    f.service.taskSnapshot=vi.fn(async()=>snapshot);
+    f.service.executionSession=vi.fn(async()=>({history:[]}));
+    f.service.itemOperations=vi.fn(async()=>({revision:'unused',operations:[]}));
+    const view=await f.mount('/board/work/one',undefined,{boardId:'work',itemId:'one',value:snapshot});
+    await vi.waitFor(()=>expect(f.editor.querySelector('[data-execution-session]')?.textContent).toContain('EACCES'));
+    for(const read of [query,item,catalog,f.service.taskSnapshot,f.service.executionSession,f.service.itemOperations])expect(read).not.toHaveBeenCalled();
+    await view.openResource('/board/work/one');expect(f.service.taskSnapshot).toHaveBeenCalledExactlyOnceWith('work','one');
+    expect(query).not.toHaveBeenCalled();
+    await view.openResource('/board/work');expect(query).toHaveBeenCalledOnce();
+});
 it('reads a context tab in parallel with its catalog without a principal lookup', async () => {
     const f = await fixture(), summaries = await f.service.catalog(), gate = deferred<typeof summaries>();
     const catalog = vi.spyOn(f.service,'catalog').mockReturnValue(gate.promise), records = vi.spyOn(f.service,'records');
@@ -231,17 +246,31 @@ it('shows continuation only when the host provides an eligible predecessor', asy
     await vi.waitFor(() => expect(f.editor.querySelector('[data-action=continue-execution]')?.getAttribute('data-dispatch')).toBe('failed'));
 });
 
-it('does not read history until expanded and keeps history at the bottom', async () => {
+it('loads comments, history and fixes on expansion and posts comments without reloading the task', async () => {
     const f = await fixture();
     const events = vi.spyOn(f.service, 'events'), records = vi.spyOn(f.service, 'records');
+    const item=vi.spyOn(f.service,'item'), query=vi.spyOn(f.service,'query');
+    const fixes=vi.fn(async()=>[]);f.service.taskFixes=fixes;
+    f.service.recordConversations=vi.fn(async()=>[]);
     await f.mount();
-    expect(events).toHaveBeenCalledOnce(); expect(records).not.toHaveBeenCalled();
-    expect(f.editor.querySelector('[data-item-comments]')?.tagName).toBe('DIV');
+    expect(events).not.toHaveBeenCalled();expect(records).not.toHaveBeenCalled();expect(fixes).not.toHaveBeenCalled();
+    expect(f.service.recordConversations).not.toHaveBeenCalled();
+    const comments=f.editor.querySelector<HTMLDetailsElement>('[data-item-comments]')!;
     const history = f.editor.querySelector<HTMLDetailsElement>('[data-item-history]')!;
-    expect(history.open).toBe(false);
-    history.open = true; history.dispatchEvent(new Event('toggle'));
-    await vi.waitFor(() => expect(events).toHaveBeenCalled());
-    expect(records).toHaveBeenCalled();
+    expect(comments.open).toBe(false);expect(history.open).toBe(false);
+    comments.open=true;
+    await vi.waitFor(()=>expect(comments.querySelector('[data-comments-list]')?.textContent).toContain('noComments'));
+    history.open = true;
+    await vi.waitFor(()=>expect(records).toHaveBeenCalledOnce());expect(events).toHaveBeenCalledOnce();
+    const repairs=f.editor.querySelector<HTMLDetailsElement>('[data-item-fixes]')!;
+    repairs.open=true;
+    await vi.waitFor(()=>expect(fixes).toHaveBeenCalledExactlyOnceWith('work','one'));
+    item.mockClear();query.mockClear();records.mockClear();
+    const form=comments.querySelector<HTMLFormElement>('form')!,message=form.querySelector<HTMLTextAreaElement>('textarea')!;
+    message.value='verified comment';message.dispatchEvent(new Event('input',{bubbles:true}));form.requestSubmit();
+    await vi.waitFor(()=>expect(comments.querySelector('[data-comments-list]')?.textContent).toContain('verified comment'));
+    expect(message.value).toBe('');expect(comments.open).toBe(true);
+    expect(events).toHaveBeenCalledTimes(2);expect(item).not.toHaveBeenCalled();expect(query).not.toHaveBeenCalled();expect(records).not.toHaveBeenCalled();
 });
 it('shows the fresh successor on a cancelled task instead of replacing its historical Session', async () => {
     const f = await fixture();

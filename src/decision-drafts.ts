@@ -1,12 +1,14 @@
 import {conversationDraftRemovalBlocker,conversationAttentionFingerprint,type KanbanRecordConversation,type KanbanRecordConversationControl,type KanbanClient} from '@nestos/kanban/contracts';
 import type {KanbanPresentation} from './ports';
 import {escapeAttr,escapeHTML} from './html';
+import {iconAction} from './references';
 import {randomUUID} from './random';
 export interface DecisionDraftView {available:boolean;selected:string[];results:Array<{title:string;outcome:'removed'|'failed'|'unknown';code?:string}>}
-export function decisionDraftToolbar(ui:KanbanPresentation,view?:DecisionDraftView):string {
-    if(!view?.available)return '';
+export function decisionDraftToolbar(ui:KanbanPresentation,view?:DecisionDraftView):{actions:string;results:string} {
+    if(!view?.available)return {actions:'',results:''};
     const results=view.results.map(row=>`<li>${escapeHTML(row.title||ui.text('decisionDiscussion'))} · ${escapeHTML(ui.text('decisionDraft.result.'+row.outcome))}${row.code?' · '+escapeHTML(ui.text('errors.'+row.code)):''}</li>`).join('');
-    return `<button type="button" data-action="remove-selected-decision-drafts"${view.selected.length?'':' disabled'}>${escapeHTML(ui.text('decisionDraft.removeSelected',{count:view.selected.length}))}</button>${results?`<ul data-decision-draft-results aria-live="polite">${results}</ul>`:''}`;
+    const remove=iconAction('remove-selected-decision-drafts',ui.text('decisionDraft.removeSelected',{count:view.selected.length}),ui.icons.delete??ui.icons.more,!view.selected.length);
+    return {actions:remove,results:results?`<ul data-decision-draft-results aria-live="polite">${results}</ul>`:''};
 }
 export function decisionDraftCheckbox(ui:KanbanPresentation,value:KanbanRecordConversation,view?:DecisionDraftView):string {
     if(!view?.available)return '';

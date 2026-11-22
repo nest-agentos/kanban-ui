@@ -7,7 +7,7 @@ export interface KanbanPresentation {
     resourceLabel?(reference:KanbanExternalReference,resources?:readonly import('@nestos/kanban/contracts').KanbanRecordResource[]):string|undefined;
     resourceOrder?(reference:KanbanExternalReference,references:readonly KanbanExternalReference[]):number;
     text(key: string, values?: Record<string, string | number>): string;
-    icons: {session?: string; refreshView: string; more: string; close: string; back?: string; copy?: string; link?: string; archive?: string; delete?: string; run?: string; pause?: string; resume?: string; fix?: string; edit?: string; clock?: string; skip?: string};
+    icons: {search?: string; filter?: string; session?: string; refreshView: string; more: string; close: string; back?: string; copy?: string; link?: string; archive?: string; delete?: string; run?: string; pause?: string; resume?: string; fix?: string; edit?: string; clock?: string; skip?: string};
     statusIcons?: Partial<Record<import('@nestos/kanban/contracts').KanbanTaskProjection['phase'], string>>;
     log?(event: {operationId: string; stage: string; result: 'success' | 'failure'; code?: string; count?: number; errorName?: string; source?: string; durationMs: number}): void;
     referenceUrl?(path: string): string;
@@ -15,6 +15,8 @@ export interface KanbanPresentation {
 export interface KanbanReviewGuidance {title: string; paragraphs: string[]}
 export interface KanbanUIOptions {
     initialDecision?:import('@nestos/kanban/contracts').KanbanPreparedDecision;
+    initialTask?:import('@nestos/kanban/contracts').KanbanPreparedTask;
+    includeTaskSidebar?():boolean;
     itemOperationsAvailable?(board: KanbanBoardSummary, item: KanbanItem): boolean;
     reviewGuidance?(board: KanbanBoardSummary, item: KanbanItem): KanbanReviewGuidance | undefined;
     service?: KanbanClient;

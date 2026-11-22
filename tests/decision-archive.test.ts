@@ -25,14 +25,21 @@ function choose(root:HTMLElement,selector:string){const input=root.querySelector
 async function idle(root:HTMLElement){await vi.waitFor(()=>expect(root.hasAttribute('aria-busy')).toBe(false));}
 it('selects only settled records and submits a single batch while preserving archived detail access',async()=>{
     const f=await fixture();expect(f.root.querySelector<HTMLInputElement>('[data-decision-select=running]')!.disabled).toBe(true);
+    const toolbar=f.root.querySelector('.kanban__decision-filters')!;
+    const archiveAction=toolbar.querySelector<HTMLButtonElement>('[data-action=archive-selected-decisions]')!;
+    expect(archiveAction.textContent).toBe('');
+    expect(archiveAction.parentElement?.title).toBe('Archive 0');
+    expect(archiveAction.getAttribute('aria-label')).toBe('Archive 0');
     choose(f.root,'[data-decision-select-all]');expect(f.archive).not.toHaveBeenCalled();
     expect(f.root.querySelectorAll('[data-decision-select]:checked')).toHaveLength(2);
     f.root.querySelector<HTMLButtonElement>('[data-action=archive-selected-decisions]')!.click();await idle(f.root);
     expect(f.archive).toHaveBeenCalledOnce();expect(f.archive.mock.calls[0][1].records.map(row=>row.recordId).sort()).toEqual(['closed-a','closed-b']);
     expect(f.root.querySelectorAll('[data-record]')).toHaveLength(1);expect(f.root.querySelector('[data-record=running]')).not.toBeNull();
     expect(f.root.querySelector('[data-decision-archive-results]')?.textContent).toContain('Title closed-a');
-    const scope=f.root.querySelector<HTMLSelectElement>('[data-decision-archive-view]')!;scope.value='archived';scope.dispatchEvent(new Event('change',{bubbles:true}));await idle(f.root);
-    expect(f.root.querySelectorAll('[data-record]')).toHaveLength(2);expect(f.root.querySelector('[data-record=running]')).toBeNull();
+    const apply=f.root.querySelector<HTMLButtonElement>('[data-action=decision-filter-states]')!;
+    apply.closest('details')!.querySelector<HTMLInputElement>('input[value=include-archived]')!.checked=true;
+    apply.click();await idle(f.root);
+    expect(f.root.querySelectorAll('[data-record]')).toHaveLength(3);expect(f.root.querySelector('[data-record=running]')).not.toBeNull();expect(f.root.querySelector('[data-decision-select=closed-a]')).toBeNull();
     f.root.querySelector<HTMLButtonElement>('[data-record=closed-a]')!.click();await idle(f.root);
     expect(f.root.querySelector('[data-panel]')?.textContent).toContain('Title closed-a');
 });

@@ -6,10 +6,11 @@ import {KanbanWorkbench} from '../src';
 import type {KanbanClient, KanbanItemOperations} from '@nestos/kanban/contracts';
 const closes: Array<() => Promise<void>> = [];
 afterEach(async () => {for (const close of closes.splice(0).reverse()) await close(); document.body.replaceChildren();});
-async function fixture(review=false) {
+async function fixture(review=false,workResources?:KanbanClient['workResources']) {
     const {manager} = await createVFS({rootBackend: new MemoryBackend()}); closes.push(() => manager.dispose());
     const store = await SeqKanbanStore.open(await manager.openFileSystem('/'));
     const service: KanbanClient = createKanbanModule({store, actor: {kind: 'human', id: 'owner'}, authorize: async () => {}, log: vi.fn()});
+    if(workResources)service.workResources=workResources;
     await service.create({id: 'work', title: 'Work', scope: {kind: 'system'}, members: [{kind: 'human', id: 'owner', responsibility: 'Manage'}]});
     await service.execute('work',{operationId:'management',expectedRevision:1,command:{type:'create-item',item:{id:'management-root',taskType:'coordination',title:'Manage work',responsibility:'Coordinate',acceptance:'All children accepted'}}});
     await service.execute('work', {operationId: 'create', expectedRevision: 2, command: {type: 'create-item', item: {id: 'one', title: 'Task', responsibility: 'Work', acceptance: 'Reviewed'},planning:{kind:'task',parentId:'management-root',priority:2,dependencies:[],references:[]}}});
@@ -146,6 +147,25 @@ it('shows immediate feedback during a suspended submission and prevents duplicat
  expect(f.editor.textContent).toContain('Execution started; waiting for result');
  expect(f.editor.querySelector('[data-operation-submit-status]')).toBeNull();
 });
+it('checks the same replacement from the version mismatch and updates the visible operation',async()=>{
+    const f=await fixture();
+    f.setState({revision:'deploy-revision',operations:[{id:'deploy',label:'Replace',state:'failed',enabled:true,code:'OPERATION_RESULT_RUNNING_VERSION_MISMATCH',
+        recovery:{runId:'original-replacement',label:'Verify this replacement',reason:'Expected candidate; running old-release'}}]});
+    f.editor.querySelector<HTMLButtonElement>('[data-action=refresh-item-operations]')!.click();
+    await vi.waitFor(()=>expect(f.editor.querySelector('[data-form=item-operation-reconcile]')).not.toBeNull());
+    const row=f.editor.querySelector<HTMLElement>('[data-operation-id=deploy]')!;
+    expect(row.textContent).toContain('Expected candidate; running old-release');
+    let release!:(value:KanbanItemOperations)=>void;
+    vi.mocked(f.service.runItemOperation!).mockImplementationOnce(()=>new Promise(resolve=>{release=resolve;}));
+    row.querySelector<HTMLButtonElement>('[data-form=item-operation-reconcile] button')!.click();
+    expect(row.querySelector<HTMLElement>('[data-operation-failure]')!.hidden).toBe(true);
+    expect(row.querySelector('[data-operation-submit-status]')?.textContent).toContain('Verify this replacement');
+    expect(f.service.runItemOperation).toHaveBeenCalledWith('work',expect.objectContaining({action:'deploy',reconcile:{runId:'original-replacement'}}));
+    release({revision:'verified',operations:[{id:'deploy',label:'Replace',state:'succeeded',enabled:false}]});
+    f.setState({revision:'verified',operations:[{id:'deploy',label:'Replace',state:'succeeded',enabled:false}]});
+    await vi.waitFor(()=>expect(f.editor.querySelector('[data-operation-failure]')).toBeNull());
+    expect(f.openSession).not.toHaveBeenCalled();
+});
 it('retains an actionable local error, restores buttons and retries with the original operation identity',async()=>{
  const f=await fixture();vi.mocked(f.service.runItemOperation!).mockRejectedValueOnce(Object.assign(new Error('OPERATION_FLOW_REQUIRED'),{code:'OPERATION_FLOW_REQUIRED'}));
  const form=f.editor.querySelector<HTMLFormElement>('[data-form=item-operation][data-operation=analyze]')!,button=form.querySelector<HTMLButtonElement>('button')!;
@@ -209,13 +229,28 @@ it('shows four stages and keeps an uncertain submission linked to its exact orig
  await vi.waitFor(()=>expect(f.service.runItemOperation).toHaveBeenCalledWith('work',expect.objectContaining({action:'cancel',cancel:{runId:'analysis-run'}})));
 });
 it('routes a submission cleanup retry to cleanup instead of repeating Git merge',async()=>{
- const f=await fixture();f.setState({revision:'cleanup',operations:[
- {id:'analyze',label:'Analyze',state:'succeeded',enabled:false,group:{id:'merge',label:'提交'}},
- {id:'merge',label:'Cleanup',state:'failed',enabled:true,runAction:'cleanup',runLabel:'Retry cleanup',group:{id:'merge',label:'提交'}}]});
+ const workResources=vi.fn<NonNullable<KanbanClient['workResources']>>(async()=>[{id:'tree',kind:'git-worktree',title:'Cleaned tree',location:'/workspace/tree',
+     state:'cleaned',version:'v1',reasons:[],properties:[],canCleanup:false}]);
+ const f=await fixture(false,workResources);
+ const group={id:'merge',label:'Submit'};
+ f.setState({revision:'cleanup',operations:[{id:'analyze',label:'Analyze',state:'succeeded',enabled:false,group},
+     {id:'merge',label:'Cleanup',state:'failed',code:'WORKTREE_NOT_INTEGRATED',summary:'Check cleanup',enabled:true,runAction:'cleanup',runLabel:'Retry cleanup',inspectWorkResources:true,group}]});
+ let complete!:(view:KanbanItemOperations)=>void;
+ f.service.runItemOperation=vi.fn(()=>new Promise(resolve=>{complete=resolve;}));
  f.editor.querySelector<HTMLButtonElement>('[data-action=refresh-item-operations]')!.click();
  await vi.waitFor(()=>expect(f.editor.querySelector('[data-operation=cleanup]')).not.toBeNull());
- f.editor.querySelector<HTMLButtonElement>('[data-operation=cleanup] button')!.click();
+ const button=f.editor.querySelector<HTMLButtonElement>('[data-operation=cleanup] button')!;
+ button.click();
  await vi.waitFor(()=>expect(f.service.runItemOperation).toHaveBeenCalledWith('work',expect.objectContaining({action:'cleanup'})));
+ expect(button.disabled).toBe(true);
+ expect(f.editor.querySelector('[data-operation-submit-status]')?.textContent).toContain('Retry cleanup');
+ expect(f.editor.querySelector<HTMLElement>('[data-operation-failure]')?.hidden).toBe(true);
+ expect(f.editor.querySelector<HTMLElement>('[data-operation-diagnostic]')?.hidden).toBe(true);
+ complete({revision:'done',operations:[{id:'merge',label:'Submit',state:'succeeded',enabled:false,group}]});
+ await vi.waitFor(()=>expect(f.editor.querySelector('[data-work-resource=tree]')?.textContent).toContain('Cleaned tree'));
+ expect(workResources).toHaveBeenCalledExactlyOnceWith('work','one',{inspect:false});
+ expect(f.service.runItemOperation).toHaveBeenCalledOnce();
+ expect(f.editor.querySelector('[data-operation-failure]')).toBeNull();
 });
 
 it('keeps each repository action, revision and related Session on its own management scope',async()=>{

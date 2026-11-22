@@ -6,16 +6,12 @@ import {resourceSummary} from './decision-resources';
 import {formatDateTime} from '@nestos/ui-common';
 import {cardSessionView} from './card-session';
 import {taskIndicator,taskDiagnostic} from './task-state';
-import {kanbanReference, DEFAULT_KANBAN_WORK_TYPES, type KanbanBoardSummary, type KanbanItem, type KanbanSessionItemPage} from '@nestos/kanban/contracts';
+import {kanbanReference, type KanbanBoardSummary, type KanbanSessionItemPage} from '@nestos/kanban/contracts';
+export {kanbanChildWorkType as childType} from '@nestos/kanban/contracts';
 import type {KanbanPresentation} from './ports';
 import {escapeAttr, escapeHTML} from './html';
 import {button} from './view';
 
-export function childType(board: KanbanBoardSummary, parent: KanbanItem): string | undefined {
-    if(kanbanTaskType(parent)!=='coordination'||parent.planning?.parentId)return;
-    const types=board.workTypes??DEFAULT_KANBAN_WORK_TYPES;
-    return (types.find(type=>type.id===board.defaultWorkType&&type.executable)??types.find(type=>type.executable))?.id;
-}
 export function childrenView(ui: KanbanPresentation, board:KanbanBoardSummary, page: KanbanSessionItemPage, cursor: string | undefined, canCreate: boolean, sessionUrl?: (id: string) => string, parentRefs: readonly import('@nestos/kanban/contracts').KanbanExternalReference[] = []): string {
     return `<div data-children-heading>${canCreate ? button(ui, 'new-child', 'newChild') : ''}</div>
         <div class="kanban__child-list" data-children-list>${page.items.map(item => {

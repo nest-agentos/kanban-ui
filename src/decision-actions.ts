@@ -8,7 +8,7 @@ export function decisionActions(ui:KanbanPresentation,record:KanbanProjectRecord
     if(record.kind!=='decision'||record.deletedAt!==undefined||record.archivedAt!==undefined)return '';
     if(record.status==='draft')return controls?`<div class="kanban__actions">${button(ui,'record-control-cancel','cancelDecision')}</div>`:'';
     const active=runs.filter(run=>run.archivedAt===undefined),paused=active.some(run=>['paused','pausing','resuming'].includes(run.state));
-    const start=record.status==='confirmed'&&!active.length;
+    const start=record.status==='confirmed'&&!record.recurrence&&!active.some(run=>run.scheduledAt===undefined)&&!record.recurrenceFence?.pending.length;
     return `<div class="kanban__decision-actions kanban__actions" data-detail-actions aria-label="${escapeHTML(ui.text('decisionActions'))}">
         ${paused&&controls?button(ui,'record-control-resume','resumeDecision',true):'<span data-decision-continue></span>'}
         ${start?`${button(ui,'run-record','runRecord',true)}<details><summary>${escapeHTML(ui.text('referenceActions'))}</summary>${button(ui,'run-record-separate','runRecordSeparate')}</details>`:''}
