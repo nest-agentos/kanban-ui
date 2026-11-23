@@ -21,8 +21,10 @@ function recurrenceFields(ui:KanbanPresentation,config?:KanbanRecurrence):string
         <label>${label('zone')} <input name="zone" required value="${escapeAttr(zone)}"></label>
         <label>${label('cadence')} <select name="cadence"><option value="interval">${label('interval')}</option><option value="calendar"${calendar?' selected':''}>${label('calendar')}</option></select></label>
         <label>${label('minutes')} <input name="minutes" type="number" min="1" required value="${interval}"></label>
-        <label>${label('hour')} <input name="hour" type="number" min="0" max="23" value="${calendar?.hour??9}"></label>
-        <label>${label('minute')} <input name="minute" type="number" min="0" max="59" value="${calendar?.minute??0}"></label>
+        <div data-recurrence-clock>
+            <label>${label('hour')} <input name="hour" type="number" min="0" max="23" value="${calendar?.hour??9}"></label>
+            <label>${label('minute')} <input name="minute" type="number" min="0" max="59" value="${calendar?.minute??0}"></label>
+        </div>
         <fieldset data-recurrence-weekdays><legend>${label('weekdays')}</legend>${weekdays}</fieldset>
         <label>${label('trigger')} <select name="trigger"><option value="fixed">${label('fixed')}</option><option value="after-settlement"${config?.trigger==='after-settlement'?' selected':''}>${label('afterSettlement')}</option></select></label>
         <label>${label('concurrency')} <input name="concurrency" type="number" min="1" max="20" value="${config?.maxConcurrency??1}"></label>
@@ -39,10 +41,9 @@ export function syncDecisionRunMode(form:HTMLElement):void {
     const calendar=fields.querySelector<HTMLSelectElement>('[name=cadence]')!.value==='calendar';
     const minutes=fields.querySelector<HTMLInputElement>('[name=minutes]')!;
     minutes.disabled=minutes.closest('label')!.hidden=calendar;
-    for(const name of ['hour','minute']){
-        const input=fields.querySelector<HTMLInputElement>(`[name=${name}]`)!;
-        input.disabled=input.closest('label')!.hidden=!calendar;
-    }
+    const clock=fields.querySelector<HTMLElement>('[data-recurrence-clock]')!;
+    clock.hidden=!calendar;
+    for(const input of clock.querySelectorAll('input'))input.disabled=!calendar;
     fields.querySelector<HTMLElement>('[data-recurrence-weekdays]')!.hidden=!calendar;
     const concurrency=fields.querySelector<HTMLInputElement>('[name=concurrency]')!;
     const serial=fields.querySelector<HTMLSelectElement>('[name=trigger]')!.value==='after-settlement';

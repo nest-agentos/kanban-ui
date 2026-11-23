@@ -93,6 +93,33 @@
 .kanban__panel form { display: grid; gap: 10px; margin: 14px 0; }
 .kanban__panel label { display: grid; gap: 5px; }
 .kanban__panel label[hidden] { display: none; }
+.kanban__panel [data-recurrence-fields]:not([hidden]) {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+    align-items: end;
+    gap: 10px 14px;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+.kanban__panel [data-recurrence-clock]:not([hidden]) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+.kanban__panel [data-recurrence-weekdays]:not([hidden]) {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+.kanban__panel [data-recurrence-weekdays] label { display: inline-flex; align-items: center; min-height: 36px; white-space: nowrap; }
+.kanban__panel [data-recurrence-weekdays] input { margin: 0; }
 .kanban__panel textarea { min-height: 80px; resize: vertical; }
 .kanban__panel input, .kanban__panel select, .kanban__panel textarea, .kanban__filters input, .kanban__filters select { padding: 8px; color: inherit; background: var(--kanban-bg-primary, #fff); border: 1px solid var(--kanban-border-color, #dce1e8); border-radius: 5px; min-width: 0; box-sizing: border-box; font: inherit; }
 .kanban__panel dd { white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0 14px; }
