@@ -37,6 +37,26 @@ it('consumes the prepared task once without reading board cards or repeating any
     expect(query).not.toHaveBeenCalled();
     await view.openResource('/board/work');expect(query).toHaveBeenCalledOnce();
 });
+it('links the original execution when the dispatch projection reports a missing result', async () => {
+    const f = await fixture(), detail = await f.service.item('work', 'one');
+    const resourceId = '/native/original';
+    const snapshot = {
+        boards: await f.service.catalog(), actor: await f.service.currentPrincipal(),
+        detail: {...detail, item: {...detail.item, status: 'claimed' as const},
+            task: {...detail.task!, phase: 'unknown' as const, reason: 'WORKSPACE_RESULT_MISSING'}},
+        recovery: {value: {itemId: 'one', revision: 'current', code: 'WORKSPACE_RESULT_MISSING', resourceId,
+            canRetry: false, canSelectCurrentVersion: false, related: []}},
+    } satisfies import('@nestos/kanban/contracts').KanbanTaskSnapshot;
+    f.service.taskSnapshot = vi.fn(async () => snapshot);
+    f.service.taskRecovery = vi.fn();
+    f.service.openTaskRecovery = vi.fn();
+    await f.mount();
+    await vi.waitFor(() => expect(f.editor.querySelector('[data-result-recovery] a')?.getAttribute('href'))
+        .toBe('#/workbench/%2Fnative%2Foriginal'));
+    expect(f.service.taskRecovery).not.toHaveBeenCalled();
+    expect(f.service.openTaskRecovery).not.toHaveBeenCalled();
+    expect(f.editor.querySelector('[data-action="recovery-retry"]')).toBeNull();
+});
 it('reads a context tab in parallel with its catalog without a principal lookup', async () => {
     const f = await fixture(), summaries = await f.service.catalog(), gate = deferred<typeof summaries>();
     const catalog = vi.spyOn(f.service,'catalog').mockReturnValue(gate.promise), records = vi.spyOn(f.service,'records');
@@ -290,7 +310,10 @@ it('keeps planning sessions on decisions and does not read them for task details
 });
 it('shows the original execution session as the clarification entry instead of a separate reply form',async()=>{
     const f=await fixture(),item=f.service.item.bind(f.service);
-    vi.spyOn(f.service,'item').mockImplementation(async(...args)=>{const value=await item(...args);return {...value,item:{...value.item,issues:[{id:'q',attemptId:'attempt',type:'clarification'}]}};});
+    vi.spyOn(f.service,'item').mockImplementation(async(...args)=>{
+        const value=await item(...args);
+        return {...value,task:{...value.task!,phase:'waiting-input',reason:'q'},item:{...value.item,issues:[{id:'q',attemptId:'attempt',type:'clarification'}]}};
+    });
     f.service.executionSession=vi.fn(async()=>({current:{sessionId:'original',resourceId:'/native/original',state:'idle',stale:false,recent:false},history:[]}));
     await f.mount();
     await vi.waitFor(()=>expect(f.editor.querySelector('[data-execution-session] [data-session]')?.getAttribute('aria-label')).toBe('continueClarification'));

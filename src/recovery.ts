@@ -3,6 +3,10 @@ import type {KanbanPresentation} from './ports';
 import {escapeHTML,escapeAttr} from './html';
 import {sessionLink} from './session-links';
 export function recoveryView(ui:KanbanPresentation,value:KanbanTaskRecovery,url?:(id:string)=>string):string {
+    if(value.code==='WORKSPACE_RESULT_MISSING'&&value.state!=='blocked'){
+        const link=value.resourceId?sessionLink(ui,value.resourceId,ui.text('recoveryOpenSession'),url?.(value.resourceId)):'';
+        return `<section class="kanban__actions" data-result-recovery>${link||`<p role="status">${escapeHTML(ui.text('sessionLinkUnavailable'))}</p>`}</section>`;
+    }
     if(value.state==='blocked')return `<section class="kanban__detail-section" data-session-blocked><h4>${escapeHTML(ui.text('blockedSessionTitle'))}</h4><p>${escapeHTML(ui.text('blockedSessionHelp'))}</p>${(value.pendingIssueIds??[]).map(id=>`<p><code>${escapeHTML(id)}</code></p>`).join('')}${value.resourceId?sessionLink(ui,value.resourceId,ui.text('recoveryOpenSession'),url?.(value.resourceId)):''}${value.canRecheck?recheckButton(ui)+'<p data-recovery-status role="status"></p>':''}</section>`;
     return `<section class="kanban__detail-section"><h4>${escapeHTML(ui.text('recoveryTitle'))}</h4>
         <p>${escapeHTML(ui.text(value.expectedVersion&&value.actualVersion!==value.expectedVersion?'recoveryVersionMismatch':'recoveryHelp'))}</p>
