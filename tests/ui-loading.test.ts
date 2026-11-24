@@ -15,12 +15,12 @@ async function fixture(management=false) {
     await service.create({id: 'work', title: 'Work', scope: {kind: 'system'}, members: [{kind: 'human', id: 'owner', responsibility: 'Manage'}]});
     await service.execute('work',{operationId:'management',expectedRevision:1,command:{type:'create-item',item:{id:'management-root',taskType:'coordination',title:'Manage work',responsibility:'Coordinate',acceptance:'All children accepted'}}});
     await service.execute('work', {operationId: 'create', expectedRevision: 2, command: {type: 'create-item', item: {id: 'one', title: 'Primary task', responsibility: 'Work', acceptance: 'Reviewed'},planning:{kind:'task',parentId:management?undefined:'management-root',priority:2,dependencies:[],references:[]}}});
-    const editor = document.createElement('main'); document.body.append(editor); const log = vi.fn();
+    const editor = document.createElement('main'); document.body.append(editor); const log = vi.fn(), openSession = vi.fn();
     const mount = async (path = '/board/work/one', getBoardSnapshot?: import('../src/ports').KanbanUIOptions['getBoardSnapshot'],initialTask?:import('@nestos/kanban/contracts').KanbanPreparedTask) => {
-        const view = new KanbanWorkbench({editor, service, presentation: {resourceLabel:(ref,resources)=>ref.system==='project'?resources?.find(row=>row.reference.id===ref.id)?.label??'projectNamesUnavailable':undefined,text: key => key, icons: {refreshView: '', more: '', close: ''}, log}, selected: vi.fn(), openSession: vi.fn(), sessionUrl: id => '#/workbench/' + encodeURIComponent(id), initialResource: path, getBoardSnapshot,initialTask});
+        const view = new KanbanWorkbench({editor, service, presentation: {resourceLabel:(ref,resources)=>ref.system==='project'?resources?.find(row=>row.reference.id===ref.id)?.label??'projectNamesUnavailable':undefined,text: key => key, icons: {refreshView: '', more: '', close: ''}, log}, selected: vi.fn(), openSession, sessionUrl: id => '#/workbench/' + encodeURIComponent(id), initialResource: path, getBoardSnapshot,initialTask});
         closes.push(() => view.destroy()); await view.start(); return view;
     };
-    return {service, editor, mount, log};
+    return {service, editor, mount, log, openSession};
 }
 it('consumes the prepared task once without reading board cards or repeating any hydrated section',async()=>{
     const f=await fixture(),detail=await f.service.item('work','one');
@@ -39,7 +39,7 @@ it('consumes the prepared task once without reading board cards or repeating any
 });
 it('links the original execution when the dispatch projection reports a missing result', async () => {
     const f = await fixture(), detail = await f.service.item('work', 'one');
-    const resourceId = '/native/original';
+    const resourceId = '/folder:local/@harness/profile/original';
     const snapshot = {
         boards: await f.service.catalog(), actor: await f.service.currentPrincipal(),
         detail: {...detail, item: {...detail.item, status: 'claimed' as const},
@@ -49,13 +49,24 @@ it('links the original execution when the dispatch projection reports a missing 
     } satisfies import('@nestos/kanban/contracts').KanbanTaskSnapshot;
     f.service.taskSnapshot = vi.fn(async () => snapshot);
     f.service.taskRecovery = vi.fn();
-    f.service.openTaskRecovery = vi.fn();
+    f.service.openTaskRecovery = vi.fn(async () => ({operationId: 'accepted', state: 'accepted' as const, resourceId}))
+        .mockRejectedValueOnce(Object.assign(new Error('Stale'), {code: 'RECOVERY_STALE_REFRESH'}));
     await f.mount();
     await vi.waitFor(() => expect(f.editor.querySelector('[data-result-recovery] a')?.getAttribute('href'))
-        .toBe('#/workbench/%2Fnative%2Foriginal'));
+        .toBe('#/workbench/' + encodeURIComponent(resourceId)));
+    const assist = f.editor.querySelector<HTMLButtonElement>('[data-result-recovery] [data-action="recovery-session"]');
+    expect(assist).not.toBeNull();
     expect(f.service.taskRecovery).not.toHaveBeenCalled();
     expect(f.service.openTaskRecovery).not.toHaveBeenCalled();
     expect(f.editor.querySelector('[data-action="recovery-retry"]')).toBeNull();
+    assist!.click();
+    await vi.waitFor(() => expect(f.editor.querySelector('[data-panel-error]')?.textContent).toContain('RECOVERY_STALE_REFRESH'));
+    expect(f.openSession).not.toHaveBeenCalled();
+    expect(f.editor.querySelector('[data-result-recovery] a')).not.toBeNull();
+    assist!.click();
+    await vi.waitFor(() => expect(f.openSession).toHaveBeenCalledExactlyOnceWith(resourceId));
+    expect(f.service.openTaskRecovery).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(f.service.openTaskRecovery).mock.calls[1]).toEqual(vi.mocked(f.service.openTaskRecovery).mock.calls[0]);
 });
 it('reads a context tab in parallel with its catalog without a principal lookup', async () => {
     const f = await fixture(), summaries = await f.service.catalog(), gate = deferred<typeof summaries>();

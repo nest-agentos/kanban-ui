@@ -59,3 +59,26 @@ it('uses resource catalog names for generic ownership summaries and keeps unknow
  const root=document.createElement('div');root.innerHTML=resourceSummary(ui,[{system:'project',id:'primary'},{system:'internal',id:'secret'}],[{reference:{system:'project',id:'primary'},label:'Project name'}]);
  expect(root.textContent).toBe('Project name');expect(root.textContent).not.toContain('resourceProjects');expect(root.textContent).not.toContain('secret');
 });
+
+it('offers only recurring execution when creating from the loop tree', () => {
+ const root = document.createElement('div');
+ root.innerHTML = decisionResourcesForm(ui, [{reference:{system:'projects',id:'one'},label:'One'}], false, undefined, [], true);
+ syncDecisionResources(root);
+ const mode = root.querySelector<HTMLSelectElement>('[name=decisionRunMode]')!;
+ expect([...mode.options].map(option => option.value)).toEqual(['recurring']);
+ expect(root.querySelector<HTMLFieldSetElement>('[data-recurrence-fields]')!.disabled).toBe(false);
+});
+
+it('keeps the workbench source project as primary while retaining other eligible project selections', () => {
+ const root = document.createElement('div');
+ const reference = (id: string) => ({system:'nestos-remote-project',id});
+ root.innerHTML = decisionResourcesForm(ui, [
+  {reference:reference('other'),label:'Other',group:'cell'},
+  {reference:reference('source'),label:'Source',group:'cell'},
+ ],false,reference('source'),[],true,true);
+ syncDecisionResources(root);
+ const form = root.querySelector('form')!;
+ expect(root.querySelector<HTMLSelectElement>('[name=primaryResource]')?.options).toHaveLength(1);
+ expect(selectedDecisionResources(new FormData(form)).primaryResource).toEqual(reference('source'));
+ expect(root.querySelector<HTMLInputElement>('[name=decisionRunMode]')?.value).toBe('recurring');
+});

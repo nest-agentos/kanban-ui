@@ -12,10 +12,20 @@ it('uses the original discussion before confirmation and readable source anchors
     expect(root.querySelector('[data-source-context]')?.textContent).not.toMatch(/private-message|private-revision|assistant|native\/source/);
 });
 it('uses the existing cross-board root after confirmation and keeps coordination Sessions secondary',()=>{
-    const run={id:'run',boardId:'target',rootItemId:'manager',itemIds:['child'],state:'running',stage:'execution'} as any;
-    const root=document.createElement('div');root.innerHTML=recordDetail(ui as any,{...record,status:'confirmed'},board,[run]);
-    const entry=root.querySelector('[data-decision-entry=management] a')!;
+    const run={id:'run',boardId:'target',rootItemId:'manager',itemIds:['child'],state:'running',stage:'execution',
+        managementTasks:[{id:'manager',title:'Manage delivery',task:{phase:'error',reason:'GROUP_CHILD_ERROR',blockingChild:{id:'child',title:'Execution'},actions:['fix']}}]} as any;
+    const root=document.createElement('div');root.innerHTML=recordDetail(ui as any,{...record,status:'confirmed'},board,[run],false,undefined,undefined,undefined,undefined,true);
+    const entry=root.querySelector('[data-decision-entry=management] a[data-progress-item=manager]')!;
+    const child=root.querySelector('[data-decision-entry=management] a[data-progress-item=child]')!;
     expect(entry.getAttribute('data-progress-board')).toBe('target');expect(entry.getAttribute('data-progress-item')).toBe('manager');
+    expect(entry.textContent).toBe('viewCoordinationTask');
+    expect(child.textContent).toBe('decisionTable.handleBlockedChild');
+    expect(child.getAttribute('data-progress-board')).toBe('target');
+    expect(root.querySelector('[data-decision-management-task] strong')?.textContent).toBe('managementOverallStatus');
+    const fix=root.querySelector('[data-action=task-fix]');
+    expect(fix).toBeNull();
+    expect(root.querySelector('[data-decision-management-task] [data-task-phase]')?.getAttribute('data-task-phase')).toBe('error');
+    expect(root.querySelector('[data-decision-management-task] small')?.getAttribute('title')).toBe('GROUP_CHILD_ERROR');
     expect(root.querySelector('[data-action=open-record-coordination]')).toBeNull();expect(root.querySelector<HTMLDetailsElement>('[data-decision-sessions]')?.open).toBe(false);
     expect(managementTasks(record,[run,{...run,id:'older',archivedAt:1}],board.id)).toEqual([{boardId:'target',itemId:'manager'}]);
 });

@@ -6,9 +6,9 @@ import {randomUUID} from './random';
 function inputTime(value:number):string {
     const date=new Date(value);return new Date(value-date.getTimezoneOffset()*60000).toISOString().slice(0,16);
 }
-export function decisionRunMode(ui:KanbanPresentation,config?:KanbanRecurrence):string {
+export function decisionRunMode(ui:KanbanPresentation,config?:KanbanRecurrence,recurringOnly=false):string {
     const label=(key:string)=>escapeHTML(ui.text('recurrence.'+key));
-    return `<label>${label('mode')} <select name="decisionRunMode"><option value="once">${label('once')}</option><option value="recurring"${config?' selected':''}>${label('recurring')}</option></select></label>${recurrenceFields(ui,config)}${config?`<p data-recurrence-once-help hidden>${label('onceHelp')}</p>`:''}`;
+    return `<label>${label('mode')} <select name="decisionRunMode">${recurringOnly?'':`<option value="once">${label('once')}</option>`}<option value="recurring"${config||recurringOnly?' selected':''}>${label('recurring')}</option></select></label>${recurrenceFields(ui,config)}${config?`<p data-recurrence-once-help hidden>${label('onceHelp')}</p>`:''}`;
 }
 
 function recurrenceFields(ui:KanbanPresentation,config?:KanbanRecurrence):string {

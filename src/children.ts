@@ -25,6 +25,18 @@ export function childrenProgressView(ui:KanbanPresentation,page:KanbanSessionIte
     return `<div class="kanban__children-progress" role="status"><progress aria-label="${escapeAttr(ui.text('childrenProgress'))}" value="${progress.completed}" max="${Math.max(1,progress.total)}">${progress.completed}/${progress.total}</progress><span>${progress.completed}/${progress.total}</span></div>`;
 }
 
+export function childrenApprovalsView(ui:KanbanPresentation,page:KanbanSessionItemPage):string {
+    const items=new Map([...page.attentionItems??[],...page.items].map(item=>[item.id,item]));
+    const buttons=[...items.values()].flatMap(item=>{
+        const session=item.execution,task=item.task;
+        if(item.deletedAt!==undefined||item.archivedAt!==undefined||kanbanTaskType(item)!=='execution'||
+            !session?.resourceId||session.stale||session.state!=='waiting-approval'||
+            !task||task.sessionId!==session.sessionId||!['running','waiting-input','analyzing'].includes(task.phase))return [];
+        return [`<button type="button" data-action="open-session-interaction" data-interaction-resource="${escapeAttr(session.resourceId)}">${escapeHTML(ui.text('viewAuthorization'))} · ${escapeHTML(item.title)}</button>`];
+    });
+    return buttons.length?`<div class="kanban__actions">${buttons.join('')}</div>`:'';
+}
+
 function childActivity(ui:KanbanPresentation,item:import('@nestos/kanban/contracts').KanbanSessionItemSummary):string {
     const activity=item.execution?.lastActivityAt,title=ui.text('lastActivity')+' · '+(activity===undefined?ui.text('activityUnknown'):formatDateTime(new Date(activity)))+'\n'+ui.text('itemCreatedAt')+' · '+formatDateTime(new Date(item.createdAt));
     return timeHint(`<time title="${escapeAttr(title)}"${activity===undefined?'':` datetime="${new Date(activity).toISOString()}"`}>${ui.icons.clock??''}${escapeHTML(activity===undefined?'—':compactActivityTime(activity))}</time>`,title,'kanban__child-activity');

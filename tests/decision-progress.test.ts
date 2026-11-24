@@ -113,6 +113,13 @@ it('keeps affected task and session actions next to an actionable decision',()=>
  expect(root.querySelector('[data-action=open-decision-task][data-progress-item=child]')).not.toBeNull();
  expect(root.querySelector('[data-action=open-decision-task-session][data-progress-item=child]')).not.toBeNull();
 });
+it('links a decision with an active blocker to the affected task recovery panel',()=>{
+ const value=row('needs-action');value.value.progress.groupIds=['manager'];value.value.progress.itemId='child';value.value.progress.phase='error';
+ Object.assign(value.value,{attentionTasks:[{itemId:'child',title:'Task',phase:'error',purpose:'execution'}]});
+ const root=render(value);
+ const links=root.querySelectorAll('[data-action=open-decision-task][data-progress-item=child]');
+ expect(links).toHaveLength(1);expect(links[0].textContent).toBe('decisionTable.openBlockedTask');
+});
 it('groups multiple management targets behind the existing decision detail instead of repeating buttons',()=>{
  const value=row();value.value.progress.groupIds=['manager-a','manager-b'];
  const presentation={...ui,text:(key:string,values?:Record<string,unknown>)=>key==='decisionTable.managementTasks'?`View management tasks (${values!.count})`:key};

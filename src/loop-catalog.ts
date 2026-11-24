@@ -1,0 +1,77 @@
+import {decisionRows, type KanbanBoardSummary, type KanbanClient, type KanbanRecordSummary} from '@nestos/kanban/contracts';
+import {decisionTable} from './decision-table';
+import {compareDecisionRows, type DecisionSort} from './decision-sort';
+import type {DecisionTableRow} from './decision-table-data';
+import type {KanbanPresentation} from './ports';
+import {escapeAttr, escapeHTML} from './html';
+
+export const LOOP_BOARD_PATH = '/@loops';
+export const LOOP_CATALOG_PAGE_SIZE = 50;
+export type LoopCatalogRow = DecisionTableRow & {sourceBoard: KanbanBoardSummary};
+
+export async function readLoopCatalog(service: KanbanClient, boards: readonly KanbanBoardSummary[], signal: AbortSignal): Promise<LoopCatalogRow[]> {
+    const rows: LoopCatalogRow[] = [];
+    for (let index = 0; index < boards.length && !signal.aborted; index += 4) {
+        const groups = await Promise.all(boards.slice(index, index + 4).map(board => boardRows(service, board, signal)));
+        for (const group of groups) rows.push(...group);
+    }
+    return rows;
+}
+
+async function boardRows(service: KanbanClient, sourceBoard: KanbanBoardSummary, signal: AbortSignal): Promise<LoopCatalogRow[]> {
+    const [records, conversations] = await Promise.all([
+        loopRecords(service, sourceBoard.id, signal), service.recordConversations?.(sourceBoard.id) ?? [],
+    ]);
+    const recordSessions = new Set(records.map(record => record.discussionSessionId));
+    const relevant = conversations.filter(row => row.recordId || (row.recurrence && row.purpose !== 'coordination' && (!row.resourceId || !recordSessions.has(row.resourceId))));
+    return decisionRows(records, relevant, {includeArchived:true,recurring:true}).map(row => ({...row, sourceBoard}));
+}
+
+async function loopRecords(service: KanbanClient, boardId: string, signal: AbortSignal): Promise<KanbanRecordSummary[]> {
+    const records: KanbanRecordSummary[] = [];
+    let cursor: string | undefined;
+    do {
+        if (signal.aborted) break;
+        const page = await service.records(boardId, {kind:'decision', includeArchived:true, recurring:true, limit:200, cursor});
+        records.push(...page.items.filter(record => record.recurrence));
+        cursor = page.nextCursor;
+    } while (cursor);
+    return records;
+}
+
+export function loopCatalogView(ui: KanbanPresentation, rows: LoopCatalogRow[], options: {
+    boardTab: boolean; sort: DecisionSort; offset: number; canCreate: boolean; sessionUrl?: (id: string) => string;
+    projectLabel?: (row: DecisionTableRow) => string;
+}): string {
+    const {boardTab, sort, offset, canCreate, sessionUrl} = options, title = ui.text('loops');
+    const sorted = [...rows].sort((a,b) => compareDecisionRows(a,b,sort,options.projectLabel));
+    const page = sorted.slice(offset, offset + LOOP_CATALOG_PAGE_SIZE);
+    const header = loopCatalogHeader(ui, title, boardTab ? undefined : canCreate);
+    const table = boardTab ? loopCatalogBoards(ui, page) : decisionTable(ui, {
+        decisionRows:page, items:[], revision:0, total:rows.length,
+    }, undefined, undefined, sessionUrl, undefined, sort, row => (row as LoopCatalogRow).sourceBoard);
+    return `${header}<nav class="kanban__context-tabs" aria-label="${escapeAttr(title)}">
+        ${catalogTab(ui,'decision',!boardTab)}${catalogTab(ui,'board',boardTab)}</nav>${table}
+        <footer class="kanban__toolbar">${offset ? pageButton(ui,'first') : ''}${offset + LOOP_CATALOG_PAGE_SIZE < rows.length ? pageButton(ui,'next') : ''}</footer>`;
+}
+
+function loopCatalogHeader(ui: KanbanPresentation, title: string, canCreate?: boolean): string {
+    const create = canCreate === undefined ? '' : `<button type="button" class="kanban__primary" data-action="new-loop-decision"${canCreate ? '' : ' disabled'}>${escapeHTML(ui.text('newLoopDecision'))}</button>`;
+    const refresh = escapeAttr(ui.text('refresh'));
+    return `<header class="kanban__page-header" data-titlebar><span class="kanban__navigation" data-navigation></span>
+        <div class="kanban__board-heading"><h2 data-titlebar-title>${escapeHTML(title)}</h2></div>
+        <div class="kanban__header-actions">${create}<span class="kanban__window-navigation" data-window-navigation></span>
+        <button type="button" class="kanban__icon-button" data-titlebar-action data-action="refresh" title="${refresh}" aria-label="${refresh}">${ui.icons.refreshView}</button></div></header>`;
+}
+
+function pageButton(ui: KanbanPresentation, action: 'first' | 'next'): string {
+    return `<button type="button" data-action="loop-catalog-${action}">${escapeHTML(ui.text(action))}</button>`;
+}
+function catalogTab(ui: KanbanPresentation, tab: 'board' | 'decision', active: boolean): string {
+    return `<button type="button" data-action="loop-catalog-${tab}"${active ? ' aria-current="page"' : ''}>${escapeHTML(ui.text(tab === 'board' ? 'tabBoard' : 'tabDecision'))}</button>`;
+}
+function loopCatalogBoards(ui: KanbanPresentation, rows: LoopCatalogRow[]): string {
+    return `<div class="kanban__record-list">${rows.map(row => row.kind === 'record' ?
+        `<button type="button" class="kanban__card" data-decision-board="${escapeAttr(row.sourceBoard.id)}" data-record="${escapeAttr(row.value.id)}">${escapeHTML(row.value.title)}</button>` : '').join('') ||
+        `<p>${escapeHTML(ui.text('emptyItems'))}</p>`}</div>`;
+}

@@ -67,6 +67,7 @@ function operationCard(ui: KanbanPresentation, view: KanbanItemOperations, opera
         operation.waiver?ui.text(operation.waiver.cause==='direct'?'operationSkipDirect':'operationSkipDependency')+' · '+operation.waiver.reason:undefined,operation.summary].filter(Boolean).join('\n');
     const action=operation.hideRun||automatic||operation.recovery?`<div class="kanban__operation-launch"><span class="kanban__operation-action-placeholder"></span><strong tabindex="0" role="button" data-context-help="${escapeAttr(tooltip)}" title="${escapeAttr(tooltip)}">${escapeHTML(operation.label)}</strong></div>`:operationLaunch(ui,view,operation,tooltip);
     return `<li class="kanban__operation-row" data-operation-id="${escapeAttr(operation.id)}"><div class="kanban__operation-line">${operationIndicator(ui,operation,tooltip)}${action}${operation.sessionId?operationSession(ui,operation.sessionId,url,!!operation.recovery):''}${operationTools(ui,operation)}</div>
+        ${operation.enabled&&operation.state==='waiting-confirmation'&&operation.statusText?`<p data-operation-status>${escapeHTML(operation.statusText)}</p>`:''}
         ${operation.code?`<p data-operation-failure${historical?'':' role="alert"'}>${historical?escapeHTML(ui.text('operationPreviousFailure'))+' · ':''}${escapeHTML(reason.endsWith('errors.'+operation.code)?operation.code:reason)}</p>`:''}
         ${operation.state==='failed'&&operation.summary?`<p class="kanban__operation-diagnostic" data-operation-diagnostic>${escapeHTML(operation.summary)}</p>`:''}
         ${operation.inspectWorkResources?`<div class="kanban__actions"><button type="button" data-action="inspect-work-resources" data-reveal-resources>${escapeHTML(ui.text('inspectWorkResources'))}</button></div>`:''}
@@ -79,9 +80,11 @@ function operationIndicator(ui:KanbanPresentation,operation:KanbanItemOperation,
 }
 function operationLaunch(ui:KanbanPresentation,view:KanbanItemOperations,operation:KanbanItemOperation,tooltip:string):string {
     const label=operation.runLabel??operation.label;
-    const action=operation.inspectWorkResources?escapeHTML(label):ui.icons.run??ui.icons.more;
+    const textButton=operation.inspectWorkResources||operation.enabled&&operation.state==='waiting-confirmation';
+    const action=textButton?escapeHTML(label):ui.icons.run??ui.icons.more;
+    const heading=textButton&&!operation.inspectWorkResources?'':`<strong tabindex="0" role="button" data-context-help="${escapeAttr(tooltip)}" title="${escapeAttr(tooltip)}">${escapeHTML(operation.label)}</strong>`;
     return `<form class="kanban__operation-form" data-form="item-operation" data-operation="${escapeAttr(operation.runAction??operation.id)}" data-revision="${escapeAttr(view.revision)}"${view.pluginId?` data-plugin-id="${escapeAttr(view.pluginId)}"`:''}>
-        <div class="kanban__operation-launch"><button type="submit"${operation.inspectWorkResources?'':' class="kanban__icon-button"'} title="${escapeAttr(label+' · '+tooltip)}" aria-label="${escapeAttr(label)}"${operation.enabled?'':' disabled'}>${action}</button><strong tabindex="0" role="button" data-context-help="${escapeAttr(tooltip)}" title="${escapeAttr(tooltip)}">${escapeHTML(operation.label)}</strong></div>
+        <div class="kanban__operation-launch"><button type="submit"${textButton?'':' class="kanban__icon-button"'} title="${escapeAttr(label+' · '+tooltip)}" aria-label="${escapeAttr(label)}"${operation.enabled?'':' disabled'}>${action}</button>${heading}</div>
         ${operation.fields?.length||operation.followUp||operation.confirmation?`<div class="kanban__operation-inputs"${operation.enabled?'':' hidden'}>${choices(ui,operation)}${operation.followUp?`<label><input type="checkbox" name="follow-up" value="${escapeAttr(operation.followUp.action)}">${escapeHTML(operation.followUp.label)} · ${escapeHTML(operation.followUp.confirmation)}</label>`:''}${operation.confirmation?`<label><input type="checkbox" name="confirmed" required>${escapeHTML(operation.confirmation)}</label>`:''}</div>`:''}</form>`;
 }
 function operationTools(ui:KanbanPresentation,operation:KanbanItemOperation):string {

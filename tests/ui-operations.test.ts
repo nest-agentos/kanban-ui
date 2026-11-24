@@ -73,10 +73,12 @@ it('shows delivery actions directly beside their Sessions and updates readiness 
     expect(slot.querySelector('[data-operation-id] > details')).toBeNull();
     expect(f.service.itemOperations).toHaveBeenCalledOnce();
     f.setState({revision:'next',operations:[{id:'analyze',label:'Analyze',state:'succeeded',enabled:true},
-        {id:'merge',label:'Merge',state:'waiting-confirmation',enabled:true,dependsOn:['analyze'],confirmation:'Confirm merge'}]});
+        {id:'merge',label:'Merge',state:'waiting-confirmation',enabled:true,dependsOn:['analyze'],confirmation:'Confirm merge',statusText:'Merge is awaiting confirmation'}]});
     f.editor.querySelector<HTMLButtonElement>('[data-action=refresh-item-operations]')!.click();
     await vi.waitFor(()=>expect(slot.querySelector('[data-operation=merge]')).not.toBeNull());
     expect(slot.querySelectorAll('[data-operation=merge]')).toHaveLength(1);
+    expect(slot.querySelector('[data-operation=merge] button[type=submit]')?.textContent).toBe('Merge');
+    expect(slot.querySelector('[data-operation-id=merge] [data-operation-status]')?.textContent).toBe('Merge is awaiting confirmation');
     expect(slot.querySelectorAll('[data-operation-id]')).toHaveLength(2);
     expect(slot.querySelector('[data-operation-id=merge] [name=confirmed]')).not.toBeNull();
     expect(slot.querySelector('[data-operation=analyze]')).not.toBeNull();
@@ -261,7 +263,7 @@ it('keeps each repository action, revision and related Session on its own manage
  await vi.waitFor(()=>expect(f.editor.querySelectorAll('[data-operation-scope]')).toHaveLength(2));
  const second=f.editor.querySelector<HTMLElement>('[data-operation-scope=repo-b]')!;
  const link=second.querySelector('[data-session]')??second.querySelector('[data-action=open-session]');
- expect(link).not.toBeNull();expect(second.querySelector('.kanban__operation-launch strong')?.getAttribute('title')).toContain('Long analysis');
+ expect(link).not.toBeNull();expect(second.querySelector('.kanban__operation-launch button[type=submit]')?.getAttribute('title')).toContain('Long analysis');
  second.querySelector<HTMLButtonElement>('[data-operation=analyze] button')!.click();
  await vi.waitFor(()=>expect(f.service.runItemOperation).toHaveBeenCalledOnce());
  expect(f.service.runItemOperation).toHaveBeenCalledWith('work',expect.objectContaining({itemId:'one',scopeId:'repo-b',expectedRevision:'repo-b-revision',action:'analyze'}));
@@ -274,8 +276,8 @@ it('keeps explicit confirmation visible and puts long analysis in contextual hov
  const action=root.querySelector('[data-operation-session]')!;expect(action.textContent).toBe('enterSession');expect(action.querySelector('a')?.textContent).toBe('enterSession');
  expect(action.querySelector('a')?.getAttribute('href')).toBe('/session/original');
  expect(root.querySelector<HTMLInputElement>('[name=confirmed]')?.required).toBe(true);
- expect(root.querySelector('.kanban__operation-launch strong')?.getAttribute('title')).toContain('Long report');
- expect(root.querySelector('.kanban__operation-launch strong')?.getAttribute('title')).toContain('not merged');
+ expect(root.querySelector('.kanban__operation-launch button[type=submit]')?.getAttribute('title')).toContain('Long report');
+ expect(root.querySelector('.kanban__operation-launch button[type=submit]')?.getAttribute('title')).toContain('not merged');
  expect(root.querySelector('pre')).toBeNull();
 });
 it('clears old conflict choices and approval and reloads the scope after source or target invalidation',async()=>{

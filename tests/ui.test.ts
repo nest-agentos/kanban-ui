@@ -157,6 +157,87 @@ it('runs a decision on its current board by default and requires an explicit act
     separate.closest('details')!.open = true; await click(f.root, '[data-action=run-record-separate]');
     expect(runRecord).toHaveBeenLastCalledWith(board.id, expect.objectContaining({placement: 'new-board'}));
 });
+it('opens the existing task repair flow directly from a decision card', async () => {
+    const {root,service,view,openSession}=await fixture();
+    const board=await service.create({id:'source',title:'Decisions',scope:{kind:'system'},
+        members:[{kind:'human',id:'person',responsibility:'Manage',roles:['reviewer','coordinator']}]});
+    const state=await service.execute(board.id,{operationId:'propose',expectedRevision:board.revision,command:{type:'append-record',
+        record:{id:'decision',kind:'decision',title:'Decision',content:'Scope',rationale:'Reason',itemIds:[],sources:[]}}});
+    await service.execute(board.id,{operationId:'approve',expectedRevision:state.revision,
+        command:{type:'review-record',recordId:'decision',accept:true}});
+    const recordExecutions=vi.fn(async()=>[{id:'run',recordId:'decision',recordRevision:2,boardId:'work',state:'running',
+        createdAt:1,updatedAt:1,rootItemId:'manager',managementTasks:[{id:'manager',
+            task:{phase:'error',reason:'GROUP_CHILD_ERROR',actions:['fix']}}]}]);
+    const fixTask=vi.fn(async()=>({sessionId:'repair'}));
+    Object.assign(service,{recordExecutions,fixTask});
+
+    await view.openResource('/board/source/@record/decision');
+    expect(recordExecutions).toHaveBeenCalledWith('source','decision',{includeManagementTasks:true});
+    expect(root.querySelector('[data-decision-management-task] [data-task-phase=error]')).not.toBeNull();
+    expect(root.querySelector('[data-decision-management-task]')?.closest('.kanban__detail-chrome')).toBeNull();
+    await click(root,'[data-decision-management-task] [data-action=task-fix]');
+    expect(fixTask).toHaveBeenCalledWith('work',{itemId:'manager',operationId:expect.any(String)});
+    expect(openSession).toHaveBeenCalledWith('repair');
+});
+
+it.each(['coordination','execution'] as const)('reloads system configuration from the %s task session controls',async taskType=>{
+    const {root,service,view}=await fixture();
+    const board=await service.create({id:'config-board',title:'Board',scope:{kind:'system'},
+        members:[{kind:'human',id:'person',responsibility:'Manage',roles:['coordinator','worker']}]});
+    const parent=taskType==='execution'?await service.execute(board.id,{operationId:'parent',expectedRevision:board.revision,command:{type:'create-item',
+        item:{id:'manager',title:'Manager',taskType:'coordination',responsibility:'Manage',acceptance:'Delivered'}}}):board;
+    await service.execute(board.id,{operationId:'create',expectedRevision:parent.revision,command:{type:'create-item',
+        item:{id:'task',title:'Task',taskType,responsibility:'Work',acceptance:'Verified'},
+        ...(taskType==='execution'?{planning:{kind:'task',parentId:'manager',priority:2,dependencies:[],references:[]}}:{})}});
+    const current={sessionId:'current-session',resourceId:'/folder:cx1/@harness/codex/native',state:'idle',stale:false,recent:false};
+    const reloadTaskConfiguration=vi.fn(async()=>({revision:'a'.repeat(64)}));
+    Object.assign(service,{reloadTaskConfiguration,executionSession:async()=>({current,history:[]}),
+        planningSession:async()=>({...current,itemId:'task',analysisId:'analysis'})});
+    await view.openResource('/board/config-board/task');
+    const selector='[data-execution-session] [data-action=reload-task-configuration]';
+    await vi.waitFor(()=>expect(root.querySelector(selector)?.getAttribute('title')).toContain('reloadTaskConfigurationHelp'));
+    await click(root,selector);
+    expect(reloadTaskConfiguration).toHaveBeenCalledWith('config-board',{itemId:'task',sessionId:'current-session',operationId:expect.any(String)});
+    expect(root.querySelector('[data-configuration-status]')?.textContent).toContain('aaaaaaaaaaaa');
+});
+
+it('guides report recovery with one action and checks pending delivery without replaying it',async()=>{
+    const {root,service,view}=await fixture();
+    const board=await service.create({id:'reports',title:'Reports',scope:{kind:'system'},
+        members:[{kind:'human',id:'person',responsibility:'Manage',roles:['coordinator','worker']}]});
+    const parent=await service.execute(board.id,{operationId:'parent',expectedRevision:board.revision,command:{type:'create-item',
+        item:{id:'manager',title:'Manager',taskType:'coordination',responsibility:'Manage',acceptance:'Delivered'}}});
+    await service.execute(board.id,{operationId:'child',expectedRevision:parent.revision,command:{type:'create-item',
+        item:{id:'task',title:'Task',taskType:'execution',responsibility:'Work',acceptance:'Verified'},
+        planning:{kind:'task',parentId:'manager',priority:2,dependencies:[],references:[]}}});
+    const item=service.item.bind(service);
+    let receipt:import('@nestos/kanban/contracts').KanbanRecoveryReceipt|undefined,files=12;
+    const inspectTaskReports=vi.fn(async()=>({files,bytes:10,maxFiles:10,maxBytes:100,directories:[]}));
+    const reloadTaskConfiguration=vi.fn(async()=>({revision:'a'.repeat(64)}));
+    const recoverTask=vi.fn(async(_board,request)=>{
+        receipt={operationId:request.operationId,state:'pending',checkedAt:1,code:request.action==='reconcile-report'?'REPORT_HANDOFF_SETTLEMENT_PENDING':'ECANCELLED'};
+        return receipt;
+    });
+    const taskRecovery=vi.fn(async()=>({itemId:'task',sessionId:'original',revision:'r',related:[],
+        canRetry:false,canSelectCurrentVersion:false,reportHandoff:{code:'SOFTWARE_REPORT_BUDGET_EXCEEDED',canRecheck:true,receipt}}));
+    Object.assign(service,{item:async(boardId:string,itemId:string)=>{
+        const result=await item(boardId,itemId);
+        return itemId==='task'?{...result,task:{phase:'error',actions:[]}}:result;
+    },inspectTaskReports,reloadTaskConfiguration,recoverTask,taskRecovery});
+    await view.openResource('/board/reports/task');
+    await click(root,'[data-action=report-resolve]');
+    expect(recoverTask).not.toHaveBeenCalled();
+    await click(root,'[data-action=report-organize]');
+    expect(reloadTaskConfiguration).toHaveBeenCalledWith('reports',expect.objectContaining({sessionId:'original',purpose:'report-handoff'}));
+    files=4;
+    await click(root,'[data-action=report-resolve]');
+    await click(root,'[data-action=report-check-receipt]');
+    const first=recoverTask.mock.calls[0][1];
+    expect(recoverTask).toHaveBeenLastCalledWith('reports',expect.objectContaining({action:'reconcile-report',operationId:first.operationId}));
+    await click(root,'[data-action=report-check-receipt]');
+    expect(recoverTask).toHaveBeenCalledTimes(2);
+});
+
 it('renders real Session anchors and preserves modified clicks for browser tabs', async () => {
     const f = await fixture();
     const board = await f.service.create({id: 'links', title: 'Links', scope: {kind: 'system'}, members: [{kind: 'human', id: 'person', responsibility: 'Manage'}]});
@@ -340,6 +421,17 @@ it('shows actionable tab counts and aggregate progress without duplicate subtask
     expect(root.querySelector('.kanban__children-progress progress')?.getAttribute('max')).toBe('3');
     expect(root.querySelector('.kanban__group-attention')).toBeNull();
 });
+it('surfaces current child approval requests in the management task using the original Session',async()=>{
+    const {childrenApprovalsView}=await import('../src/children');
+    const child={id:'child',title:'Run verification',taskType:'execution',task:{phase:'running',sessionId:'original'},execution:{sessionId:'original',state:'waiting-approval',resourceId:'/native/original'}};
+    const root=document.createElement('div');
+    root.innerHTML=childrenApprovalsView(presentation('approval'),{items:[child,{...child,id:'stale',execution:{...child.execution,stale:true}},{...child,id:'changed',task:{...child.task,sessionId:'new'}},{...child,id:'ended',task:{...child.task,phase:'completed'}}],attentionItems:[child]} as never);
+    const buttons=root.querySelectorAll('button[data-action=open-session-interaction]');
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0].getAttribute('data-interaction-resource')).toBe('/native/original');
+    expect(buttons[0].textContent).toContain('approval:viewAuthorization');
+    expect(childrenApprovalsView(presentation('approval'),{items:[{...child,execution:{...child.execution,state:'running'}}]} as never)).toBe('');
+});
 it('orders task identity, state, execution and work content and gives groups no execution controls',async()=>{
     const {detailView}=await import('../src/forms');
     const board={id:'board',number:2,title:'Board',items:[],policy:{}} as never;
@@ -485,4 +577,75 @@ it('passes only checked modules to the new decision and displays the confirmed s
  }}});
  await f.view.openResource('/board/decision-modules/@record/record');
  expect(f.root.textContent).toContain('one:decisionModules · Software approvals');
+});
+
+it('opens one loop board with dated management tasks and lazily browses the real task tree', async () => {
+    const {root, view, service} = await fixture();
+    const scheduledAt = new Date(2026, 10, 23, 10).getTime();
+    const record = vi.fn(async () => ({title:'Recurring decision', content:'Sync the reports', rationale:'Keep the reports current', status:'confirmed'}));
+    const recordExecutionPage = vi.fn(async () => ({active:[], items:[
+        {id:'run', boardId:'source', rootItemId:'manager', scheduledAt, state:'running', managementTasks:[{id:'manager', title:'Actual management task'}]},
+        {id:'once', boardId:'source', rootItemId:'old', state:'completed'},
+    ]}));
+    const item = vi.fn(async (_board: string, id: string) => ({item:{
+        id, title:id === 'manager' ? 'Actual management task' : 'Execution task', responsibility:'Work for ' + id, acceptance:'Check ' + id,
+    }}));
+    const query = vi.fn(async (_board: string, filter: {parentId?: string}) => ({
+        items:filter.parentId === 'manager' ? [{id:'child', title:'Execution task'}] : [],
+    }));
+    Object.assign(service, {record, recordExecutionPage, item, query});
+    await view.openResource('/board/source/@loop/one');
+    expect(view.getActiveResourceId()).toBe('/board/source/@loop/one');
+    expect(root.querySelectorAll('[data-loop-round]')).toHaveLength(1);
+    expect(root.querySelector('[data-loop-round]')?.textContent).toMatch(/2026.*Actual management task/);
+    expect(item).not.toHaveBeenCalled();
+    expect(query).not.toHaveBeenCalled();
+    await click(root, '[data-loop-item=manager]');
+    expect(query).toHaveBeenCalledWith('source',{parentId:'manager',view:'all',limit:20});
+    expect(root.querySelector('[data-loop-item=child]')).not.toBeNull();
+    await click(root, '[data-loop-item=child]');
+    expect([...root.querySelectorAll<HTMLElement>('[data-copy]')].map(button => button.dataset.copy)).toEqual([
+        expect.stringContaining('Check manager'), expect.stringContaining('Check child'),
+    ]);
+    await click(root, '[data-action=loop-tab-decision]');
+    expect(root.querySelector('[data-action=loop-tab-decision]')?.getAttribute('aria-current')).toBe('page');
+    expect(root.querySelector('[data-loop-round]')).toBeNull();
+    const decisions = root.querySelectorAll('[data-loop-decision]');
+    expect(decisions).toHaveLength(1);
+    expect(decisions[0].querySelector('[data-record="one"]')?.textContent).toBe('Recurring decision');
+    expect(decisions[0].textContent).toContain('Sync the reports');
+    expect(decisions[0].textContent).toContain('Keep the reports current');
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(recordExecutionPage).toHaveBeenCalledTimes(1);
+});
+
+it('lists new recurring drafts in the default loop decision table without changing their source board', async () => {
+    const {root, service, view, openSession} = await fixture();
+    const board = {id:'source', title:'Source', number:1};
+    const recurrence = {state:'active' as const};
+    const drafts: Array<{id:string;boardId:string;title:string;resourceId:string;recurrence:typeof recurrence;state:'draft';createdAt:number}> = [];
+    const startRecordConversation = vi.fn(async (boardId: string) => {
+        const draft = {id:'draft', boardId, title:'New recurring draft', resourceId:'/native/loop', recurrence, state:'draft' as const, createdAt:2};
+        drafts.push(draft);
+        return draft;
+    });
+    Object.assign(service, {
+        catalog: async () => [board],
+        records: async () => ({items:[
+            {id:'loop', title:'Recurring record', status:'confirmed', kind:'decision', itemIds:[], recurrence, createdAt:1},
+            {id:'once', title:'Single decision', status:'confirmed', kind:'decision', itemIds:[], createdAt:1},
+        ]}),
+        recordConversations: async () => drafts,
+        startRecordConversation,
+    });
+    await view.openResource('/@loops');
+    expect(root.querySelector('[data-action=loop-catalog-decision]')?.getAttribute('aria-current')).toBe('page');
+    expect(root.querySelectorAll('tbody [data-decision-row]')).toHaveLength(1);
+    expect(root.querySelector('tbody [data-record=loop]')).not.toBeNull();
+    await click(root, '[data-action=new-loop-decision]');
+    await submit(root, 'decision-conversation');
+    expect(openSession).toHaveBeenCalledWith('/native/loop');
+    expect(startRecordConversation).toHaveBeenCalledWith('source', expect.objectContaining({recurrence:expect.objectContaining({state:'active'})}));
+    await vi.waitFor(() => expect(root.querySelector('tbody [data-decision-row=conversation]')?.textContent).toContain('New recurring draft'));
+    expect(view.getActiveResourceId()).toBe('/@loops');
 });

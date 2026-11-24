@@ -416,6 +416,7 @@
 
 .kanban__decision-reason { line-height: 1.5; }
 .kanban__decision-entry { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 12px; }
+.kanban__decision-management-task { display: grid; justify-items: start; gap: 8px; }
 .kanban__decision-entry a, .kanban__decision-table-actions a.kanban__primary { display: inline-flex; align-items: center; min-height: 36px; box-sizing: border-box; padding: 8px 12px; border-radius: 8px; text-decoration: none; }
 .kanban__decision-issue { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
