@@ -16,7 +16,13 @@ async function open(root:HTMLElement){root.querySelector<HTMLButtonElement>('[da
 async function submit(root:HTMLElement){root.querySelector<HTMLFormElement>('[data-form="board-settings"]')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));await vi.waitFor(()=>expect(root.querySelector('[data-form="board-settings"]')).toBeNull());}
 it('opens settings for the selected board and persists a choice without touching another board',async()=>{
     const f=await fixture();await open(f.root);const select=f.root.querySelector<HTMLSelectElement>('[name="setting-target"]')!;
-    expect(select.querySelector<HTMLOptionElement>('[value="missing"]')!.disabled).toBe(true);select.value='profile-a';await submit(f.root);
+    expect(select.querySelector<HTMLOptionElement>('[value="missing"]')!.disabled).toBe(true);select.value='profile-a';
+    const slots=f.root.querySelector<HTMLInputElement>('[name="executionSlots"]')!;
+    const perAssignee=f.root.querySelector<HTMLInputElement>('[name="executionSlotsPerAssignee"]')!;
+    expect([slots.value,perAssignee.value]).toEqual(['8','8']);
+    slots.value='6';perAssignee.value='2';await submit(f.root);
+    expect((await f.service.read('one')).policy).toMatchObject({maxInProgress:6,maxInProgressPerAssignee:2});
+    expect((await f.service.read('two')).policy.maxInProgress).toBeUndefined();
     expect((await f.service.read('one')).settings).toEqual({target:'profile-a'});expect((await f.service.read('two')).settings).toBeUndefined();
     await open(f.root);expect(f.root.querySelector<HTMLSelectElement>('[name="setting-target"]')!.value).toBe('profile-a');
 });

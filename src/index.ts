@@ -9,7 +9,7 @@ import {updateDecisionDurations} from './decision-duration';
 import {ContextHint} from './context-hint';
 import {DecisionArchiveSelection} from './decision-archive';
 import {operationFeedback} from './operation-feedback';
-import {boardSettingsForm} from './settings';
+import {boardSettingsCommand,boardSettingsForm} from './settings';
 import {decisionFailure} from './decision-conversations';
 import {readDecisionTablePage,decisionProjectReferences,type DecisionTableRow} from './decision-table-data';
 import {DEFAULT_DECISION_SORT,decisionSort,decisionSortPreference,type DecisionSort} from './decision-sort';
@@ -140,7 +140,7 @@ export class KanbanWorkbench {
     constructor(private readonly options: KanbanUIOptions, private readonly container?: HTMLElement) {
         this.resources=new ResourceCatalog(()=>options.service?.recordResources?.()??Promise.resolve([]),options.presentation);
         this.presentation=this.resources.presentation;
-        this.ui=createRenderer({...this.presentation,settingsAvailable:!!options.openSettings||!!options.service?.boardSettings});
+        this.ui=createRenderer({...this.presentation,settingsAvailable:!!options.openSettings||!!options.service});
     }
     async start(): Promise<void> {
         this.decisionSort=decisionSortPreference(this.options.editor,error=>this.reportRead('ui.decision.sort.preference.read',error,randomUUID(),Date.now()));
@@ -1337,9 +1337,9 @@ export class KanbanWorkbench {
         }
         if (action === 'close-panel' || action === 'dismiss-panel') {await this.requestClose(action === 'close-panel'); return;}
         if (action === 'copy-reference' || action === 'copy-link' || action === 'copy-resource') {await this.ui.copyReference(target.closest<HTMLElement>('[data-action]')!); return;}
-        if(action==='board-settings' && this.board && (this.options.openSettings||this.options.service?.boardSettings)){
+        if(action==='board-settings' && this.board && (this.options.openSettings||this.options.service)){
             if(this.options.openSettings){await this.options.openSettings(this.board.id);return;}
-            const board=this.board,catalog=await this.options.service!.boardSettings!(board.id);
+            const board=this.board,catalog=await this.options.service?.boardSettings?.(board.id)??{fields:[]};
             if(this.abort.signal.aborted || this.boardId!==board.id)return;
             this.settingsEditor={boardId:board.id,revision:board.revision,values:structuredClone(board.settings??{}),catalog};
             this.itemId='';this.drawer.show(boardSettingsForm(this.presentation,board,catalog),'board-settings');this.dirty=true;return;
@@ -1526,8 +1526,7 @@ export class KanbanWorkbench {
         }
         if(kind==='board-settings' && this.board && this.settingsEditor){
             const editor=this.settingsEditor;if(editor.boardId!==this.board.id)throw new Error('BOARD_CHANGED');
-            const settings={...editor.values};for(const field of editor.catalog.fields)settings[field.name]=String(data.get('setting-'+field.name)??editor.values[field.name]??'');
-            const command:KanbanCommand={type:'configure-board-settings',settings},fingerprint=JSON.stringify(command);
+            const command=boardSettingsCommand(data,editor.catalog,editor.values),fingerprint=JSON.stringify(command);
             this.pending??={boardId:editor.boardId,fingerprint,request:{operationId:randomUUID(),expectedRevision:editor.revision,command}};
             await this.execute(command);return;
         }
@@ -1817,7 +1816,7 @@ export {decisionListPath} from './decision-navigation';
 export type {SuggestionField} from './suggestion-field';
 export type {KanbanUIOptions, KanbanPresentation, KanbanReviewGuidance} from './ports';
 
-export {boardSettingsFields} from './settings';
+export {boardSettingsCommand,boardSettingsFields} from './settings';
 
 function decisionQueryKey(query:import('@nestos/kanban/contracts').KanbanDecisionQuery):string {
     return JSON.stringify([query.resource??null,query.cursor??null,query.sort??DEFAULT_DECISION_SORT,!!query.attentionOnly,!!query.archived,query.recurring??false,query.search??'',query.resources??[],query.states??[],!!query.includeArchived,[...query.sections??['page']].sort(),query.locale??null]);
