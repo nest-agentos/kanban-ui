@@ -50,3 +50,13 @@ it('keeps one primary handoff action and folds usage and navigation into details
     root.innerHTML=recoveryView(ui,{...value,reportHandoff:{...handoff,receipt:{operationId:'original',checkedAt:1,state:'pending'}}},undefined,true);
     expect([...root.querySelectorAll('button[data-report-primary]')].map(button=>button.dataset.action)).toEqual(['report-check-receipt']);
 });
+
+it('offers delivery settlement before management repair while the original claim is still held',()=>{
+ const root=document.createElement('div');
+ root.innerHTML=recoveryView(ui,{state:'blocked',pendingIssueIds:['missing-delivery'],itemId:'task',revision:'r',resourceId:'/native/original',
+  related:[],canRetry:false,canSettleDelivery:true,canSelectCurrentVersion:false},undefined,false,false,
+  {issues:[{id:'missing-delivery',attemptId:'original',type:'error',summary:'Delivery evidence missing',handler:'parent'}],canFix:true});
+ expect(root.querySelector('[data-action=recovery-settle-delivery]')).not.toBeNull();
+ expect(root.querySelector('[data-session="/native/original"]')).not.toBeNull();
+ expect(root.querySelector('[data-action=task-fix]')).toBeNull();
+});

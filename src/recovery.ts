@@ -31,10 +31,11 @@ function blockedView(ui:KanbanPresentation,value:KanbanTaskRecovery,url:((id:str
     const details=pending.map(issue=>issue.summary?.trim()).filter(Boolean);
     const management=pending.some(issue=>issue.handler==='parent');
     const link=value.resourceId?sessionLink(ui,value.resourceId,ui.text('recoveryOpenSession'),url?.(value.resourceId)):'';
-    const fix=management&&canFix?`<button type="button" data-action="task-fix">${escapeHTML(ui.text('recoveryCreateFix'))}</button>`:'';
+    const settle=value.canSettleDelivery?`<button type="button" data-action="recovery-settle-delivery">${escapeHTML(ui.text('recoverySettleDelivery'))}</button>`:'';
+    const fix=!settle&&management&&canFix?`<button type="button" data-action="task-fix">${escapeHTML(ui.text('recoveryCreateFix'))}</button>`:'';
     return `<section class="kanban__detail-section" data-session-blocked><h4>${escapeHTML(ui.text('blockedSessionTitle'))}</h4>
         ${details.length?details.map(summary=>`<p>${escapeHTML(summary!)}</p>`).join(''):`<p>${escapeHTML(ui.text('blockedSessionHelp'))}</p>`}
-        <div class="kanban__actions">${link}${fix}${value.canRecheck&&!management?recheckButton(ui):''}</div><p data-recovery-status role="status"></p></section>`;
+        <div class="kanban__actions">${link}${settle}${fix}${value.canRecheck&&!management?recheckButton(ui):''}</div><p data-recovery-status role="status"></p></section>`;
 }
 function reportHandoffView(ui:KanbanPresentation,value:KanbanTaskRecovery,handoff:NonNullable<KanbanTaskRecovery['reportHandoff']>,url:((id:string)=>string)|undefined,canInspect:boolean):string {
     const {code,canRecheck,reportResourceId,receipt}=handoff;

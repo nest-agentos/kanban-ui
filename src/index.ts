@@ -1388,6 +1388,10 @@ export class KanbanWorkbench {
                 if(!opened?.resourceId)throw Object.assign(new Error('Session unavailable'),{code:opened?.code??'CONTINUATION_SESSION_UNKNOWN'});
                 await this.options.openSession(opened.resourceId);return;
             }
+            if(action==='recovery-settle-delivery'){
+                await this.settleDelivery(target.dataset.operationId,this.item.id,this.recovery.revision);
+                return;
+            }
             if(action==='recovery-current'&&!await showConfirmDialog(this.ui.label('recoveryUseCurrentConfirm'),{title:this.ui.label('recoveryUseCurrent'),confirmText:this.ui.label('recoveryRetry'),cancelText:this.ui.label('cancel')}))return;
             const result=await this.options.service?.recoverTask?.(this.boardId,{itemId:this.item.id,operationId:target.dataset.operationId,expectedRevision:this.recovery.revision,action:action==='recovery-fix'?'fix':action==='recovery-current'?'retry-current':action==='recovery-recheck'||action==='report-resolve'?'recheck':'retry',sourceItemId:target.dataset.sourceItem,confirmed:action==='recovery-current'});
             if(result?.resourceId)await this.options.openSession(result.resourceId);
@@ -1729,6 +1733,17 @@ export class KanbanWorkbench {
         await service.controlRecordConversation(this.boardId,{conversationId,fingerprint,action,operationId:this.cleanupRequests.get(key)!,...(action==='cleanup-reference'?{confirmed:true}:{})});
         this.options.committed?.();await this.refresh();
     }
+    private async settleDelivery(operationId:string,itemId:string,expectedRevision:string):Promise<void>{
+        const service=this.options.service;
+        if(!service?.recoverTask)return;
+        const title=this.ui.label('recoverySettleDelivery');
+        if(!await showConfirmDialog(this.ui.label('recoverySettleDeliveryConfirm'),{title,confirmText:title,cancelText:this.ui.label('cancel')}))return;
+        this.operationStage='ui.item.recovery.delivery-settle';
+        await service.recoverTask(this.boardId,{operationId,itemId,expectedRevision,action:'settle-delivery',confirmed:true});
+        this.options.committed?.();
+        await this.refresh();
+    }
+
     private async restartTask():Promise<void> {
         const service=this.options.service,item=this.item;if(!item||!service?.previewTaskRestart||!service.restartTask)return;
         let saved=this.restartRequest;
