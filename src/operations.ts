@@ -14,12 +14,20 @@ export function operationEntries(view:KanbanItemOperations|undefined):KanbanItem
 export function itemOperationsView(ui: KanbanPresentation, view: KanbanItemOperations, sessionUrl?: (id: string) => string, focusCurrent=false, scopeChild=false): string {
     if(view.plugins)return view.plugins.map(plugin=>`<section data-operation-plugin="${escapeAttr(plugin.id)}"><h4>${escapeHTML(plugin.label)}</h4>${itemOperationsView(ui,plugin.view,sessionUrl,focusCurrent)}</section>`).join('');
     const owner=view.owner?`<p><a data-action="open-decision-task" data-progress-board="${escapeAttr(view.owner.boardId)}" data-progress-item="${escapeAttr(view.owner.itemId)}" href="${escapeAttr(ui.referenceUrl?.(`/board/${encodeURIComponent(view.owner.boardId)}/${encodeURIComponent(view.owner.itemId)}`)??'#')}">${escapeHTML(ui.text('viewCoordinationTask'))}</a></p>`:'';
-    if(view.scopes)return view.scopes.map(scope=>`<section class="kanban__operation-scope" data-operation-scope="${escapeAttr(scope.id)}" aria-label="${escapeAttr(scope.label)}"><header class="kanban__scope-heading" title="${escapeAttr(ui.text('operationScopeHelp'))}"><strong tabindex="0" role="button" data-context-help="${escapeAttr(ui.text('operationScopeHelp'))}">${escapeHTML(scope.label)}</strong><span>${scope.contributors.map(item=>`<button type="button" data-item="${escapeAttr(item.itemId)}" title="${escapeAttr(item.title)}">${escapeHTML(item.title)}</button>`).join('')}</span><span class="kanban__scope-controls">${refreshOperations(ui)}</span></header><div class="kanban__scope-operations">${itemOperationsView(ui,scope.view,sessionUrl,true,true)}</div></section>`).join('');
+    if(view.scopes)return view.scopes.map(scope=>`<section class="kanban__operation-scope" data-operation-scope="${escapeAttr(scope.id)}" aria-label="${escapeAttr(scope.label)}"><header class="kanban__scope-heading" title="${escapeAttr(ui.text('operationScopeHelp'))}"><strong tabindex="0" role="button" data-context-help="${escapeAttr(ui.text('operationScopeHelp'))}">${escapeHTML(scope.label)}</strong><span>${scope.contributors.map(item=>`<button type="button" data-item="${escapeAttr(item.itemId)}" title="${escapeAttr(item.title)}">${escapeHTML(item.title)}</button>`).join('')}</span><span class="kanban__scope-controls">${refreshOperations(ui)}</span></header>${scope.contributors.map(item=>contributorBlocker(ui,item)).join('')}<div class="kanban__scope-operations">${itemOperationsView(ui,scope.view,sessionUrl,true,true)}</div></section>`).join('');
     const groups=operationGroups(view.operations);
     const error=view.code?`<p role="alert">${escapeHTML(ui.text('errors.'+view.code))}</p>`:'';
     if(view.owner&&!view.operations.length)return owner+error;
     return owner+error+(scopeChild?'':`<div class="kanban__operation-toolbar">${refreshOperations(ui)}</div>`)
         +groups.map((group,index)=>operationGroupView(ui,view,group,sessionUrl,index)).join('')+waiverHistory(ui,view);
+}
+function contributorBlocker(ui:KanbanPresentation,item:import('@nestos/kanban/contracts').KanbanOperationContributor):string {
+    const blocker=item.blocker;
+    if(!blocker)return '';
+    const detail=blocker.summary||ui.text('errors.'+blocker.code);
+    const handler=blocker.handler?ui.text('verificationHandler.'+blocker.handler):'';
+    return `<p><button type="button" data-item="${escapeAttr(item.itemId)}">${escapeHTML(item.title)}</button>
+        ${handler?`<strong>${escapeHTML(handler)}</strong>`:''} ${escapeHTML(detail)}</p>`;
 }
 function refreshOperations(ui:KanbanPresentation):string {
     return `<button type="button" class="kanban__icon-button" data-action="refresh-item-operations" title="${escapeAttr(ui.text('operationRefresh'))}" aria-label="${escapeAttr(ui.text('operationRefresh'))}">${ui.icons.refreshView}</button>`;

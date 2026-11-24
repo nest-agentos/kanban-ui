@@ -4,9 +4,11 @@ import {recoveryView} from '../src/recovery';
 const ui={text:(key:string)=>key,icons:{}} as any;
 it('shows the reason and original-session link for a live blocker',()=>{
  const root=document.createElement('div');root.innerHTML=recoveryView(ui,{state:'blocked',pendingIssueIds:['registration-error'],itemId:'task',revision:'r',resourceId:'/native/original',related:[],canRetry:false,canSelectCurrentVersion:false},undefined,false,false,
-  {issues:[{id:'registration-error',attemptId:'original',type:'error',summary:'Repository registration failed',handler:'self'}],canFix:true});
+  {issues:[{id:'registration-error',attemptId:'original',type:'error',summary:'Repository registration failed',handler:'self'}],canFix:true,canReply:true});
  expect(root.textContent).toContain('Repository registration failed');expect(root.textContent).not.toContain('registration-error');
  expect(root.querySelector('[data-session="/native/original"]')).not.toBeNull();
+ const form=root.querySelector<HTMLFormElement>('[data-form="task-reply"]')!;
+ const data=new FormData(form);expect(data.get('attemptId')).toBe('original');expect(data.get('replyTo')).toBe('registration-error');
  expect(root.textContent).not.toContain('recoveryHelp');expect(root.querySelector('[data-action=recovery-session]')).toBeNull();expect(root.querySelector('[data-action=recovery-fix]')).toBeNull();
 });
 it('shows the concrete blocker and management repair action when additional work is needed',()=>{

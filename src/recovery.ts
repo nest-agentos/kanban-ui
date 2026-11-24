@@ -4,7 +4,7 @@ import {escapeHTML,escapeAttr} from './html';
 import {decisionFailure} from './decision-conversations';
 import {formatDateTime} from '@nestos/ui-common';
 import {sessionLink} from './session-links';
-export function recoveryView(ui:KanbanPresentation,value:KanbanTaskRecovery,url?:(id:string)=>string,canInspect=false,canOpenRecovery=false,blockers:{issues?:readonly KanbanTaskIssue[];canFix?:boolean}={}):string {
+export function recoveryView(ui:KanbanPresentation,value:KanbanTaskRecovery,url?:(id:string)=>string,canInspect=false,canOpenRecovery=false,blockers:{issues?:readonly KanbanTaskIssue[];canFix?:boolean;canReply?:boolean}={}):string {
     if(value.reportReceipt)return reportReceiptView(ui,value.reportReceipt);
     if(value.reportHandoff)return reportHandoffView(ui,value,value.reportHandoff,url,canInspect);
     if(value.code==='WORKSPACE_RESULT_MISSING'&&value.state!=='blocked'){
@@ -26,16 +26,24 @@ export function recoveryView(ui:KanbanPresentation,value:KanbanTaskRecovery,url?
         <p data-recovery-status role="status"></p></section>`;
 }
 function blockedView(ui:KanbanPresentation,value:KanbanTaskRecovery,url:((id:string)=>string)|undefined,
-    {issues,canFix}:{issues?:readonly KanbanTaskIssue[];canFix?:boolean}):string {
+    {issues,canFix,canReply}:{issues?:readonly KanbanTaskIssue[];canFix?:boolean;canReply?:boolean}):string {
     const pending=issues?.filter(issue=>!issue.resolvedBy&&value.pendingIssueIds?.includes(issue.id))??[];
     const details=pending.map(issue=>issue.summary?.trim()).filter(Boolean);
+    const replies=canReply&&value.resourceId?pending.filter(issue=>issue.handler==='self').map(issue=>replyForm(ui,issue)).join(''):'';
     const management=pending.some(issue=>issue.handler==='parent');
     const link=value.resourceId?sessionLink(ui,value.resourceId,ui.text('recoveryOpenSession'),url?.(value.resourceId)):'';
     const settle=value.canSettleDelivery?`<button type="button" data-action="recovery-settle-delivery">${escapeHTML(ui.text('recoverySettleDelivery'))}</button>`:'';
     const fix=!settle&&management&&canFix?`<button type="button" data-action="task-fix">${escapeHTML(ui.text('recoveryCreateFix'))}</button>`:'';
     return `<section class="kanban__detail-section" data-session-blocked><h4>${escapeHTML(ui.text('blockedSessionTitle'))}</h4>
         ${details.length?details.map(summary=>`<p>${escapeHTML(summary!)}</p>`).join(''):`<p>${escapeHTML(ui.text('blockedSessionHelp'))}</p>`}
-        <div class="kanban__actions">${link}${settle}${fix}${value.canRecheck&&!management?recheckButton(ui):''}</div><p data-recovery-status role="status"></p></section>`;
+        <div class="kanban__actions">${link}${settle}${fix}<button type="button" data-action="verification-queue">${escapeHTML(ui.text('verificationQueue'))}</button>${value.canRecheck&&!management?recheckButton(ui):''}</div>${replies}<p data-recovery-status role="status"></p></section>`;
+}
+function replyForm(ui:KanbanPresentation,issue:KanbanTaskIssue):string {
+    return `<details><summary>${escapeHTML(ui.text('recoveryReply'))}</summary><form data-form="task-reply">
+        <input type="hidden" name="attemptId" value="${escapeAttr(issue.attemptId)}">
+        <input type="hidden" name="replyTo" value="${escapeAttr(issue.id)}">
+        <label>${escapeHTML(ui.text('recoveryReplyContent'))}<textarea name="content" maxlength="8000" required></textarea></label>
+        <button type="submit">${escapeHTML(ui.text('recoveryReplySend'))}</button></form></details>`;
 }
 function reportHandoffView(ui:KanbanPresentation,value:KanbanTaskRecovery,handoff:NonNullable<KanbanTaskRecovery['reportHandoff']>,url:((id:string)=>string)|undefined,canInspect:boolean):string {
     const {code,canRecheck,reportResourceId,receipt}=handoff;

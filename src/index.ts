@@ -25,6 +25,7 @@ import {itemMetadata} from './item-summary';
 import {cardSessionId,cardSessionView} from './card-session';
 import {canRetryPlanning,observedPlanningRetry,planningRetryView,type PlanningRetry} from './planning-retry';
 import {planningSessionsView} from './planning-session';
+import {verificationQueue} from './deferred-verification';
 import {panelHeader} from './panel-header';
 import {updateTaskCountdowns} from './task-state';
 import {projectKanbanTask,kanbanReference,kanbanTaskType,kanbanColumnStatus} from '@nestos/kanban/contracts';
@@ -56,6 +57,7 @@ export class KanbanWorkbench {
     private recurrenceEditor?:DecisionRecurrenceEditor;
     private readonly decisionDraftSelection=new DecisionDraftSelection();
     private readonly hints=new ContextHint();
+    private verificationBoard?: import('@nestos/kanban/contracts').KanbanBoard;
     private settingsEditor?:{boardId:string;revision:number;values:Record<string,string>;catalog:import('@nestos/kanban/contracts').KanbanBoardSettingsCatalog};
     private restartRequest?:{boardId:string;request:import('@nestos/kanban/contracts').KanbanRestartRequest};
     private board?: KanbanBoardSummary;
@@ -777,7 +779,7 @@ export class KanbanWorkbench {
             if(execution.current&&item.issues?.some(issue=>issue.type==='clarification'&&!issue.resolvedBy))this.linkClarification(execution.current.resourceId??execution.current.sessionId);
             if (references) this.loadReferenceSection(generation, item, new Set(execution.history.map(binding => binding.sessionId)));
         }, '[data-execution-session]'));
-        if(service.taskRecovery&&!archived&&kanbanTaskType(item)==='execution'&&['error','unknown'].includes(phase))reads.push(this.supplement('ui.item.recovery',generation,()=>snapshot?readTaskSection(snapshot.recovery):service.taskRecovery!(boardId,item.id),recovery=>{this.recovery=recovery;this.setSection('[data-task-recovery]',recoveryView(this.presentation,recovery,this.options.sessionUrl,!!service.inspectTaskReports,!!service.openTaskRecovery,{issues:item.issues,canFix:!!service.fixTask}));},'[data-task-recovery]'));
+        if(service.taskRecovery&&!archived&&kanbanTaskType(item)==='execution'&&['error','unknown'].includes(phase))reads.push(this.supplement('ui.item.recovery',generation,()=>snapshot?readTaskSection(snapshot.recovery):service.taskRecovery!(boardId,item.id),recovery=>{this.recovery=recovery;this.setSection('[data-task-recovery]',recoveryView(this.presentation,recovery,this.options.sessionUrl,!!service.inspectTaskReports,!!service.openTaskRecovery,{issues:item.issues,canFix:!!service.fixTask,canReply:!!service.replyTask}));},'[data-task-recovery]'));
         else {this.recovery=undefined;this.setSection('[data-task-recovery]','');}
         await Promise.all(reads);
     }
@@ -1337,6 +1339,8 @@ export class KanbanWorkbench {
         }
         if (action === 'close-panel' || action === 'dismiss-panel') {await this.requestClose(action === 'close-panel'); return;}
         if (action === 'copy-reference' || action === 'copy-link' || action === 'copy-resource') {await this.ui.copyReference(target.closest<HTMLElement>('[data-action]')!); return;}
+        if(action==='verification-queue'){await this.openVerificationQueue(this.item?.id);return;}
+        if(action==='verification-start'){await this.openVerificationSession();return;}
         if(action==='board-settings' && this.board && (this.options.openSettings||this.options.service)){
             if(this.options.openSettings){await this.options.openSettings(this.board.id);return;}
             const board=this.board,catalog=await this.options.service?.boardSettings?.(board.id)??{fields:[]};
@@ -1524,6 +1528,11 @@ export class KanbanWorkbench {
             const created = await this.options.service.create(boardInput(data, this.actor));
             this.options.committed?.(); this.dirty = false; await this.navigate(created.id); return;
         }
+        if(kind==='defer-verification'||kind==='verification-result'){
+            const submitter=(event as SubmitEvent).submitter;
+            if(submitter instanceof HTMLButtonElement && submitter.name==='outcome')data.set('outcome',submitter.value);
+            await this.saveVerification(kind,data,form.dataset.resourceId);return;
+        }
         if(kind==='board-settings' && this.board && this.settingsEditor){
             const editor=this.settingsEditor;if(editor.boardId!==this.board.id)throw new Error('BOARD_CHANGED');
             const command=boardSettingsCommand(data,editor.catalog,editor.values),fingerprint=JSON.stringify(command);
@@ -1539,8 +1548,13 @@ export class KanbanWorkbench {
                 coordinator: this.automationCatalog.coordinator, worker: this.automationCatalog.worker}}); return;
         }
         if(kind==='task-reply'&&this.item&&this.options.service?.replyTask) {
-            await this.options.service.replyTask(this.boardId,{itemId:this.item.id,attemptId:value(data,'attemptId'),replyTo:value(data,'replyTo'),operationId:form.dataset.resourceId,content:value(data,'content')});
-            this.dirty=false;await this.refresh();return;
+            const content=value(data,'content').trim();
+            if(!content)return;
+            if(form.dataset.replyContent!==content)form.dataset.resourceId=randomUUID();
+            form.dataset.replyContent=content;
+            this.operationStage='ui.task.recovery.reply';
+            await this.options.service.replyTask(this.boardId,{itemId:this.item.id,attemptId:value(data,'attemptId'),replyTo:value(data,'replyTo'),operationId:form.dataset.resourceId,content});
+            this.dirty=false;this.options.committed?.();await this.refresh();return;
         }
         if(kind==='save-edit'&&this.item) {
             const planning=formCommand('plan',data,this.board!,this.item);
@@ -1657,6 +1671,31 @@ export class KanbanWorkbench {
         }
         if (command.type === 'append-record') {this.recordId = command.record.id; this.itemId = ''; this.item = undefined;}
         await this.refresh();
+    }
+    private async openVerificationQueue(itemId?:string):Promise<void> {
+        const board=await this.options.service?.read(this.boardId);
+        if(!board||board.id!==this.boardId||this.abort.signal.aborted)return;
+        this.verificationBoard=board;
+        this.drawer.show(verificationQueue(this.presentation,board.deferredVerifications??[],!!this.options.openVerificationSession,itemId),'verification-queue');
+    }
+    private async openVerificationSession():Promise<void> {
+        const entries=this.verificationBoard?.deferredVerifications?.filter(row=>row.result?.outcome!=='passed')??[];
+        if(!entries.length||!this.options.openVerificationSession)return;
+        const heading=this.ui.label('verificationSessionInstructions');
+        const checklist=entries.map((entry,index)=>`${index+1}. ${entry.title}
+${entry.instructions}`).join('\n\n');
+        await this.options.openVerificationSession(this.ui.label('verificationQueue'),heading+'\n\n'+checklist);
+    }
+    private async saveVerification(kind:string,data:FormData,operationId:string):Promise<void> {
+        const board=this.verificationBoard;
+        if(!board||board.id!==this.boardId||!this.options.service)return;
+        const itemId=value(data,'itemId');
+        const command:KanbanCommand=kind==='defer-verification'
+            ? {type:'defer-verification',verification:{id:operationId,title:value(data,'title'),instructions:value(data,'instructions'),...(itemId?{itemId}:{})}}
+            : {type:'record-verification-result',verificationId:value(data,'verificationId'),outcome:value(data,'outcome') as 'passed'|'failed',evidence:value(data,'evidence')};
+        this.operationStage='ui.verification.save';
+        await this.options.service.execute(board.id,{operationId,expectedRevision:board.revision,command});
+        this.dirty=false;this.options.committed?.();await this.openVerificationQueue(itemId||undefined);
     }
     private async run(action: () => Promise<void>): Promise<void> {
         if (this.busy || this.abort.signal.aborted) return;
