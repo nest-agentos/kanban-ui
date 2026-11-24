@@ -88,7 +88,7 @@ function operationIndicator(ui:KanbanPresentation,operation:KanbanItemOperation,
 }
 function operationLaunch(ui:KanbanPresentation,view:KanbanItemOperations,operation:KanbanItemOperation,tooltip:string):string {
     const label=operation.runLabel??operation.label;
-    const textButton=operation.inspectWorkResources||operation.enabled&&operation.state==='waiting-confirmation';
+    const textButton=operation.inspectWorkResources||operation.enabled&&(operation.state==='waiting-confirmation'||!!operation.confirmation);
     const action=textButton?escapeHTML(label):ui.icons.run??ui.icons.more;
     const heading=textButton&&!operation.inspectWorkResources?'':`<strong tabindex="0" role="button" data-context-help="${escapeAttr(tooltip)}" title="${escapeAttr(tooltip)}">${escapeHTML(operation.label)}</strong>`;
     return `<form class="kanban__operation-form" data-form="item-operation" data-operation="${escapeAttr(operation.runAction??operation.id)}" data-revision="${escapeAttr(view.revision)}"${view.pluginId?` data-plugin-id="${escapeAttr(view.pluginId)}"`:''}>

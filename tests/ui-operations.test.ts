@@ -280,6 +280,13 @@ it('keeps explicit confirmation visible and puts long analysis in contextual hov
  expect(root.querySelector('.kanban__operation-launch button[type=submit]')?.getAttribute('title')).toContain('not merged');
  expect(root.querySelector('pre')).toBeNull();
 });
+it('renders a text retry button for a failed merge that still permits confirmation',async()=>{
+ const {itemOperationsView}=await import('../src/operations'),root=document.createElement('div');
+ root.innerHTML=itemOperationsView({text:key=>key,icons:{}} as any,{revision:'r',
+  operations:[{id:'merge',label:'Merge',enabled:true,state:'failed',confirmation:'Confirm',runLabel:'Retry merge'}]});
+ expect(root.querySelector('[data-operation=merge] button[type=submit]')?.textContent).toBe('Retry merge');
+ expect(root.querySelector<HTMLInputElement>('[name=confirmed]')?.required).toBe(true);
+});
 it('clears old conflict choices and approval and reloads the scope after source or target invalidation',async()=>{
  const f=await fixture(),form=f.editor.querySelector<HTMLFormElement>('[data-operation=merge]')!;
  const checkbox=form.querySelector<HTMLInputElement>('[name=confirmed]')!,choice=form.querySelector<HTMLSelectElement>('select')!;
