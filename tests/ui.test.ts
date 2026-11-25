@@ -582,27 +582,30 @@ it('passes only checked modules to the new decision and displays the confirmed s
 it('opens one loop board with dated management tasks and lazily browses the real task tree', async () => {
     const {root, view, service} = await fixture();
     const scheduledAt = new Date(2026, 10, 23, 10).getTime();
-    const record = vi.fn(async () => ({title:'Recurring decision', content:'Sync the reports', rationale:'Keep the reports current', status:'confirmed'}));
+    const recurrence = {state:'active', firstAt:scheduledAt, timeZone:'Asia/Shanghai', trigger:'fixed', maxConcurrency:1,
+        cadence:{kind:'interval', milliseconds:3600000}};
+    const record = vi.fn(async () => ({id:'one',revision:7,title:'Recurring decision', content:'Sync the reports', rationale:'Keep the reports current', status:'confirmed', recurrence}));
     const recordExecutionPage = vi.fn(async () => ({active:[], items:[
-        {id:'run', boardId:'source', rootItemId:'manager', scheduledAt, state:'running', managementTasks:[{id:'manager', title:'Actual management task'}]},
+        {id:'run', boardId:'source', rootItemId:'manager', scheduledAt, state:'running', managementTasks:[{id:'manager', title:'Actual management task',reference:'KBLC-1-2'}]},
         {id:'once', boardId:'source', rootItemId:'old', state:'completed'},
     ]}));
     const item = vi.fn(async (_board: string, id: string) => ({item:{
         id, title:id === 'manager' ? 'Actual management task' : 'Execution task', responsibility:'Work for ' + id, acceptance:'Check ' + id,
     }}));
     const query = vi.fn(async (_board: string, filter: {parentId?: string}) => ({
-        items:filter.parentId === 'manager' ? [{id:'child', title:'Execution task'}] : [],
+        boardNumber:1, items:filter.parentId === 'manager' ? [{id:'child', title:'Execution task', number:3,taskType:'execution',recurring:true}] : [],
     }));
     Object.assign(service, {record, recordExecutionPage, item, query});
     await view.openResource('/board/source/@loop/one');
     expect(view.getActiveResourceId()).toBe('/board/source/@loop/one');
     expect(root.querySelectorAll('[data-loop-round]')).toHaveLength(1);
-    expect(root.querySelector('[data-loop-round]')?.textContent).toMatch(/2026.*Actual management task/);
+    expect(root.querySelector('[data-loop-round]')?.textContent).toMatch(/KBLC-1-2.*2026.*Actual management task/);
     expect(item).not.toHaveBeenCalled();
     expect(query).not.toHaveBeenCalled();
     await click(root, '[data-loop-item=manager]');
     expect(query).toHaveBeenCalledWith('source',{parentId:'manager',view:'all',limit:20});
     expect(root.querySelector('[data-loop-item=child]')).not.toBeNull();
+    expect(root.querySelector('[data-loop-task-detail]')?.textContent).toContain('KBLT-1-3');
     await click(root, '[data-loop-item=child]');
     expect([...root.querySelectorAll<HTMLElement>('[data-copy]')].map(button => button.dataset.copy)).toEqual([
         expect.stringContaining('Check manager'), expect.stringContaining('Check child'),
@@ -617,6 +620,17 @@ it('opens one loop board with dated management tasks and lazily browses the real
     expect(decisions[0].textContent).toContain('Keep the reports current');
     expect(record).toHaveBeenCalledTimes(1);
     expect(recordExecutionPage).toHaveBeenCalledTimes(1);
+    const execute = vi.fn(async () => ({}));
+    Object.assign(service, {read:async()=>({revision:9}), execute});
+    await click(root, '[data-action=recurrence-edit]');
+    const minutes = root.querySelector<HTMLInputElement>('[data-recurrence-form] [name=minutes]')!;
+    expect(minutes.value).toBe('60');
+    minutes.value = '120';
+    await click(root, '[data-recurrence-form] [type=submit]');
+    await vi.waitFor(()=>expect(execute).toHaveBeenCalledWith('source',expect.objectContaining({
+        expectedRevision:9,command:{type:'configure-record-recurrence', recordId:'one', expectedRecordRevision:7,
+            recurrence:{...recurrence,cadence:{kind:'interval',milliseconds:7200000}}},
+    })));
 });
 
 it('lists new recurring drafts in the default loop decision table without changing their source board', async () => {

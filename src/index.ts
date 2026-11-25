@@ -511,7 +511,7 @@ export class KanbanWorkbench {
         const active = page?.active ?? [], activeIds = new Set(active.map(run => run.id));
         this.loopNext = page?.nextCursor;
         const runs = [...(this.loopCursor ? [] : active), ...(page?.items.filter(run => !activeIds.has(run.id)) ?? [])];
-        this.renderLoop({title:record.title, recordId:id, content:record.content, rationale:record.rationale, status:record.status},
+        this.renderLoop({title:record.title, recordId:id, record, content:record.content, rationale:record.rationale, status:record.status},
             runs.filter(run => run.scheduledAt !== undefined), events);
         this.presentation.log?.({operationId, stage:'ui.loop.board', result:'success', count:runs.length, durationMs:Date.now()-started});
     }
@@ -548,7 +548,7 @@ export class KanbanWorkbench {
         this.presentation.log?.({operationId, stage:'ui.loop.task', result:'success', count:children.items.length, durationMs:Date.now()-started});
     }
     private appendLoopChildren(element: HTMLElement, board: string, page: import('@nestos/kanban/contracts').KanbanItemPage): void {
-        for (const task of page.items) element.insertAdjacentHTML('beforeend', loopTask(this.presentation, board, task.id, task.title));
+        for (const task of page.items) element.insertAdjacentHTML('beforeend', loopTask(this.presentation, board, task.id, task.title, page.boardNumber ? kanbanReference({id:board,number:page.boardNumber},task) : undefined));
         if (page.nextCursor) element.insertAdjacentHTML('beforeend', `<button type="button" data-action="loop-more-children" data-cursor="${escapeAttr(page.nextCursor)}">${escapeHTML(this.ui.label('next'))}</button>`);
     }
     private async moreLoopChildren(button: HTMLElement): Promise<void> {
@@ -1187,10 +1187,10 @@ export class KanbanWorkbench {
             const binding=this.recordId?{boardId:this.boardId,recordId:this.recordId,revision:this.recordRevision!,mode:target.dataset.deliveryMode as import('@nestos/kanban/contracts').KanbanVerificationMode,editable:true}:undefined;
             await this.deliveryEditor.open(element,this.boardId,this.itemId,binding);return;
         }
-        if(['recurrence-edit','recurrence-pause','recurrence-resume','recurrence-stop'].includes(target.dataset.action??'')&&this.recordId&&this.options.service){
+        if(['recurrence-edit','recurrence-pause','recurrence-resume','recurrence-stop'].includes(target.dataset.action??'')&&(this.recordId||this.loopDecision?.record)&&this.options.service){
             this.recurrenceEditor??=new DecisionRecurrenceEditor(this.options.service,this.presentation,value=>{this.dirty=value;},async()=>{this.options.committed?.();await this.refresh();},(error,id,started)=>this.reportRead('ui.record.recurrence.save',error,id,started),(error,id,started)=>this.reportRead('ui.record.recurrence.refresh',error,id,started));
-            const record=await this.options.service.record(this.boardId,this.recordId);
-            if(target.dataset.action==='recurrence-edit'){const element=this.panel().querySelector<HTMLElement>('[data-recurrence-editor]');if(element)this.recurrenceEditor.open(element,record,this.boardId);}
+            const record=this.loopDecision?.record??await this.options.service.record(this.boardId,this.recordId);
+            if(target.dataset.action==='recurrence-edit'){const element=target.closest('[data-recurrence]')?.querySelector<HTMLElement>('[data-recurrence-editor]');if(element)this.recurrenceEditor.open(element,record,this.boardId);}
             else await this.recurrenceEditor.control(this.boardId,record,target.dataset.action==='recurrence-pause'?'paused':target.dataset.action==='recurrence-stop'?'stopped':'active');
             return;
         }

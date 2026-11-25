@@ -1,13 +1,15 @@
-import type {KanbanRecordExecution} from '@nestos/kanban/contracts';
+import type {KanbanProjectRecord, KanbanRecordExecution} from '@nestos/kanban/contracts';
 import {formatDateTime} from '@nestos/ui-common';
 import {managementTaskLink} from './decision-entry';
 import {escapeAttr, escapeHTML} from './html';
 import type {KanbanPresentation} from './ports';
 import {button} from './view';
+import {recurrenceView} from './decision-recurrence';
 
 export interface LoopDecision {
     title: string;
     recordId?: string;
+    record?: KanbanProjectRecord;
     session?: string;
     content?: string;
     rationale?: string;
@@ -36,6 +38,7 @@ function loopDecisionView(ui: KanbanPresentation, decision: LoopDecision): strin
         <h3>${heading}</h3>${status ? `<p>${escapeHTML(ui.text(status))}</p>` : ''}
         ${content ? `<div class="kanban__prose">${escapeHTML(content)}</div>` : ''}
         ${rationale ? `<h4>${escapeHTML(ui.text('rationale'))}</h4><div class="kanban__prose">${escapeHTML(rationale)}</div>` : ''}
+        ${decision.record ? recurrenceView(ui, decision.record) : ''}
         </article></div>`;
 }
 
@@ -46,14 +49,17 @@ function loopTab(ui: KanbanPresentation, tab: 'decision' | 'board', active: bool
 function loopRound(ui: KanbanPresentation, title: string, run: KanbanRecordExecution): string {
     const date = formatDateTime(new Date(run.scheduledAt ?? run.createdAt));
     const ids = run.rootItemId ? [run.rootItemId] : [...new Set(run.itemIds ?? [])];
-    const tasks = ids.map(id => loopTask(ui, run.boardId, id, date + ' · ' + (run.managementTasks?.find(task => task.id === id)?.title ?? title))).join('');
+    const tasks = ids.map(id => {
+        const task = run.managementTasks?.find(task => task.id === id);
+        return loopTask(ui, run.boardId, id, date + ' · ' + (task?.title ?? title), task?.reference);
+    }).join('');
     return `<article class="kanban__card" data-loop-round>${tasks || `<strong>${escapeHTML(date + ' · ' + title)}</strong>`}
         <span role="status">${escapeHTML(ui.text(run.state))}${run.code ? ' · ' + escapeHTML(run.code) : ''}</span></article>`;
 }
 
-export function loopTask(ui: KanbanPresentation, boardId: string, itemId: string, title: string): string {
+export function loopTask(ui: KanbanPresentation, boardId: string, itemId: string, title: string, reference?: string): string {
     const attrs = `data-loop-board="${escapeAttr(boardId)}" data-loop-item="${escapeAttr(itemId)}"`;
-    return `<section data-loop-task><div class="kanban__actions">${managementTaskLink(ui, {boardId, itemId}, title)}
+    return `<section data-loop-task><div class="kanban__actions">${managementTaskLink(ui, {boardId, itemId}, reference ? reference + ' · ' + title : title)}
         <button type="button" data-action="loop-task-detail" ${attrs} aria-expanded="false">${escapeHTML(ui.text('loopTaskDetails'))}</button></div><div data-loop-task-detail hidden></div></section>`;
 }
 
