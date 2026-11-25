@@ -43,9 +43,9 @@ export function selectedDecisionResources(data:FormData):{resources:KanbanExtern
     return {...(moduleIds.length?{moduleIds}:{}),primaryResource,resources:[primaryResource,...values.map(value=>JSON.parse(String(value)) as KanbanExternalReference)]};
 }
 
-export function resourceSummary(ui:KanbanPresentation,references:KanbanExternalReference[]=[],resources?:readonly KanbanRecordResource[]):string {
+export function resourceSummary(ui:KanbanPresentation,references:KanbanExternalReference[]=[],resources?:readonly KanbanRecordResource[],includeIdentity=false):string {
     const labels=resourceLabels(ui,references,resources);
-    return labels.length?`<small class="kanban__resource-summary">${labels.map(row=>`<span title="${escapeAttr(row.id)}">${escapeHTML(row.label)}</span>`).join('、')}</small>`:'';
+    return labels.length?`<small class="kanban__resource-summary">${labels.map(row=>`<span title="${escapeAttr(row.id)}">${escapeHTML(includeIdentity?ui.text('recurrence.projectIdentity',{id:row.id,name:row.label}):row.label)}</span>`).join('、')}</small>`:'';
 }
 export function resourceSortText(ui:KanbanPresentation,references:KanbanExternalReference[]=[],resources?:readonly KanbanRecordResource[]):string {
     return resourceLabels(ui,references,resources).map(row=>row.label).join('、');

@@ -1,3 +1,4 @@
+import {syncFilterSelection} from './decision-filters';
 import {LOOP_BOARD_PATH, LOOP_CATALOG_PAGE_SIZE, loopCatalogView, readLoopCatalog, type LoopCatalogRow} from './loop-catalog';
 import {loopBoardView, loopTask, loopTaskDetail, type LoopDecision} from './loop-board';
 import type {KanbanDecisionFilters,DecisionFilterState,KanbanExternalReference} from '@nestos/kanban/contracts';
@@ -18,7 +19,7 @@ import {commentsView} from './detail-content';
 import {recoveryView,reportUsageView,reportReceiptView} from './recovery';
 import {updateChildrenSection,sameGroupDetails} from './children-render';
 import {itemOverviewStatus} from './item-overview';
-import {resourceSortText,decisionResourcesForm,selectedDecisionResources,syncDecisionResources} from './decision-resources';
+import {resourceSummary,resourceSortText,decisionResourcesForm,selectedDecisionResources,syncDecisionResources} from './decision-resources';
 import {decisionListPath,decisionResourceFilter,sameResource} from './decision-navigation';
 import {taskControls,taskIndicator,taskStatus} from './task-state';
 import {itemMetadata} from './item-summary';
@@ -95,6 +96,7 @@ export class KanbanWorkbench {
     private loopCatalog = false;
     private loopCatalogTab = false;
     private loopCatalogOffset = 0;
+    private loopFilters:KanbanDecisionFilters={includeArchived:true};
     private loopCatalogRows: LoopCatalogRow[] = [];
     private loopCatalogBoards: KanbanBoardSummary[] = [];
     private loopCreationBoard?: string;
@@ -211,6 +213,8 @@ export class KanbanWorkbench {
         editor.addEventListener('submit', event => {event.preventDefault(); void this.run(() => this.submit(event));}, {signal});
         editor.addEventListener('change', event => {
             const target = event.target as HTMLSelectElement;
+            const checklist=target.closest<HTMLElement>('.kanban__filter-checklist');
+            if(checklist)syncFilterSelection(this.presentation,checklist);
             if (target.name === 'preparation' && this.board && this.automationCatalog) {
                 const container = editor.querySelector('[data-preparation-options]');
                 if (container) container.innerHTML = preparationFields(this.board, this.automationCatalog, target.value ? JSON.parse(target.value) : null);
@@ -468,7 +472,7 @@ export class KanbanWorkbench {
         const available = this.loopCatalogBoards.filter(board => !board.lifecycle);
         const canCreate = !!this.options.service?.startRecordConversation && (this.options.openLoopCreation ? available.length > 0 : available.length === 1);
         this.content().innerHTML = loopCatalogView(this.presentation, this.loopCatalogRows, {
-            boardTab:this.loopCatalogTab, sort:this.decisionSort, offset:this.loopCatalogOffset, canCreate, sessionUrl:this.options.sessionUrl, projectLabel:row=>this.projectSortLabel(row),
+            boardTab:this.loopCatalogTab, sort:this.decisionSort, offset:this.loopCatalogOffset, canCreate, sessionUrl:this.options.sessionUrl, projectLabel:row=>this.projectSortLabel(row),filters:this.loopFilters,resources:this.resourceCatalog,
         });
         this.mountHeaderActions();
     }
@@ -506,7 +510,7 @@ export class KanbanWorkbench {
                 recordId:draft?.recordId, status:draft && (draft.state === 'confirmed' ? 'confirmed' : 'draft')}, [], events);
             return;
         }
-        const [record, page] = await Promise.all([service.record(boardId, id), this.readLoopPage(boardId, id)]);
+        const [record, page] = await Promise.all([service.record(boardId, id), this.readLoopPage(boardId, id), this.readRecordResources()]);
         if (!this.alive(generation)) return;
         const active = page?.active ?? [], activeIds = new Set(active.map(run => run.id));
         this.loopNext = page?.nextCursor;
@@ -536,7 +540,7 @@ export class KanbanWorkbench {
         this.loopDecision = decision;
         if (events !== undefined) this.invalid = events !== this.eventGeneration;
         const content = this.content();
-        content.innerHTML = loopBoardView(this.presentation, decision, runs, this.loopDecisionTab, !!this.loopPrevious.length, !!this.loopNext);
+        content.innerHTML = loopBoardView(this.presentation, decision, runs, this.loopDecisionTab, !!this.loopPrevious.length, !!this.loopNext, this.resourceCatalog);
         this.mountHeaderActions();
         this.options.selected(this.getActiveResourceId());
     }
@@ -572,7 +576,8 @@ export class KanbanWorkbench {
             +links.flatMap(link=>link?[linkPair(this.presentation,link.href,link.label,link.sessionId)]:[]).join('');
     }
     private appendLoopChildren(element: HTMLElement, board: string, page: import('@nestos/kanban/contracts').KanbanItemPage): void {
-        for (const task of page.items) element.insertAdjacentHTML('beforeend', loopTask(this.presentation, board, task.id, task.title, page.boardNumber ? kanbanReference({id:board,number:page.boardNumber},task) : undefined));
+        for (const task of page.items) element.insertAdjacentHTML('beforeend', loopTask(this.presentation, board, task.id, task.title, page.boardNumber ? kanbanReference({id:board,number:page.boardNumber},task) : undefined,
+            resourceSummary(this.presentation,task.externalRefs,this.resourceCatalog,true)));
         if (page.nextCursor) element.insertAdjacentHTML('beforeend', `<button type="button" data-action="loop-more-children" data-cursor="${escapeAttr(page.nextCursor)}">${escapeHTML(this.ui.label('next'))}</button>`);
     }
     private async moreLoopChildren(button: HTMLElement): Promise<void> {
@@ -977,17 +982,33 @@ export class KanbanWorkbench {
         this.presentation.log?.({operationId,stage:'ui.decision.filter',result:'success',durationMs:Date.now()-started});
     }
     private async applyDecisionFilter(target:HTMLElement):Promise<void> {
-        const next={...this.decisionFilters};
+        const details=target.closest<HTMLElement>('.kanban__filter-checklist');
+        if(target.dataset.action==='decision-filter-toggle-all'){
+            if(details)syncFilterSelection(this.presentation,details,true);
+            return;
+        }
+        const next={...(this.loopCatalog?this.loopFilters:this.decisionFilters)};
         const values=[...target.closest('details')?.querySelectorAll<HTMLInputElement>('input:checked')??[]].map(input=>input.value);
         switch(target.dataset.action) {
             case 'decision-filter-states':
                 next.includeArchived=values.includes('include-archived');
                 next.states=values.filter(value=>value!=='include-archived') as DecisionFilterState[];
                 break;
-            case 'decision-filter-projects': next.resources=values.map(value=>JSON.parse(value) as KanbanExternalReference);break;
+            case 'decision-filter-projects': {
+                const all=details?.querySelectorAll('input[type=checkbox]').length;
+                next.resources=!this.loopCatalog&&values.length>100&&values.length===all
+                    ?[]:values.map(value=>JSON.parse(value) as KanbanExternalReference);
+                break;
+            }
         }
-        try{await this.updateDecisionFilters(next);}
-        catch(error){this.paintRecords();throw error;}
+        if(this.loopCatalog){
+            this.loopFilters=next;
+            this.loopCatalogOffset=0;
+            this.renderLoopCatalog();
+        }else{
+            try{await this.updateDecisionFilters(next);}
+            catch(error){this.paintRecords();throw error;}
+        }
         const current=this.content().querySelector<HTMLElement>(`[data-action="${target.dataset.action}"]`);
         (current?.closest('details')?.querySelector('summary')??current)?.focus();
     }

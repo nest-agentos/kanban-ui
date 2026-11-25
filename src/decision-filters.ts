@@ -6,8 +6,10 @@ import {button} from './view';
 
 function checklist(ui:KanbanPresentation,key:string,action:string,options:Array<{value:string;label:string;checked:boolean}>):string {
     const count=options.filter(option=>option.checked).length;
+    const bulk=options.filter(option=>option.value!=='include-archived');
+    const keyAll=bulk.every(option=>option.checked)?'decisionFilters.clearAll':'decisionFilters.selectAll';
     return `<details data-popover class="kanban__filter-checklist"><summary>${escapeHTML(ui.text(key))}${count?' · '+count:''}</summary>
-        <div class="kanban__filter-options"><div role="group" aria-label="${escapeAttr(ui.text(key))}">${options.map(option=>
+        <div class="kanban__filter-options">${bulk.length?button(ui,'decision-filter-toggle-all',keyAll):''}<div role="group" aria-label="${escapeAttr(ui.text(key))}">${options.map(option=>
             `<label><input type="checkbox" value="${escapeAttr(option.value)}"${option.checked?' checked':''}>${escapeHTML(option.label)}</label>`).join('')}</div>
         ${button(ui,action,'decisionFilters.apply')}</div></details>`;
 }
@@ -24,4 +26,15 @@ export function decisionFiltersView(ui:KanbanPresentation,filters:KanbanDecision
     }));
     statuses.push({value:'include-archived',label:ui.text('decisionFilters.includeArchived'),checked:!!filters.includeArchived});
     return projectFilter+checklist(ui,'decisionFilters.status','decision-filter-states',statuses);
+}
+
+export function syncFilterSelection(ui:KanbanPresentation,details:HTMLElement,toggle=false):void {
+    const button=details.querySelector<HTMLButtonElement>('[data-action=decision-filter-toggle-all]');
+    if(!button)return;
+    const inputs=[...details.querySelectorAll<HTMLInputElement>('input[type=checkbox]:not([value=include-archived])')];
+    if(toggle){
+        const checked=!inputs.every(input=>input.checked);
+        for(const input of inputs)input.checked=checked;
+    }
+    button.textContent=ui.text(inputs.every(input=>input.checked)?'decisionFilters.clearAll':'decisionFilters.selectAll');
 }

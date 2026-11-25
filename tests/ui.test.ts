@@ -5,7 +5,7 @@ import {createKanbanModule, SeqKanbanStore} from '@nestos/kanban';
 import {mountKanban, type KanbanPresentation, type KanbanUIOptions} from '../src';
 const closes: Array<() => Promise<void>> = [];
 afterEach(async () => {for (const close of closes.splice(0).reverse()) await close(); document.body.replaceChildren();});
-const presentation = (prefix: string): KanbanPresentation => ({text: key => `${prefix}:${key}`, icons: {refreshView: '', more: '', close: ''}, log: vi.fn()});
+const presentation = (prefix: string): KanbanPresentation => ({text: (key,values) => key==='recurrence.projectIdentity'?`Project:${values?.id} ${values?.name}`:`${prefix}:${key}`, icons: {refreshView: '', more: '', close: ''}, log: vi.fn()});
 async function fixture(prefix = 'one', mountNavigation?: (container: HTMLElement) => () => void, referenceLink?:KanbanUIOptions['referenceLink']) {
     const {manager} = await createVFS({rootBackend: new MemoryBackend()});
     closes.push(() => manager.dispose());
@@ -650,7 +650,7 @@ it('lists new recurring drafts in the default loop decision table without changi
     Object.assign(service, {
         catalog: async () => [board],
         records: async () => ({items:[
-            {id:'loop', title:'Recurring record', status:'confirmed', kind:'decision', itemIds:[], recurrence, createdAt:1},
+            {id:'loop', title:'Recurring record', status:'confirmed', kind:'decision', itemIds:[], recurrence, createdAt:1, externalRefs:[{system:'project',id:'one'}]},
             {id:'once', title:'Single decision', status:'confirmed', kind:'decision', itemIds:[], createdAt:1},
         ]}),
         recordConversations: async () => drafts,
@@ -660,6 +660,24 @@ it('lists new recurring drafts in the default loop decision table without changi
     expect(root.querySelector('[data-action=loop-catalog-decision]')?.getAttribute('aria-current')).toBe('page');
     expect(root.querySelectorAll('tbody [data-decision-row]')).toHaveLength(1);
     expect(root.querySelector('tbody [data-record=loop]')).not.toBeNull();
+    expect(root.querySelector('tbody')?.textContent).toContain('Project:one One');
+    for(const kind of ['projects','states']){
+        const apply=root.querySelector(`[data-action=decision-filter-${kind}]`)!;
+        const details=apply.closest('details')!;
+        details.open=true;
+        const toggle=details.querySelector<HTMLButtonElement>('[data-action=decision-filter-toggle-all]')!;
+        const choices=[...details.querySelectorAll<HTMLInputElement>('input:not([value=include-archived])')];
+        toggle.click();
+        await idle(root);
+        expect(choices.length).toBeGreaterThan(0);
+        expect(choices.every(input=>input.checked)).toBe(true);
+        expect(toggle.textContent).toContain('clearAll');
+        toggle.click();
+        await idle(root);
+        expect(choices.some(input=>input.checked)).toBe(false);
+        expect(toggle.textContent).toContain('selectAll');
+        await click(root,`[data-action=decision-filter-${kind}]`);
+    }
     await click(root, '[data-action=new-loop-decision]');
     await submit(root, 'decision-conversation');
     expect(openSession).toHaveBeenCalledWith('/native/loop');
