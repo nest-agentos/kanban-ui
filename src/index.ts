@@ -242,8 +242,9 @@ export class KanbanWorkbench {
         return this.openResource(path);
     }
     dispose(): Promise<void> {return this.destroy();}
-    async openResource(path: string): Promise<void> {
-        if (this.busy || this.dirty) throw new Error(this.ui.label('unsaved'));
+    async openResource(path: string, navigation?: 'within-action'): Promise<void> {
+        if (this.dirty || this.busy && navigation !== 'within-action') throw new Error(this.ui.label('unsaved'));
+        this.unavailable = false;
         await this.loadResource(path);
     }
     private async loadResource(path: string): Promise<void> {
