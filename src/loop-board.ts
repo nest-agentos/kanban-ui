@@ -58,7 +58,7 @@ function loopRound(ui: KanbanPresentation, title: string, run: KanbanRecordExecu
         return loopTask(ui, run.boardId, id, date + ' · ' + (task?.title ?? title), task?.reference, projects);
     }).join('');
     return `<article class="kanban__card" data-loop-round>${tasks || `<strong>${escapeHTML(date + ' · ' + title)}</strong>`}
-        <span role="status">${escapeHTML(ui.text(run.state))}${run.code ? ' · ' + escapeHTML(run.code) : ''}</span></article>`;
+        <span role="status">${escapeHTML(run.manualCardCount===undefined?ui.text(run.state):ui.text('recurrence.cardsCreated',{count:run.manualCardCount}))}${run.code ? ' · ' + escapeHTML(run.code) : ''}</span></article>`;
 }
 
 export function loopTask(ui: KanbanPresentation, boardId: string, itemId: string, title: string, reference?: string, projects=''): string {

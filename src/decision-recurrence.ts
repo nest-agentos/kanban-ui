@@ -1,3 +1,4 @@
+import {extractManualChecklist,manualChecklistText,parseManualChecklist} from './manual-checklist';
 import type {KanbanClient,KanbanProjectRecord,KanbanRecurrence,KanbanRequest} from '@nestos/kanban/contracts';
 import type {KanbanPresentation} from './ports';
 import {escapeAttr,escapeHTML} from './html';
@@ -56,7 +57,8 @@ export function readDecisionRecurrence(data:FormData,state:KanbanRecurrence['sta
     const cadence=data.get('cadence')==='calendar'
         ?{kind:'calendar' as const,hour:Number(data.get('hour')),minute:Number(data.get('minute')),weekdays:data.getAll('weekday').map(Number)}
         :{kind:'interval' as const,milliseconds:Number(data.get('minutes'))*60000};
-    return {state,firstAt:new Date(String(data.get('firstAt'))).getTime(),timeZone:String(data.get('zone')),cadence,
+    const manualChecklist=parseManualChecklist(String(data.get('manualChecklist')??''));
+    return {state,firstAt:new Date(String(data.get('firstAt'))).getTime(),timeZone:String(data.get('zone')),cadence,...(manualChecklist.length?{manualChecklist}:{}),
         trigger:data.get('trigger')==='after-settlement'?'after-settlement':'fixed',maxConcurrency:Number(data.get('concurrency'))};
 }
 
@@ -67,7 +69,7 @@ export function recurrenceView(ui:KanbanPresentation,record:KanbanProjectRecord)
     const actions=editable?`<button type="button" data-action="recurrence-edit">${escapeHTML(ui.text('recurrence.editMode'))}</button>${value?`<button type="button" data-action="recurrence-${value.state==='active'?'pause':'resume'}">${escapeHTML(ui.text('recurrence.'+(value.state==='active'?'pause':'resume')))}</button>${value.state!=='stopped'?`<button type="button" data-action="recurrence-stop">${escapeHTML(ui.text('recurrence.stop'))}</button>`:''}`:''}`:'';
     const code=record.recurrenceAdmissionCode;
     const notice=code?ui.text('errors.'+code):'';
-    return `<section data-recurrence><h4>${escapeHTML(ui.text('recurrence.mode'))}</h4><p>${escapeHTML(state)}${next?' · '+escapeHTML(ui.text('recurrence.next'))+' '+escapeHTML(next):''}</p>${code?`<p role="status">${escapeHTML(notice.endsWith(code)?code:notice)}</p>`: ''}<div class="kanban__actions">${actions}</div><section data-recurrence-editor></section></section>`;
+    return `<section data-recurrence><h4>${escapeHTML(ui.text('recurrence.mode'))}</h4><p>${escapeHTML(state)}${next?' · '+escapeHTML(ui.text('recurrence.next'))+' '+escapeHTML(next):''}</p>${code?`<p role="status">${escapeHTML(notice.endsWith(code)?code:notice)}</p>`: ''}<div class="kanban__actions">${actions}${editable&&value?.state==='active'&&value.manualChecklist?.length?`<button type="button" data-action="recurrence-rebuild">${escapeHTML(ui.text('recurrence.rebuild'))}</button>`:''}</div>${value?.manualChecklist?`<p>${escapeHTML(ui.text('recurrence.checklistSummary',{count:value.manualChecklist.length}))}</p>`:''}<section data-recurrence-editor></section></section>`;
 }
 export function recurrenceReceipts(ui:KanbanPresentation,view:import('@nestos/kanban/contracts').KanbanItemOperations):string {
     const entries=receiptEntries(view);
@@ -81,6 +83,10 @@ function receiptEntries(view:import('@nestos/kanban/contracts').KanbanItemOperat
     const own=[...view.operations,...view.history??[]].map(row=>prefix?{...row,label:prefix+' · '+row.label}:row);
     return [...own,...view.plugins?.flatMap(row=>receiptEntries(row.view,prefix?prefix+' · '+row.label:row.label))??[],...view.scopes?.flatMap(row=>receiptEntries(row.view,prefix?prefix+' · '+row.label:row.label))??[]];
 }
+function checklistFields(ui:KanbanPresentation,record:KanbanProjectRecord):string {
+    return `<label>${escapeHTML(ui.text('recurrence.checklist'))}<textarea name="manualChecklist" rows="6" placeholder="${escapeAttr(ui.text('recurrence.checklistPlaceholder'))}">${escapeHTML(manualChecklistText(record.recurrence?.manualChecklist??[]))}</textarea></label>
+        <button type="button" data-checklist-extract>${escapeHTML(ui.text('recurrence.checklistExtract'))}</button><div data-checklist-preview aria-live="polite"></div>`;
+}
 export class DecisionRecurrenceEditor {
     private request?:KanbanRequest;
     private saving=false;
@@ -89,21 +95,59 @@ export class DecisionRecurrenceEditor {
         private readonly refreshFailure:(error:unknown,id:string,started:number)=>void=failure){}
     open(element:HTMLElement,record:KanbanProjectRecord,boardId:string):void {
         if(this.request)throw Object.assign(Error('Pending write'),{code:'WRITE_OUTCOME_UNKNOWN'});
-        element.innerHTML=`<form data-recurrence-form>${decisionRunMode(this.ui,record.recurrence)}<div class="kanban__actions"><button type="submit">${escapeHTML(this.ui.text('save'))}</button><button type="button" data-recurrence-close>${escapeHTML(this.ui.text('cancel'))}</button></div><p role="alert" hidden></p></form>`;
+        element.innerHTML=`<form data-recurrence-form>${decisionRunMode(this.ui,record.recurrence)}${record.recurrence?checklistFields(this.ui,record):''}<div class="kanban__actions"><button type="submit">${escapeHTML(this.ui.text('save'))}</button><button type="button" data-recurrence-close>${escapeHTML(this.ui.text('cancel'))}</button></div><p role="alert" hidden></p></form>`;
         const form=element.querySelector('form')!;
         syncDecisionRunMode(form);
+        this.bindChecklist(form,record);
         form.onchange=()=>{syncDecisionRunMode(form);this.dirty(true);};
         form.querySelector<HTMLButtonElement>('[data-recurrence-close]')!.onclick=()=>{if(this.request||this.saving)return;element.replaceChildren();this.dirty(false);};
         form.onsubmit=event=>{event.preventDefault();event.stopPropagation();void this.save(form,record,boardId);};
+    }
+    private bindChecklist(form:HTMLFormElement,record:KanbanProjectRecord):void {
+        const input=form.querySelector<HTMLTextAreaElement>('[name=manualChecklist]');
+        const preview=form.querySelector<HTMLElement>('[data-checklist-preview]');
+        if(!input||!preview)return;
+        const render=()=>{
+            try{
+                const rows=parseManualChecklist(input.value);
+                preview.innerHTML=rows.length?`<p>${escapeHTML(this.ui.text('recurrence.checklistSummary',{count:rows.length}))}</p><ol>${rows.map(row=>`<li><strong>${escapeHTML(row.title)}</strong> · ${escapeHTML(row.acceptance)}</li>`).join('')}</ol>`:'';
+            }catch(error){preview.textContent=this.ui.text('errors.'+(error as {code:string}).code);}
+        };
+        input.oninput=()=>{this.dirty(true);render();};
+        form.querySelector<HTMLButtonElement>('[data-checklist-extract]')!.onclick=()=>{
+            input.value=manualChecklistText(extractManualChecklist(record.content));
+            this.dirty(true);render();
+        };
+        render();
+    }
+    async rebuild(boardId:string,record:KanbanProjectRecord):Promise<void> {
+        if(this.saving)return;
+        if(this.request&&this.request.command.type!=='rebuild-record-recurrence')throw Object.assign(Error('Pending write'),{code:'WRITE_OUTCOME_UNKNOWN'});
+        const started=Date.now(),operationId=this.request?.operationId??randomUUID();
+        this.saving=true;
+        try{
+            if(!this.request){
+                const board=await this.service.read(boardId);
+                this.request={operationId,expectedRevision:board.revision,command:{type:'rebuild-record-recurrence',recordId:record.id,configRevision:record.recurrenceRevision!}};
+            }
+            await this.service.execute(boardId,this.request);
+            this.request=undefined;
+        }catch(error){
+            if((error as {outcome?:string}).outcome!=='unknown')this.request=undefined;
+            this.failure(error,operationId,started);throw error;
+        }finally{this.saving=false;}
+        try{await this.changed();}catch(error){this.refreshFailure(error,operationId,started);}
     }
     async control(boardId:string,record:KanbanProjectRecord,state:KanbanRecurrence['state']):Promise<void> {
         if(!record.recurrence)return;
         await this.write(boardId,record,{...record.recurrence,state});
     }
     private async save(form:HTMLFormElement,record:KanbanProjectRecord,boardId:string):Promise<void> {
-        const recurrence=this.request?.command.type==='configure-record-recurrence'
-            ?this.request.command.recurrence:readDecisionRecurrence(new FormData(form),record.recurrence?.state);
-        try{await this.write(boardId,record,recurrence);}catch(error){const alert=form.querySelector<HTMLElement>('[role=alert]');if(alert){const code=(error as {code?:string}).code??'RECURRENCE_SAVE_FAILED',text=this.ui.text('errors.'+code);alert.textContent=text.endsWith(code)?code:text;alert.hidden=false;}
+        try{
+            const recurrence=this.request?.command.type==='configure-record-recurrence'
+                ?this.request.command.recurrence:readDecisionRecurrence(new FormData(form),record.recurrence?.state);
+            await this.write(boardId,record,recurrence);
+        }catch(error){const alert=form.querySelector<HTMLElement>('[role=alert]');if(alert){const code=(error as {code?:string}).code??'RECURRENCE_SAVE_FAILED',text=this.ui.text('errors.'+code);alert.textContent=text.endsWith(code)?code:text;alert.hidden=false;}
             if(this.request)for(const field of form.querySelectorAll<HTMLInputElement|HTMLSelectElement|HTMLButtonElement>('input,select,[data-recurrence-close]'))field.disabled=true;}
     }
     private async write(boardId:string,record:KanbanProjectRecord,recurrence:KanbanRecurrence|null):Promise<void> {

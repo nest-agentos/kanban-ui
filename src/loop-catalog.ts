@@ -1,3 +1,4 @@
+import {filterBar} from './view';
 import {resourceSummary} from './decision-resources';
 import {decisionFiltersView} from './decision-filters';
 import {decisionProjectReferences} from './decision-table-data';
@@ -53,30 +54,31 @@ export function loopCatalogView(ui: KanbanPresentation, rows: LoopCatalogRow[], 
     const sorted = selected.sort((a,b) => compareDecisionRows(a,b,sort,options.projectLabel));
     const page = sorted.slice(offset, offset + LOOP_CATALOG_PAGE_SIZE);
     const filters=decisionFiltersView(ui,options.filters,options.resources,!!options.resources);
-    const header = loopCatalogHeader(ui,title,boardTab?undefined:canCreate,filters);
+    const header = loopCatalogHeader(ui,title,boardTab?undefined:canCreate);
+    const toolbar=filterBar(ui,{form:'decision-search',label:'decisionFilters.search',submit:'decisionFilters.submitSearch',search:options.filters.search,
+        maxLength:200,extraClass:'kanban__decision-filters',extras:filters});
     const table = boardTab ? loopCatalogBoards(ui, page, options.resources) : decisionTable(ui, {
         decisionRows:page, items:[], revision:0, total:selected.length,
     }, undefined, undefined, sessionUrl, options.resources, sort, row => (row as LoopCatalogRow).sourceBoard);
     return `${header}<nav class="kanban__context-tabs" aria-label="${escapeAttr(title)}">
-        ${catalogTab(ui,'decision',!boardTab)}${catalogTab(ui,'board',boardTab)}</nav>${table}
+        ${catalogTab(ui,'decision',!boardTab)}${catalogTab(ui,'board',boardTab)}</nav>${toolbar}${table}
         <footer class="kanban__toolbar">${offset ? pageButton(ui,'first') : ''}${offset + LOOP_CATALOG_PAGE_SIZE < selected.length ? pageButton(ui,'next') : ''}</footer>`;
 }
 
 function filterLoopRows(rows:LoopCatalogRow[],filters:KanbanDecisionFilters):LoopCatalogRow[] {
-    const {resources,states,includeArchived}=filters;
+    const {resources,includeArchived}=filters;
     const selected=rows.filter(row=>(includeArchived||row.kind!=='record'||row.value.archivedAt===undefined)
         &&(!resources?.length||decisionProjectReferences(row).some(ref=>resources.some(project=>sameResource(project,ref)))));
-    if(!states?.length)return selected;
-    const visible=new Set(decisionPageFilter(selected,{...filters,recurring:true}).visible);
+    const visible=new Set(decisionPageFilter(selected,{...filters,recurring:true},true).visible);
     return selected.filter(row=>visible.has(row));
 }
 
-function loopCatalogHeader(ui: KanbanPresentation, title: string, canCreate:boolean|undefined, filters:string): string {
+function loopCatalogHeader(ui: KanbanPresentation, title: string, canCreate:boolean|undefined): string {
     const create = canCreate === undefined ? '' : `<button type="button" class="kanban__primary" data-action="new-loop-decision"${canCreate ? '' : ' disabled'}>${escapeHTML(ui.text('newLoopDecision'))}</button>`;
     const refresh = escapeAttr(ui.text('refresh'));
     return `<header class="kanban__page-header" data-titlebar><span class="kanban__navigation" data-navigation></span>
         <div class="kanban__board-heading"><h2 data-titlebar-title>${escapeHTML(title)}</h2></div>
-        <div class="kanban__header-actions">${create}${filters}<span class="kanban__window-navigation" data-window-navigation></span>
+        <div class="kanban__header-actions">${create}<span class="kanban__window-navigation" data-window-navigation></span>
         <button type="button" class="kanban__icon-button" data-titlebar-action data-action="refresh" title="${refresh}" aria-label="${refresh}">${ui.icons.refreshView}</button></div></header>`;
 }
 

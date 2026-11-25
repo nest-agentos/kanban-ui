@@ -1232,9 +1232,14 @@ export class KanbanWorkbench {
             const binding=this.recordId?{boardId:this.boardId,recordId:this.recordId,revision:this.recordRevision!,mode:target.dataset.deliveryMode as import('@nestos/kanban/contracts').KanbanVerificationMode,editable:true}:undefined;
             await this.deliveryEditor.open(element,this.boardId,this.itemId,binding);return;
         }
-        if(['recurrence-edit','recurrence-pause','recurrence-resume','recurrence-stop'].includes(target.dataset.action??'')&&(this.recordId||this.loopDecision?.record)&&this.options.service){
+        if(['recurrence-edit','recurrence-pause','recurrence-resume','recurrence-stop','recurrence-rebuild'].includes(target.dataset.action??'')&&(this.recordId||this.loopDecision?.record)&&this.options.service){
             this.recurrenceEditor??=new DecisionRecurrenceEditor(this.options.service,this.presentation,value=>{this.dirty=value;},async()=>{this.options.committed?.();await this.refresh();},(error,id,started)=>this.reportRead('ui.record.recurrence.save',error,id,started),(error,id,started)=>this.reportRead('ui.record.recurrence.refresh',error,id,started));
             const record=this.loopDecision?.record??await this.options.service.record(this.boardId,this.recordId);
+            if(target.dataset.action==='recurrence-rebuild'){
+                if(await showConfirmDialog(this.ui.label('recurrence.rebuildConfirm'),{title:this.ui.label('recurrence.rebuild'),confirmText:this.ui.label('recurrence.rebuild'),cancelText:this.ui.label('cancel')}))
+                    await this.recurrenceEditor.rebuild(this.boardId,record);
+                return;
+            }
             if(target.dataset.action==='recurrence-edit'){const element=target.closest('[data-recurrence]')?.querySelector<HTMLElement>('[data-recurrence-editor]');if(element)this.recurrenceEditor.open(element,record,this.boardId);}
             else await this.recurrenceEditor.control(this.boardId,record,target.dataset.action==='recurrence-pause'?'paused':target.dataset.action==='recurrence-stop'?'stopped':'active');
             return;
@@ -1561,7 +1566,12 @@ export class KanbanWorkbench {
         if (kind === 'item-operation' || kind === 'operation-binding'||kind==='item-operation-skip'||kind==='item-operation-cancel'||kind==='item-operation-reconcile') {await this.submitOperation(form, data, kind === 'operation-binding',kind==='item-operation-skip',kind==='item-operation-cancel',kind==='item-operation-reconcile'); return;}
         if (kind === 'reference') {await this.openReference(value(data, 'reference')); return;}
         if (kind === 'decision-search') {
-            await this.updateDecisionFilters({...this.decisionFilters,search:value(data,'search').trim()||undefined});
+            const search=value(data,'search').trim()||undefined;
+            if(this.loopCatalog){
+                this.loopFilters={...this.loopFilters,search};
+                this.loopCatalogOffset=0;
+                this.renderLoopCatalog();
+            }else await this.updateDecisionFilters({...this.decisionFilters,search});
             this.content().querySelector<HTMLButtonElement>('.kanban__filter-submit')?.focus({preventScroll:true});
             return;
         }

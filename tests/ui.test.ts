@@ -585,7 +585,7 @@ it('opens one loop board with dated management tasks and lazily browses the real
     const scheduledAt = new Date(2026, 10, 23, 10).getTime();
     const recurrence = {state:'active', firstAt:scheduledAt, timeZone:'Asia/Shanghai', trigger:'fixed', maxConcurrency:1,
         cadence:{kind:'interval', milliseconds:3600000}};
-    const record = vi.fn(async () => ({id:'one',revision:7,title:'Recurring decision', content:'Sync the reports', rationale:'Keep the reports current', status:'confirmed', recurrence, externalRefs:[{system:'nestos-primary-project',id:'self-improve'}]}));
+    const record = vi.fn(async () => ({id:'one',revision:7,title:'Recurring decision', content:'Sync the reports\n\n'+Array.from({length:18},(_,i)=>`${i+1}. **Practice ${i+1}**：Check ${i+1}`).join('\n'), rationale:'Keep the reports current', status:'confirmed', recurrence, externalRefs:[{system:'nestos-primary-project',id:'self-improve'}]}));
     const recordExecutionPage = vi.fn(async () => ({active:[], items:[
         {id:'run', boardId:'source', rootItemId:'manager', scheduledAt, state:'running', managementTasks:[{id:'manager', title:'Actual management task',reference:'KBLC-1-2'}]},
         {id:'once', boardId:'source', rootItemId:'old', state:'completed'},
@@ -629,11 +629,13 @@ it('opens one loop board with dated management tasks and lazily browses the real
     await click(root, '[data-action=recurrence-edit]');
     const minutes = root.querySelector<HTMLInputElement>('[data-recurrence-form] [name=minutes]')!;
     expect(minutes.value).toBe('60');
+    await click(root,'[data-checklist-extract]');
+    expect(root.querySelectorAll('[data-checklist-preview] li')).toHaveLength(18);
     minutes.value = '120';
     await click(root, '[data-recurrence-form] [type=submit]');
     await vi.waitFor(()=>expect(execute).toHaveBeenCalledWith('source',expect.objectContaining({
         expectedRevision:9,command:{type:'configure-record-recurrence', recordId:'one', expectedRecordRevision:7,
-            recurrence:{...recurrence,cadence:{kind:'interval',milliseconds:7200000}}},
+            recurrence:{...recurrence,manualChecklist:Array.from({length:18},(_,i)=>({title:'Practice '+(i+1),acceptance:'Check '+(i+1)})),cadence:{kind:'interval',milliseconds:7200000}}},
     })));
 });
 
@@ -661,6 +663,14 @@ it('lists new recurring drafts in the default loop decision table without changi
     expect(root.querySelectorAll('tbody [data-decision-row]')).toHaveLength(1);
     expect(root.querySelector('tbody [data-record=loop]')).not.toBeNull();
     expect(root.querySelector('tbody')?.textContent).toContain('Project:one One');
+    fill(root,'search','not found');
+    await click(root,'[data-form=decision-search] [type=submit]');
+    expect(root.querySelectorAll('tbody [data-decision-row]')).toHaveLength(0);
+    fill(root,'search','Recurring record');
+    await click(root,'[data-form=decision-search] [type=submit]');
+    expect(root.querySelector('tbody [data-record=loop]')).not.toBeNull();
+    fill(root,'search','');
+    await click(root,'[data-form=decision-search] [type=submit]');
     for(const kind of ['projects','states']){
         const apply=root.querySelector(`[data-action=decision-filter-${kind}]`)!;
         const details=apply.closest('details')!;
