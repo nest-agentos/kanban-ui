@@ -453,13 +453,13 @@ export class KanbanWorkbench {
     private async showLoopCatalog(generation: number, events: number): Promise<void> {
         this.operationStage = 'ui.loop.catalog';
         const service = this.options.service!, operationId = randomUUID(), started = Date.now();
-        const boards = (await service.catalog()).filter(board=>!isKanbanRecurringRunBoard(board));
+        const catalog = await service.catalog(), boards = catalog.filter(board=>!isKanbanRecurringRunBoard(board));
         const [rows] = await Promise.all([readLoopCatalog(service, boards, this.abort.signal), boards.length ? this.readRecordResources() : undefined]);
         if (!this.alive(generation)) return;
         this.loopCatalogBoards = boards; this.loopCatalogRows = rows;
         if (this.loopCatalogOffset >= rows.length) this.loopCatalogOffset = 0;
         this.invalid = events !== this.eventGeneration;
-        this.options.catalogPrepared?.(boards);
+        this.options.catalogPrepared?.(catalog);
         this.renderLoopCatalog();
         this.options.selected(LOOP_BOARD_PATH);
         this.presentation.log?.({operationId, stage:'ui.loop.catalog', result:'success', count:rows.length, durationMs:Date.now()-started});
@@ -511,9 +511,20 @@ export class KanbanWorkbench {
         const active = page?.active ?? [], activeIds = new Set(active.map(run => run.id));
         this.loopNext = page?.nextCursor;
         const runs = [...(this.loopCursor ? [] : active), ...(page?.items.filter(run => !activeIds.has(run.id)) ?? [])];
-        this.renderLoop({title:record.title, recordId:id, record, content:record.content, rationale:record.rationale, status:record.status},
+        const project=this.loopDecision?.recordId===id&&this.loopDecision.project
+            ?this.loopDecision.project:await this.readLoopProject(record);
+        if (!this.alive(generation)) return;
+        this.renderLoop({title:record.title, recordId:id, record, project, session:record.discussionSessionId,
+            content:record.content, rationale:record.rationale, status:record.status},
             runs.filter(run => run.scheduledAt !== undefined), events);
         this.presentation.log?.({operationId, stage:'ui.loop.board', result:'success', count:runs.length, durationMs:Date.now()-started});
+    }
+    private async readLoopProject(record:import('@nestos/kanban/contracts').KanbanProjectRecord):Promise<LoopDecision['project']> {
+        const reference=record.externalRefs?.find(ref=>ref.system==='nestos-primary-project')
+            ?? record.externalRefs?.find(ref=>ref.system==='nestos-remote-project');
+        if(!reference||!this.options.referenceLink)return;
+        try{return await this.options.referenceLink({system:'nestos-primary-project',id:reference.id});}
+        catch(error){this.reportRead('ui.loop.project',error,randomUUID(),Date.now());}
     }
     private async readLoopPage(boardId: string, id: string): Promise<import('@nestos/kanban/contracts').KanbanRecordExecutionPage | undefined> {
         const service = this.options.service!;
@@ -543,9 +554,22 @@ export class KanbanWorkbench {
         const [{item}, children] = await Promise.all([service.item(loopBoard, loopItem), service.query(loopBoard, {parentId:loopItem, view:'all', limit:20})]);
         if (!this.alive(generation) || !section.isConnected) return;
         section.innerHTML = loopTaskDetail(this.presentation, loopBoard, item);
+        void this.showLoopTaskLinks(section,loopBoard,item,generation).catch(error=>this.reportRead('ui.loop.task.links',error,operationId,started));
         this.appendLoopChildren(section.querySelector<HTMLElement>('[data-loop-children]')!, loopBoard, children);
         section.dataset.loaded = 'true'; section.hidden = false; button.setAttribute('aria-expanded', 'true');
         this.presentation.log?.({operationId, stage:'ui.loop.task', result:'success', count:children.items.length, durationMs:Date.now()-started});
+    }
+    private async showLoopTaskLinks(section:HTMLElement,board:string,item:KanbanItem,generation:number):Promise<void> {
+        const planning=kanbanTaskType(item)==='coordination'?await this.options.service?.planningSession?.(board,item.id):undefined;
+        const refs=item.externalRefs?.filter(ref=>['nestos-work-directory','nestos-worktree','nestos-native-session'].includes(ref.system))??[];
+        if(planning?.workDirectory)refs.push(planning.workDirectory);
+        const links=await Promise.all(refs.map(ref=>this.options.referenceLink?.(ref)));
+        const target=section.querySelector('[data-loop-task-links]');
+        if(!target||!this.alive(generation)||!section.isConnected)return;
+        const session=planning?.resourceId??planning?.sessionId;
+        const caption=escapeHTML(this.ui.label('enterSession'));
+        target.innerHTML=(session?`<button type="button" data-session="${escapeAttr(session)}">${caption}</button>`:'')
+            +links.flatMap(link=>link?[linkPair(this.presentation,link.href,link.label,link.sessionId)]:[]).join('');
     }
     private appendLoopChildren(element: HTMLElement, board: string, page: import('@nestos/kanban/contracts').KanbanItemPage): void {
         for (const task of page.items) element.insertAdjacentHTML('beforeend', loopTask(this.presentation, board, task.id, task.title, page.boardNumber ? kanbanReference({id:board,number:page.boardNumber},task) : undefined));

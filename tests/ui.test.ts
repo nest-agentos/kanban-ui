@@ -2,11 +2,11 @@
 import {afterEach, expect, it, vi} from 'vitest';
 import {createVFS, MemoryBackend} from '@nestos/vfs-core';
 import {createKanbanModule, SeqKanbanStore} from '@nestos/kanban';
-import {mountKanban, type KanbanPresentation} from '../src';
+import {mountKanban, type KanbanPresentation, type KanbanUIOptions} from '../src';
 const closes: Array<() => Promise<void>> = [];
 afterEach(async () => {for (const close of closes.splice(0).reverse()) await close(); document.body.replaceChildren();});
 const presentation = (prefix: string): KanbanPresentation => ({text: key => `${prefix}:${key}`, icons: {refreshView: '', more: '', close: ''}, log: vi.fn()});
-async function fixture(prefix = 'one', mountNavigation?: (container: HTMLElement) => () => void) {
+async function fixture(prefix = 'one', mountNavigation?: (container: HTMLElement) => () => void, referenceLink?:KanbanUIOptions['referenceLink']) {
     const {manager} = await createVFS({rootBackend: new MemoryBackend()});
     closes.push(() => manager.dispose());
     const store = await SeqKanbanStore.open(await manager.openFileSystem('/'));
@@ -14,7 +14,7 @@ async function fixture(prefix = 'one', mountNavigation?: (container: HTMLElement
     const root = document.createElement('section'); document.body.append(root);
     Object.assign(service,{recordResources:async()=>[{reference:{system:'project',id:'one'},label:'One',group:'cell'}]});
     const openSession=vi.fn();
-    const view = await mountKanban(root, {service, presentation: presentation(prefix), selected: vi.fn(), openSession, mountNavigation});
+    const view = await mountKanban(root, {service, presentation: presentation(prefix), selected: vi.fn(), openSession, mountNavigation, referenceLink});
     closes.push(() => view.destroy());
     return {root, service, view,openSession};
 }
@@ -580,11 +580,12 @@ it('passes only checked modules to the new decision and displays the confirmed s
 });
 
 it('opens one loop board with dated management tasks and lazily browses the real task tree', async () => {
-    const {root, view, service} = await fixture();
+    const projectLink=vi.fn(async()=>({href:'/project/files',label:'Personal improvement · /workspace'}));
+    const {root, view, service} = await fixture('one', undefined, projectLink);
     const scheduledAt = new Date(2026, 10, 23, 10).getTime();
     const recurrence = {state:'active', firstAt:scheduledAt, timeZone:'Asia/Shanghai', trigger:'fixed', maxConcurrency:1,
         cadence:{kind:'interval', milliseconds:3600000}};
-    const record = vi.fn(async () => ({id:'one',revision:7,title:'Recurring decision', content:'Sync the reports', rationale:'Keep the reports current', status:'confirmed', recurrence}));
+    const record = vi.fn(async () => ({id:'one',revision:7,title:'Recurring decision', content:'Sync the reports', rationale:'Keep the reports current', status:'confirmed', recurrence, externalRefs:[{system:'nestos-primary-project',id:'self-improve'}]}));
     const recordExecutionPage = vi.fn(async () => ({active:[], items:[
         {id:'run', boardId:'source', rootItemId:'manager', scheduledAt, state:'running', managementTasks:[{id:'manager', title:'Actual management task',reference:'KBLC-1-2'}]},
         {id:'once', boardId:'source', rootItemId:'old', state:'completed'},
@@ -615,7 +616,10 @@ it('opens one loop board with dated management tasks and lazily browses the real
     expect(root.querySelector('[data-loop-round]')).toBeNull();
     const decisions = root.querySelectorAll('[data-loop-decision]');
     expect(decisions).toHaveLength(1);
-    expect(decisions[0].querySelector('[data-record="one"]')?.textContent).toBe('Recurring decision');
+    expect(decisions[0].querySelector('[data-record="one"]')).toBeNull();
+    expect(decisions[0].querySelector('h3')?.textContent).toBe('Recurring decision');
+    expect(decisions[0].querySelector('a[href="/project/files"]')?.textContent).toContain('Personal improvement');
+    expect(decisions[0].querySelector('[data-action=loop-tab-board]')).not.toBeNull();
     expect(decisions[0].textContent).toContain('Sync the reports');
     expect(decisions[0].textContent).toContain('Keep the reports current');
     expect(record).toHaveBeenCalledTimes(1);

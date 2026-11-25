@@ -10,6 +10,7 @@ export interface LoopDecision {
     title: string;
     recordId?: string;
     record?: KanbanProjectRecord;
+    project?: {href:string;label:string};
     session?: string;
     content?: string;
     rationale?: string;
@@ -30,20 +31,20 @@ export function loopBoardView(ui: KanbanPresentation, decision: LoopDecision, ru
 }
 
 function loopDecisionView(ui: KanbanPresentation, decision: LoopDecision): string {
-    const {title, recordId, session, content, rationale, status} = decision;
+    const {title, session, content, rationale, status, project} = decision;
     const label = escapeHTML(title);
-    const heading = recordId ? `<button type="button" data-record="${escapeAttr(recordId)}">${label}</button>`
-        : session ? `<button type="button" data-session="${escapeAttr(session)}">${label}</button>` : label;
+    const heading = session && !decision.record ? `<button type="button" data-session="${escapeAttr(session)}">${label}</button>` : label;
     return `<div class="kanban__record-list"><article class="kanban__card" data-loop-decision>
         <h3>${heading}</h3>${status ? `<p>${escapeHTML(ui.text(status))}</p>` : ''}
         ${content ? `<div class="kanban__prose">${escapeHTML(content)}</div>` : ''}
         ${rationale ? `<h4>${escapeHTML(ui.text('rationale'))}</h4><div class="kanban__prose">${escapeHTML(rationale)}</div>` : ''}
-        ${decision.record ? recurrenceView(ui, decision.record) : ''}
+        ${project ? `<p>${escapeHTML(ui.text('recurrence.projectDirectory'))} <a href="${escapeAttr(project.href)}">${escapeHTML(project.label)}</a></p>` : ''}
+        ${decision.record ? recurrenceView(ui, decision.record) + button(ui,'loop-tab-board','recurrence.history') : ''}
         </article></div>`;
 }
 
 function loopTab(ui: KanbanPresentation, tab: 'decision' | 'board', active: boolean): string {
-    return `<button type="button" data-action="loop-tab-${tab}"${active ? ' aria-current="page"' : ''}>${escapeHTML(ui.text(tab === 'board' ? 'tabBoard' : 'tabDecision'))}</button>`;
+    return `<button type="button" data-action="loop-tab-${tab}"${active ? ' aria-current="page"' : ''}>${escapeHTML(ui.text(tab === 'board' ? 'recurrence.history' : 'tabDecision'))}</button>`;
 }
 
 function loopRound(ui: KanbanPresentation, title: string, run: KanbanRecordExecution): string {
@@ -66,7 +67,7 @@ export function loopTask(ui: KanbanPresentation, boardId: string, itemId: string
 export function loopTaskDetail(ui: KanbanPresentation, boardId: string, item: {id: string; title: string; responsibility: string; acceptance: string}): string {
     const fields = [['responsibility', item.responsibility], ['acceptance', item.acceptance]];
     const copy = [item.title, ...fields.map(([label, value]) => ui.text(label) + '\n' + value)].join('\n\n');
-    return `<dl>${fields.map(([label, value]) => `<dt>${escapeHTML(ui.text(label))}</dt><dd>${escapeHTML(value)}</dd>`).join('')}</dl>
+    return `<div data-loop-task-links></div><dl>${fields.map(([label, value]) => `<dt>${escapeHTML(ui.text(label))}</dt><dd>${escapeHTML(value)}</dd>`).join('')}</dl>
         <button type="button" data-action="copy-reference" data-copy="${escapeAttr(copy)}">${escapeHTML(ui.text('loopCopyTask'))}</button>
         <div data-loop-children data-loop-board="${escapeAttr(boardId)}" data-loop-item="${escapeAttr(item.id)}"></div>`;
 }
