@@ -22,6 +22,7 @@ export interface KanbanUIOptions {
     service?: KanbanClient;
     openSettings?(boardId:string):Promise<void>;
     openVerificationSession?(title:string,instructions:string):Promise<void>;
+    openTaskDiscussion?(item:KanbanItem,context:string):Promise<void>;
     openLoopCreation?(): Promise<void>;
     /** Omit when the host owns shared workspace navigation. */
     sidebar?: HTMLElement;

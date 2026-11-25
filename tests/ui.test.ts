@@ -6,7 +6,7 @@ import {mountKanban, type KanbanPresentation, type KanbanUIOptions} from '../src
 const closes: Array<() => Promise<void>> = [];
 afterEach(async () => {for (const close of closes.splice(0).reverse()) await close(); document.body.replaceChildren();});
 const presentation = (prefix: string): KanbanPresentation => ({text: (key,values) => key==='recurrence.projectIdentity'?`Project:${values?.id} ${values?.name}`:`${prefix}:${key}`, icons: {refreshView: '', more: '', close: ''}, log: vi.fn()});
-async function fixture(prefix = 'one', mountNavigation?: (container: HTMLElement) => () => void, referenceLink?:KanbanUIOptions['referenceLink']) {
+async function fixture(prefix = 'one', mountNavigation?: (container: HTMLElement) => () => void, referenceLink?:KanbanUIOptions['referenceLink'], openTaskDiscussion?:KanbanUIOptions['openTaskDiscussion']) {
     const {manager} = await createVFS({rootBackend: new MemoryBackend()});
     closes.push(() => manager.dispose());
     const store = await SeqKanbanStore.open(await manager.openFileSystem('/'));
@@ -14,7 +14,7 @@ async function fixture(prefix = 'one', mountNavigation?: (container: HTMLElement
     const root = document.createElement('section'); document.body.append(root);
     Object.assign(service,{recordResources:async()=>[{reference:{system:'project',id:'one'},label:'One',group:'cell'}]});
     const openSession=vi.fn();
-    const view = await mountKanban(root, {service, presentation: presentation(prefix), selected: vi.fn(), openSession, mountNavigation, referenceLink});
+    const view = await mountKanban(root, {service, presentation: presentation(prefix), selected: vi.fn(), openSession, mountNavigation, referenceLink, openTaskDiscussion});
     closes.push(() => view.destroy());
     return {root, service, view,openSession};
 }
@@ -587,7 +587,10 @@ it('opens one loop board with dated management tasks and lazily browses the real
         cadence:{kind:'interval', milliseconds:3600000}};
     const record = vi.fn(async () => ({id:'one',revision:7,title:'Recurring decision', content:'Sync the reports\n\n'+Array.from({length:18},(_,i)=>`${i+1}. **Practice ${i+1}**：Check ${i+1}`).join('\n'), rationale:'Keep the reports current', status:'confirmed', recurrence, externalRefs:[{system:'nestos-primary-project',id:'self-improve'}]}));
     const recordExecutionPage = vi.fn(async () => ({active:[], items:[
-        {id:'run', boardId:'source', rootItemId:'manager', scheduledAt, state:'running', managementTasks:[{id:'manager', title:'Actual management task',reference:'KBLC-1-2'}]},
+        {id:'older', boardId:'older-board', rootItemId:'older-manager', scheduledAt:scheduledAt-3600000, createdAt:scheduledAt-3600000,
+            state:'completed', managementTasks:[{id:'older-manager',title:'Earlier task',reference:'KBLC-2-1'}]},
+        {id:'run', boardId:'source', rootItemId:'manager', scheduledAt, createdAt:scheduledAt, state:'completed', manualCardCount:18,
+            managementTasks:[{id:'manager', title:'Actual management task',reference:'KBLC-1-2',task:{phase:'running'}}]},
         {id:'once', boardId:'source', rootItemId:'old', state:'completed'},
     ]}));
     const item = vi.fn(async (_board: string, id: string) => ({item:{
@@ -601,8 +604,14 @@ it('opens one loop board with dated management tasks and lazily browses the real
     expect(view.getActiveResourceId()).toBe('/board/source/@loop/one');
     expect(root.querySelectorAll('[data-loop-round]')).toHaveLength(1);
     expect(root.querySelector('[data-loop-round]')?.textContent).toMatch(/KBLC-1-2.*2026.*Actual management task/);
+    expect(root.querySelector('[data-loop-round] [role=status]')?.textContent).toContain('taskPhase.running');
+    expect(root.querySelector('[data-loop-round] a')?.getAttribute('href')).toBe('#/board/source/manager');
     expect(item).not.toHaveBeenCalled();
     expect(query).not.toHaveBeenCalled();
+    await click(root, '[data-action=loop-tab-board]');
+    expect([...root.querySelectorAll('[data-loop-round] a')].map(link=>link.getAttribute('href'))).toEqual([
+        '#/board/source/manager', '#/board/older-board/older-manager',
+    ]);
     await click(root, '[data-loop-item=manager]');
     expect(query).toHaveBeenCalledWith('source',{parentId:'manager',view:'all',limit:20});
     expect(root.querySelector('[data-loop-item=child]')).not.toBeNull();
@@ -613,7 +622,7 @@ it('opens one loop board with dated management tasks and lazily browses the real
     ]);
     await click(root, '[data-action=loop-tab-decision]');
     expect(root.querySelector('[data-action=loop-tab-decision]')?.getAttribute('aria-current')).toBe('page');
-    expect(root.querySelector('[data-loop-round]')).toBeNull();
+    expect(root.querySelectorAll('[data-loop-round]')).toHaveLength(1);
     const decisions = root.querySelectorAll('[data-loop-decision]');
     expect(decisions).toHaveLength(1);
     expect(decisions[0].querySelector('[data-record="one"]')).toBeNull();
@@ -694,4 +703,38 @@ it('lists new recurring drafts in the default loop decision table without changi
     expect(startRecordConversation).toHaveBeenCalledWith('source', expect.objectContaining({recurrence:expect.objectContaining({state:'active'})}));
     await vi.waitFor(() => expect(root.querySelector('tbody [data-decision-row=conversation]')?.textContent).toContain('New recurring draft'));
     expect(view.getActiveResourceId()).toBe('/@loops');
+});
+
+it('records human task notes and settles a recurring checklist from its task pages', async () => {
+    const discussion=vi.fn(async()=>{});
+    const {root, view, service} = await fixture('one',undefined,undefined,discussion);
+    const board = await service.create({id:'routine',title:'Routine',scope:{kind:'collection',namespace:'recurring-run',id:'round'},
+        members:[{kind:'human',id:'person',responsibility:'Run checklist',roles:['coordinator','worker']}],policy:{review:'independent'}});
+    const execute=async(command:Parameters<typeof service.execute>[1]['command'])=>service.execute(board.id,{
+        expectedRevision:(await service.read(board.id)).revision,operationId:'setup-'+command.type,command,
+    });
+    await execute({type:'create-item',item:{id:'manager',title:'Routine group',responsibility:'Manage',acceptance:'Settle the checklist',taskType:'coordination'}});
+    await execute({type:'create-manual-children',itemId:'manager',workType:'task',children:[
+        {title:'Breathe',acceptance:'Record one sentence'}, {title:'Reflect',acceptance:'Record one sentence'},
+    ]});
+    const children=(await service.query(board.id,{parentId:'manager',view:'all'})).items;
+    await view.openResource('/board/routine/'+children[0].id);
+    expect(root.querySelector('[data-action=task-run]')).toBeNull();
+    expect(root.textContent).toContain('Record one sentence');
+    fill(root,'note','I felt calmer.');
+    await click(root,'[data-action=open-task-discussion]');
+    expect(discussion).toHaveBeenCalledWith(expect.objectContaining({id:children[0].id}),expect.stringContaining('I felt calmer.'));
+    expect((await service.item(board.id,children[0].id)).item.status).toBe('backlog');
+    await click(root,'[data-form=manual-task] [value=completed]');
+    expect((await service.item(board.id,children[0].id)).item).toMatchObject({status:'completed',manualOutcome:{note:'I felt calmer.'}});
+    expect(root.textContent).toContain('I felt calmer.');
+    expect((await service.item(board.id,'manager')).item.status).toBe('backlog');
+    await view.openResource('/board/routine/'+children[1].id);
+    fill(root,'note','Skipped today.');
+    root.querySelector<HTMLButtonElement>('[data-form=manual-task] [value=cancelled]')!.click();
+    await vi.waitFor(()=>expect(document.querySelector('.settings-modal-confirm')).not.toBeNull());
+    document.querySelector<HTMLButtonElement>('.settings-modal-confirm')!.click();
+    await idle(root);
+    expect((await service.item(board.id,children[1].id)).item).toMatchObject({status:'cancelled',manualOutcome:{note:'Skipped today.'}});
+    expect((await service.item(board.id,'manager')).item.status).toBe('cancelled');
 });

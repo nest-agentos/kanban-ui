@@ -29,7 +29,7 @@ import {planningSessionsView} from './planning-session';
 import {verificationQueue} from './deferred-verification';
 import {panelHeader} from './panel-header';
 import {updateTaskCountdowns} from './task-state';
-import {projectKanbanTask,kanbanReference,kanbanTaskType,kanbanColumnStatus,isKanbanRecurringRunBoard} from '@nestos/kanban/contracts';
+import {projectKanbanTask,kanbanReference,kanbanTaskType,kanbanColumnStatus,isKanbanRecurringRunBoard,isKanbanHumanChecklistTask} from '@nestos/kanban/contracts';
 import {editTaskForm} from './forms';
 import {automationForm, preparationFields} from './automation';
 import {KanbanSuggestions} from './suggestions';
@@ -104,6 +104,7 @@ export class KanbanWorkbench {
     private loopId = '';
     private loopDraft = false;
     private loopDecision?: LoopDecision;
+    private loopRuns: import('@nestos/kanban/contracts').KanbanRecordExecution[] = [];
     private loopDecisionTab = false;
     private loopCursor?: string;
     private loopNext?: string;
@@ -253,7 +254,8 @@ export class KanbanWorkbench {
         const parts = path.split('/'); this.boardId = decodeURIComponent(parts[2] ?? ''); this.itemId = decodeURIComponent(parts[3] ?? '');
         this.loopDraft = parts[3] === '@loop-draft';
         this.loopId = parts[3] === '@loop' || this.loopDraft ? decodeURIComponent(parts[4] ?? '') : '';
-        this.loopDecision = undefined; this.loopDecisionTab = false;
+        this.loopDecision = undefined; this.loopDecisionTab = !!this.loopId;
+        this.loopRuns = [];
         this.loopCursor = this.loopNext = undefined; this.loopPrevious = [];
         if (this.loopId) this.itemId = '';
         const scoped=parts[1]==='@resource';
@@ -512,15 +514,15 @@ export class KanbanWorkbench {
         }
         const [record, page] = await Promise.all([service.record(boardId, id), this.readLoopPage(boardId, id), this.readRecordResources()]);
         if (!this.alive(generation)) return;
-        const active = page?.active ?? [], activeIds = new Set(active.map(run => run.id));
         this.loopNext = page?.nextCursor;
-        const runs = [...(this.loopCursor ? [] : active), ...(page?.items.filter(run => !activeIds.has(run.id)) ?? [])];
+        const runs = (page?.items ?? []).filter(run => run.scheduledAt !== undefined)
+            .sort((a, b) => b.createdAt - a.createdAt);
         const project=this.loopDecision?.recordId===id&&this.loopDecision.project
             ?this.loopDecision.project:await this.readLoopProject(record);
         if (!this.alive(generation)) return;
         this.renderLoop({title:record.title, recordId:id, record, project, session:record.discussionSessionId,
             content:record.content, rationale:record.rationale, status:record.status},
-            runs.filter(run => run.scheduledAt !== undefined), events);
+            runs, events);
         this.presentation.log?.({operationId, stage:'ui.loop.board', result:'success', count:runs.length, durationMs:Date.now()-started});
     }
     private async readLoopProject(record:import('@nestos/kanban/contracts').KanbanProjectRecord):Promise<LoopDecision['project']> {
@@ -532,12 +534,12 @@ export class KanbanWorkbench {
     }
     private async readLoopPage(boardId: string, id: string): Promise<import('@nestos/kanban/contracts').KanbanRecordExecutionPage | undefined> {
         const service = this.options.service!;
-        if (this.loopDecisionTab) return;
         if (service.recordExecutionPage) return service.recordExecutionPage(boardId, id, {cursor:this.loopCursor, limit:20, includeManagementTasks:'page'});
         if (service.recordExecutions) return {items:await service.recordExecutions(boardId, id, {includeManagementTasks:true}), active:[]};
     }
     private renderLoop(decision: LoopDecision, runs: import('@nestos/kanban/contracts').KanbanRecordExecution[], events?: number): void {
         this.loopDecision = decision;
+        this.loopRuns = runs;
         if (events !== undefined) this.invalid = events !== this.eventGeneration;
         const content = this.content();
         content.innerHTML = loopBoardView(this.presentation, decision, runs, this.loopDecisionTab, !!this.loopPrevious.length, !!this.loopNext, this.resourceCatalog);
@@ -594,8 +596,9 @@ export class KanbanWorkbench {
         if (action === 'loop-next' && this.loopNext) {this.loopPrevious.push(this.loopCursor); this.loopCursor = this.loopNext;}
         else if (action === 'loop-previous') this.loopCursor = this.loopPrevious.pop();
         else this.loopDecisionTab = action === 'loop-tab-decision';
-        if (this.loopDecisionTab && this.loopDecision) {
-            this.renderLoop(this.loopDecision, []);
+        if (this.loopDecisionTab) {this.loopCursor = undefined; this.loopPrevious = [];}
+        if (action.startsWith('loop-tab-') && this.loopDecision && before.cursor === this.loopCursor) {
+            this.renderLoop(this.loopDecision, this.loopRuns);
             return;
         }
         try {await this.showLoop(this.generation);}
@@ -652,14 +655,16 @@ export class KanbanWorkbench {
         if(this.item?.id!==item.id){this.operations=undefined;this.workResourceSnapshot=undefined;}
         const referencesChanged = this.item?.id === item.id && JSON.stringify(this.item.externalRefs) !== JSON.stringify(item.externalRefs);
         if(referencesChanged&&snapshot)this.workResourceSnapshot=undefined;
-        if (this.itemResourceCatalog!==this.resourceCatalog || !this.drawer.open || this.itemArchived !== !!archive || !sameGroupDetails(this.item,item)&&JSON.stringify(this.item) !== JSON.stringify(item)) this.drawer.show(this.ui.detailView(this.board, item, this.actor, !!archive, [], !!service.executionSession, this.options.reviewGuidance?.(this.board, item), !!service.itemOperations&&item.planning?.execution!=='children' && !archive && (this.options.itemOperationsAvailable?.(this.board, item) ?? true), task ?? projectKanbanTask(item), !!service.fixTask), 'item:' + item.id);
+        if (this.itemResourceCatalog!==this.resourceCatalog || !this.drawer.open || this.itemArchived !== !!archive || !sameGroupDetails(this.item,item)&&JSON.stringify(this.item) !== JSON.stringify(item)) this.drawer.show(this.ui.detailView(this.board, item, this.actor, !!archive, [], !!service.executionSession, this.options.reviewGuidance?.(this.board, item), !!service.itemOperations&&item.planning?.execution!=='children' && !archive && (this.options.itemOperationsAvailable?.(this.board, item) ?? true), task ?? projectKanbanTask(item), !!service.fixTask, this.resourceCatalog, !!this.options.openTaskDiscussion), 'item:' + item.id);
         this.itemResourceCatalog=this.resourceCatalog;
         this.item = item; this.itemArchived = !!archive;
         this.observePlanningRetry(item);
         this.renderPlanningRetry();
         const projection=task??projectKanbanTask(item);
         this.itemTaskPhase=projection.phase;
-        this.setSection('[data-item-diagnostic]', itemOverviewStatus(this.presentation,item,projection,this.board.items));
+        this.setSection('[data-item-diagnostic]', isKanbanHumanChecklistTask(this.board,item)&&['backlog','open'].includes(item.status)&&!item.blocked
+            ? `<span role="status">${escapeHTML(this.ui.label('manualTask.pending'))}</span>`
+            : itemOverviewStatus(this.presentation,item,projection,this.board.items));
         this.loadItemSections(generation, item, !!archive || item.deletedAt !== undefined,projection.phase,snapshot);
         const resources = this.panel().querySelector<HTMLDetailsElement>('[data-work-resources]');
         if (referencesChanged && resources&&!snapshot) {
@@ -1223,7 +1228,7 @@ export class KanbanWorkbench {
         if (target.dataset.action === 'refresh-related-sessions') {await this.loadRelatedSessions(true); return;}
         for (const menu of this.options.editor.querySelectorAll<HTMLDetailsElement>('[data-popover][open]')) if (!menu.contains(target)) menu.open = false;
         if (target.dataset.session) {event.preventDefault();const stale=target.closest<HTMLElement>('[data-reference-unavailable=true]');if(stale&&this.options.service?.controlRecordConversation){await this.controlConversation(stale,'cleanup-reference');return;}await this.options.openSession(target.dataset.session); return;}
-        if (this.dirty && !['close-panel', 'copy-reference', 'copy-link', 'copy-resource','operation-skip-open','operation-cancel-open','operation-panel-close'].includes(target.dataset.action ?? '')) throw new Error(this.ui.label('unsaved'));
+        if (this.dirty && !['close-panel', 'copy-reference', 'copy-link', 'copy-resource','operation-skip-open','operation-cancel-open','operation-panel-close','open-task-discussion'].includes(target.dataset.action ?? '')) throw new Error(this.ui.label('unsaved'));
         if(['operation-skip-open','operation-cancel-open','operation-panel-close'].includes(target.dataset.action??'')){
             const row=target.closest('[data-operation-id]');
             for(const panel of row?.querySelectorAll<HTMLElement>('[data-operation-skip-panel],[data-operation-cancel-panel]')??[])panel.hidden=target.dataset.action==='operation-panel-close'||(target.dataset.action==='operation-skip-open'?!panel.hasAttribute('data-operation-skip-panel'):!panel.hasAttribute('data-operation-cancel-panel'));
@@ -1336,6 +1341,15 @@ export class KanbanWorkbench {
             if(!resource&&action==='open-task-session'){this.itemId=itemId;await this.showItem();return;}
             if(!resource)throw Object.assign(new Error('Task Session unavailable'),{code:'DECISION_TASK_SESSION_UNAVAILABLE'});
             await this.options.openSession(resource);return;
+        }
+        if(action==='open-task-discussion'&&this.item&&this.board&&isKanbanHumanChecklistTask(this.board,this.item)){
+            this.operationStage='ui.task.discussion';
+            const item=this.item,path=this.getActiveResourceId();
+            const link=this.presentation.referenceUrl?.(path)??path;
+            const note=target.closest('form')?.querySelector<HTMLTextAreaElement>('[name=note]')?.value.trim();
+            const context=this.ui.label('manualTask.discussionPrompt',{reference:kanbanReference(this.board,item),title:item.title,acceptance:item.acceptance,link});
+            await this.options.openTaskDiscussion?.(item,note?context+'\n\n'+note:context);
+            return;
         }
         if(action==='open-task-communication'){this.operationStage='ui.task.communication';target.dataset.operationId??=randomUUID();const conversation=await this.options.service?.openTaskCommunication?.(this.boardId,{itemId:target.dataset.communicationItem!,operationId:target.dataset.operationId});if(!conversation?.resourceId)throw Object.assign(new Error('Session unavailable'),{code:'COORDINATION_SESSION_UNAVAILABLE'});await this.options.openSession?.(conversation.resourceId);return;}
         if(action==='open-record-coordination'||action==='open-task-coordination'){
@@ -1616,6 +1630,16 @@ export class KanbanWorkbench {
             this.operationStage='ui.task.recovery.reply';
             await this.options.service.replyTask(this.boardId,{itemId:this.item.id,attemptId:value(data,'attemptId'),replyTo:value(data,'replyTo'),operationId:form.dataset.resourceId,content});
             this.dirty=false;this.options.committed?.();await this.refresh();return;
+        }
+        if (kind==='manual-task'&&this.item) {
+            this.operationStage='ui.task.manual-settlement';
+            const outcome=((event as SubmitEvent).submitter as HTMLButtonElement|null)?.value==='cancelled'?'cancelled':'completed';
+            const label=this.ui.label('manualTask.cancel');
+            if(outcome==='cancelled'&&!await showConfirmDialog(this.ui.label('manualTask.cancelConfirm'),
+                {title:label,confirmText:label,cancelText:this.ui.label('close')}))return;
+            const note=value(data,'note').trim();
+            await this.execute({type:'settle-manual-task',itemId:this.item.id,outcome,...(note?{note}:{})});
+            return;
         }
         if(kind==='save-edit'&&this.item) {
             const planning=formCommand('plan',data,this.board!,this.item);

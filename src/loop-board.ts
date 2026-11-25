@@ -28,8 +28,18 @@ export function loopBoardView(ui: KanbanPresentation, decision: LoopDecision, ru
         ${button(ui, 'refresh', 'refresh')}</header>
         <nav class="kanban__context-tabs" aria-label="${escapeAttr(title)}">
         ${loopTab(ui, 'decision', decisionTab)}${loopTab(ui, 'board', !decisionTab)}</nav>
-        ${decisionTab ? loopDecisionView(ui, decision, projects) : `<div class="kanban__record-list">${runs.map(run => loopRound(ui, title, run, projects)).join('') || `<p>${escapeHTML(ui.text('emptyItems'))}</p>`}</div>
-        <footer class="kanban__toolbar">${previous ? button(ui, 'loop-previous', 'recurrence.previous') : ''}${next ? button(ui, 'loop-next', 'recurrence.more') : ''}</footer>`}`;
+        ${decisionTab ? loopDecisionView(ui, decision, projects) : ''}
+        ${!decisionTab || decision.record ? loopHistoryView(ui, title, runs, projects, decisionTab, !decisionTab && previous, !decisionTab && next) : ''}`;
+}
+
+function loopHistoryView(ui: KanbanPresentation, title: string, runs: KanbanRecordExecution[], projects: string,
+    decisionTab: boolean, previous: boolean, next: boolean): string {
+    return `<section class="kanban__record-list" aria-label="${escapeAttr(ui.text('recurrence.history'))}">
+        ${decisionTab ? `<h3>${escapeHTML(ui.text('recurrence.latestManagementTask'))}</h3>` : ''}
+        ${(decisionTab ? runs.filter(run => run.managementTasks?.some(task => task.reference || !task.code)).slice(0,1) : runs)
+            .map(run => loopRound(ui, title, run, projects)).join('') || `<p>${escapeHTML(ui.text('emptyItems'))}</p>`}
+        ${previous || next ? `<footer class="kanban__toolbar">${previous ? button(ui, 'loop-previous', 'recurrence.previous') : ''}${next ? button(ui, 'loop-next', 'recurrence.more') : ''}</footer>` : ''}
+        </section>`;
 }
 
 function loopDecisionView(ui: KanbanPresentation, decision: LoopDecision, projects:string): string {
@@ -55,15 +65,18 @@ function loopRound(ui: KanbanPresentation, title: string, run: KanbanRecordExecu
     const ids = run.rootItemId ? [run.rootItemId] : [...new Set(run.itemIds ?? [])];
     const tasks = ids.map(id => {
         const task = run.managementTasks?.find(task => task.id === id);
-        return loopTask(ui, run.boardId, id, date + ' · ' + (task?.title ?? title), task?.reference, projects);
+        const status = task?.task ? ui.text('taskPhase.' + task.task.phase) : ui.text(run.state);
+        const quantity = run.manualCardCount === undefined ? '' : ' · ' + ui.text('recurrence.cardsCreated', {count:run.manualCardCount});
+        return loopTask(ui, run.boardId, id, date + ' · ' + (task?.title ?? title), task?.reference, projects, status + quantity);
     }).join('');
     return `<article class="kanban__card" data-loop-round>${tasks || `<strong>${escapeHTML(date + ' · ' + title)}</strong>`}
-        <span role="status">${escapeHTML(run.manualCardCount===undefined?ui.text(run.state):ui.text('recurrence.cardsCreated',{count:run.manualCardCount}))}${run.code ? ' · ' + escapeHTML(run.code) : ''}</span></article>`;
+        ${!tasks || run.code ? `<span role="status">${escapeHTML(ui.text(run.state))}${run.code ? ' · ' + escapeHTML(run.code) : ''}</span>` : ''}</article>`;
 }
 
-export function loopTask(ui: KanbanPresentation, boardId: string, itemId: string, title: string, reference?: string, projects=''): string {
+export function loopTask(ui: KanbanPresentation, boardId: string, itemId: string, title: string, reference?: string, projects='', status?: string): string {
     const attrs = `data-loop-board="${escapeAttr(boardId)}" data-loop-item="${escapeAttr(itemId)}"`;
     return `<section data-loop-task><div class="kanban__actions">${managementTaskLink(ui, {boardId, itemId}, reference ? reference + ' · ' + title : title)}
+        ${status ? `<span role="status">${escapeHTML(status)}</span>` : ''}
         <button type="button" data-action="loop-task-detail" ${attrs} aria-expanded="false">${escapeHTML(ui.text('loopTaskDetails'))}</button></div>${projects}<div data-loop-task-detail hidden></div></section>`;
 }
 
