@@ -1149,6 +1149,9 @@ export class KanbanWorkbench {
         if (this.loopCatalog) {this.invalid = true; this.loopCatalogOffset = 0;}
         this.options.committed?.();await this.options.openSession(created.resourceId);this.decisionOperation=undefined;
         this.dirty=false;if(!this.abort.signal.aborted)this.drawer.close();
+        if(this.loopCatalog&&this.visible&&!this.abort.signal.aborted){
+            try{await this.refresh();}catch(error){this.reportRead('ui.loop.refresh',error);}
+        }
     }
     private async showReferenceLinks(references: import('@nestos/kanban/contracts').KanbanExternalReference[], generation: number, skip = new Set<string>()): Promise<void> {
         if (!this.options.referenceLink) return;
