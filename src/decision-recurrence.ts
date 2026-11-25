@@ -65,7 +65,9 @@ export function recurrenceView(ui:KanbanPresentation,record:KanbanProjectRecord)
     const next=value?.state==='active'?(record.recurrenceNextAt===undefined?ui.text('recurrence.nextUnavailable'):new Date(record.recurrenceNextAt).toLocaleString()):'';
     const state=value?ui.text('recurrence.recurring')+' · '+ui.text('recurrence.state.'+value.state):ui.text('recurrence.once');
     const actions=editable?`<button type="button" data-action="recurrence-edit">${escapeHTML(ui.text('recurrence.editMode'))}</button>${value?`<button type="button" data-action="recurrence-${value.state==='active'?'pause':'resume'}">${escapeHTML(ui.text('recurrence.'+(value.state==='active'?'pause':'resume')))}</button>${value.state!=='stopped'?`<button type="button" data-action="recurrence-stop">${escapeHTML(ui.text('recurrence.stop'))}</button>`:''}`:''}`:'';
-    return `<section data-recurrence><h4>${escapeHTML(ui.text('recurrence.mode'))}</h4><p>${escapeHTML(state)}${next?' · '+escapeHTML(ui.text('recurrence.next'))+' '+escapeHTML(next):''}</p><div class="kanban__actions">${actions}</div><section data-recurrence-editor></section></section>`;
+    const code=record.recurrenceAdmissionCode;
+    const notice=code?ui.text('errors.'+code):'';
+    return `<section data-recurrence><h4>${escapeHTML(ui.text('recurrence.mode'))}</h4><p>${escapeHTML(state)}${next?' · '+escapeHTML(ui.text('recurrence.next'))+' '+escapeHTML(next):''}</p>${code?`<p role="status">${escapeHTML(notice.endsWith(code)?code:notice)}</p>`: ''}<div class="kanban__actions">${actions}</div><section data-recurrence-editor></section></section>`;
 }
 export function recurrenceReceipts(ui:KanbanPresentation,view:import('@nestos/kanban/contracts').KanbanItemOperations):string {
     const entries=receiptEntries(view);

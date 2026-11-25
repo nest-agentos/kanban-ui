@@ -3,7 +3,7 @@ import {cardSessionId,cardSessionView} from './card-session';
 import {taskStatus, phaseFilter} from './task-state';
 import type {KanbanPresentation} from './ports';
 import {referenceMenu} from './references';
-import {kanbanReference,kanbanTaskType,kanbanColumnStatus} from '@nestos/kanban/contracts';
+import {kanbanReference,kanbanTaskType,kanbanColumnStatus,isKanbanRecurringRunBoard} from '@nestos/kanban/contracts';
 import {suggestionField} from './suggestion-field';
 import {escapeHTML, escapeAttr} from './html';
 import type {KanbanBoardSummary, KanbanItem, KanbanSessionItemPage, KanbanSessionActivityQuery, KanbanPrincipal, KanbanRecordResource} from '@nestos/kanban/contracts';
@@ -27,7 +27,7 @@ export function owns(item: KanbanItem, actor?: KanbanPrincipal): boolean {
 }
 export function navigation(ui: KanbanPresentation, boards: KanbanBoardSummary[], selected: string): string {
     return `<header class="kanban__sidebar-header"><h2>${escapeHTML(ui.text('title'))}</h2>${button(ui, 'new-board', 'createShort')}</header>
-        <section class="kanban__board-list"><p class="kanban__caption">${escapeHTML(ui.text('scope'))}</p><nav aria-label="${escapeAttr(ui.text('title'))}">${boards.map(board =>
+        <section class="kanban__board-list"><p class="kanban__caption">${escapeHTML(ui.text('scope'))}</p><nav aria-label="${escapeAttr(ui.text('title'))}">${boards.filter(board=>!isKanbanRecurringRunBoard(board)).map(board =>
             `<button type="button" data-board="${escapeAttr(board.id)}" ${board.id === selected ? 'aria-current="page"' : ''}><small>${escapeHTML(kanbanReference(board))}</small><span>${escapeHTML(board.title)}</span></button>`).join('')}</nav></section>
         <footer class="kanban__sidebar-tools"><details class="kanban__reference-lookup"><summary>${escapeHTML(ui.text('openReference'))}</summary>${referenceLookup(ui)}</details>
         <details class="kanban__scope-note"><summary>${escapeHTML(ui.text('scopeInfo'))}</summary><p>${escapeHTML(ui.text('scopeHelp'))}</p></details></footer>`;
@@ -43,7 +43,7 @@ export function boardHeader(ui: KanbanPresentation, board: KanbanBoardSummary, a
 }
 export function catalogView(ui: KanbanPresentation, boards: KanbanBoardSummary[]): string {
     return `<header class="kanban__page-header" data-titlebar><span class="kanban__navigation" data-navigation></span><div class="kanban__board-heading"><h2 data-titlebar-title>${escapeHTML(ui.text('title'))}</h2></div><span class="kanban__window-navigation" data-window-navigation></span>${button(ui, 'new-board', 'createShort')}</header>
-        <div class="kanban__record-list">${boards.map(board => `<button type="button" class="kanban__card" data-board="${escapeAttr(board.id)}"><strong>${escapeHTML(board.title)}</strong><small>${escapeHTML(kanbanReference(board))}</small></button>`).join('') || `<p>${escapeHTML(ui.text('emptyBoards'))}</p>`}</div>`;
+        <div class="kanban__record-list">${boards.filter(board=>!isKanbanRecurringRunBoard(board)).map(board => `<button type="button" class="kanban__card" data-board="${escapeAttr(board.id)}"><strong>${escapeHTML(board.title)}</strong><small>${escapeHTML(kanbanReference(board))}</small></button>`).join('') || `<p>${escapeHTML(ui.text('emptyBoards'))}</p>`}</div>`;
 }
 export function filterBar(ui:KanbanPresentation,options:{form:string;label:string;submit:string;search?:string;maxLength?:number;extraClass?:string;extras:string}):string {
     const label=escapeAttr(ui.text(options.label)),submit=escapeAttr(ui.text(options.submit));

@@ -28,7 +28,7 @@ import {planningSessionsView} from './planning-session';
 import {verificationQueue} from './deferred-verification';
 import {panelHeader} from './panel-header';
 import {updateTaskCountdowns} from './task-state';
-import {projectKanbanTask,kanbanReference,kanbanTaskType,kanbanColumnStatus} from '@nestos/kanban/contracts';
+import {projectKanbanTask,kanbanReference,kanbanTaskType,kanbanColumnStatus,isKanbanRecurringRunBoard} from '@nestos/kanban/contracts';
 import {editTaskForm} from './forms';
 import {automationForm, preparationFields} from './automation';
 import {KanbanSuggestions} from './suggestions';
@@ -453,7 +453,7 @@ export class KanbanWorkbench {
     private async showLoopCatalog(generation: number, events: number): Promise<void> {
         this.operationStage = 'ui.loop.catalog';
         const service = this.options.service!, operationId = randomUUID(), started = Date.now();
-        const boards = await service.catalog();
+        const boards = (await service.catalog()).filter(board=>!isKanbanRecurringRunBoard(board));
         const [rows] = await Promise.all([readLoopCatalog(service, boards, this.abort.signal), boards.length ? this.readRecordResources() : undefined]);
         if (!this.alive(generation)) return;
         this.loopCatalogBoards = boards; this.loopCatalogRows = rows;
@@ -1237,11 +1237,14 @@ export class KanbanWorkbench {
         const action = target.dataset.action;
         if(action==='view-item-decision'&&this.item){
             this.operationStage='ui.item.decision';
-            const {items}=await this.options.service!.records(this.boardId,{kind:'decision',itemId:this.item.id,limit:1});
-            const record=items[0];
-            if(!record)throw Object.assign(Error('Decision record unavailable'),{code:'RECORD_NOT_FOUND'});
-            if(this.options.navigate)await this.options.navigate(`/board/${encodeURIComponent(this.boardId)}/@record/${encodeURIComponent(record.id)}`);
-            else{this.worktreeView=false;this.itemId='';this.item=undefined;await this.showRecord(record.id);}
+            const service=this.options.service!;
+            const binding=this.board&&isKanbanRecurringRunBoard(this.board)?await service.recordDelivery?.(this.boardId,this.item.id):undefined;
+            const boardId=binding?.boardId??this.boardId;
+            const recordId=binding?.recordId??(await service.records(boardId,{kind:'decision',itemId:this.item.id,limit:1})).items[0]?.id;
+            if(!recordId)throw Object.assign(Error('Decision record unavailable'),{code:'RECORD_NOT_FOUND'});
+            const path=`/board/${encodeURIComponent(boardId)}/${binding?'@loop':'@record'}/${encodeURIComponent(recordId)}`;
+            if(this.options.navigate)await this.options.navigate(path);
+            else await this.openResource(path);
             return;
         }
         if (action === 'retry-read-section') {
