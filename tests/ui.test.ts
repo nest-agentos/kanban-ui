@@ -718,16 +718,18 @@ it('records human task notes and settles a recurring checklist from its task pag
         {title:'Breathe',acceptance:'Record one sentence'}, {title:'Reflect',acceptance:'Record one sentence'},
     ]});
     const children=(await service.query(board.id,{parentId:'manager',view:'all'})).items;
+    await execute({type:'register-session',itemId:children[0].id,sessionId:'retained-discussion',role:'discussion',subscribed:false});
     await view.openResource('/board/routine/'+children[0].id);
     expect(root.querySelector('[data-action=task-run]')).toBeNull();
     expect(root.textContent).toContain('Record one sentence');
     fill(root,'note','I felt calmer.');
     await click(root,'[data-action=open-task-discussion]');
-    expect(discussion).toHaveBeenCalledWith(expect.objectContaining({id:children[0].id}),expect.stringContaining('I felt calmer.'));
+    expect(discussion).toHaveBeenCalledWith(board.id,expect.objectContaining({id:children[0].id}),expect.stringContaining('I felt calmer.'));
     expect((await service.item(board.id,children[0].id)).item.status).toBe('backlog');
     await click(root,'[data-form=manual-task] [value=completed]');
     expect((await service.item(board.id,children[0].id)).item).toMatchObject({status:'completed',manualOutcome:{note:'I felt calmer.'}});
     expect(root.textContent).toContain('I felt calmer.');
+    expect(root.querySelector('[data-action=open-task-discussion]')?.textContent).toContain('manualTask.continueDiscussion');
     expect((await service.item(board.id,'manager')).item.status).toBe('backlog');
     await view.openResource('/board/routine/'+children[1].id);
     fill(root,'note','Skipped today.');

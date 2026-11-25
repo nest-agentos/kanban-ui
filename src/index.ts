@@ -1346,9 +1346,17 @@ export class KanbanWorkbench {
             this.operationStage='ui.task.discussion';
             const item=this.item,path=this.getActiveResourceId();
             const link=this.presentation.referenceUrl?.(path)??path;
-            const note=target.closest('form')?.querySelector<HTMLTextAreaElement>('[name=note]')?.value.trim();
+            const note=target.closest('form')?.querySelector<HTMLTextAreaElement>('[name=note]')?.value;
             const context=this.ui.label('manualTask.discussionPrompt',{reference:kanbanReference(this.board,item),title:item.title,acceptance:item.acceptance,link});
-            await this.options.openTaskDiscussion?.(item,note?context+'\n\n'+note:context);
+            await this.options.openTaskDiscussion?.(this.board.id,item,note?.trim()?context+'\n\n'+note.trim():context);
+            if(!this.abort.signal.aborted&&!item.participants.some(p=>p.roles.includes('discussion'))){
+                const started=Date.now(),operationId=randomUUID();
+                try {
+                    await this.refresh();
+                    const input=this.panel().querySelector<HTMLTextAreaElement>('[data-form="manual-task"] [name="note"]');
+                    if(input&&note!==undefined)input.value=note;
+                } catch(error) {this.reportRead('ui.task.discussion.refresh',error,operationId,started);}
+            }
             return;
         }
         if(action==='open-task-communication'){this.operationStage='ui.task.communication';target.dataset.operationId??=randomUUID();const conversation=await this.options.service?.openTaskCommunication?.(this.boardId,{itemId:target.dataset.communicationItem!,operationId:target.dataset.operationId});if(!conversation?.resourceId)throw Object.assign(new Error('Session unavailable'),{code:'COORDINATION_SESSION_UNAVAILABLE'});await this.options.openSession?.(conversation.resourceId);return;}

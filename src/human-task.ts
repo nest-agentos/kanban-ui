@@ -8,11 +8,13 @@ export function humanTaskView(ui:KanbanPresentation,board:KanbanBoardSummary,ite
     const canSettle=!archived&&item.deletedAt===undefined&&['backlog','open'].includes(item.status)
         &&!item.owner&&item.launch?.admittedAt===undefined&&item.control?.action!=='cancel'
         &&actor?.kind==='human'&&workers.some(worker=>worker.kind===actor.kind&&worker.id===actor.id);
-    const note=item.manualOutcome?.note;
+    const note=item.manualOutcome?.note, linked=item.participants.some(participant=>participant.roles.includes('discussion'));
+    const discuss=discussion&&(linked||canSettle)?`<button type="button" data-action="open-task-discussion">${escapeHTML(ui.text(linked?'manualTask.continueDiscussion':'manualTask.discuss'))}</button>`:'';
+
     return `<section class="kanban__detail-section">${detailText(ui,'acceptance',item.acceptance)}
         ${note?detailText(ui,'manualTask.note',note):''}${canSettle?`<form data-form="manual-task">
         <label>${escapeHTML(ui.text('manualTask.note'))}<textarea name="note" maxlength="8000" rows="3"></textarea></label>
         <div class="kanban__actions"><button type="submit" name="outcome" value="completed" class="kanban__primary" ${item.blocked?'disabled':''}>${escapeHTML(ui.text('manualTask.complete'))}</button>
-        ${discussion?`<button type="button" data-action="open-task-discussion">${escapeHTML(ui.text('manualTask.discuss'))}</button>`:''}
-        <button type="submit" name="outcome" value="cancelled">${escapeHTML(ui.text('manualTask.cancel'))}</button></div></form>`:''}</section>`;
+        ${discuss}
+        <button type="submit" name="outcome" value="cancelled">${escapeHTML(ui.text('manualTask.cancel'))}</button></div></form>`:discuss}</section>`;
 }
