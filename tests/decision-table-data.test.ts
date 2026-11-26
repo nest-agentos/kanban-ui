@@ -9,7 +9,7 @@ function fixture(){
 it('merges drafts and saved decisions before pagination without duplicates or gaps',async()=>{
  const f=fixture(),ids:string[]=[];let cursor:string|undefined;
  do{const page=await readDecisionTablePage(f.client,'board',undefined,cursor);expect(page.decisionRows.length).toBeLessThanOrEqual(50);expect(page.total).toBe(120);ids.push(...page.decisionRows.map(row=>row.value.id));cursor=page.nextCursor;}while(cursor);
- expect(ids).toHaveLength(120);expect(new Set(ids).size).toBe(120);expect(ids.indexOf('draft-0')).toBeLessThan(ids.indexOf('record-20'));expect(f.records).toHaveBeenCalledTimes(3);
+ expect(ids).toHaveLength(120);expect(new Set(ids).size).toBe(120);expect(ids.indexOf('draft-0')).toBeGreaterThan(ids.indexOf('record-20'));expect(f.records).toHaveBeenCalledTimes(3);
 });
 it('retains saved decisions and a safe retry reason when drafts cannot be read',async()=>{
  const f=fixture(),report=vi.fn();f.recordConversations.mockRejectedValue(Object.assign(Error('PRIVATE_CONTENT'),{code:'EIO'}));
@@ -20,15 +20,15 @@ it('rejects a cursor if the selected project or board revision changes',async()=
  await expect(readDecisionTablePage(f.client,'board',{system:'projects',id:'one'},first.nextCursor)).rejects.toMatchObject({code:'CURSOR_STALE'});
  f.records.mockResolvedValueOnce({revision:8,total:100,items:[]});await expect(readDecisionTablePage(f.client,'board',undefined,first.nextCursor)).rejects.toMatchObject({code:'CURSOR_STALE'});
 });
-it('defaults to newest activity in unarchived decisions and separates archived history',async()=>{
+it('prioritizes blocked decisions by default and keeps explicit sorts and archived history',async()=>{
  const rows=[
-  {id:'old-action',number:2,title:'Alpha',kind:'decision',status:'draft',createdAt:1,updatedAt:2,progress:{state:'needs-action',lastActivityAt:2}},
+  {id:'old-action',number:2,title:'Alpha',kind:'decision',status:'confirmed',createdAt:1,updatedAt:2,progress:{state:'needs-action',reason:'input-required',lastActivityAt:2}},
   {id:'active',number:10,title:'Zulu',kind:'decision',status:'confirmed',createdAt:4,updatedAt:6,progress:{state:'running',lastActivityAt:6}},
   {id:'archived',kind:'decision',status:'confirmed',createdAt:3,updatedAt:8,archivedAt:8,progress:{state:'completed',lastActivityAt:8}},
  ];
  const client={records:async()=>({revision:1,total:3,items:rows}),recordConversations:async()=>[]} as unknown as KanbanClient;
  const ids=async(sort?:import('../src/decision-sort').DecisionSort)=>(await readDecisionTablePage(client,'b',undefined,undefined,undefined,undefined,sort)).decisionRows.map(row=>row.value.id);
- expect(await ids()).toEqual(['active','old-action']);
+ expect(await ids()).toEqual(['old-action','active']);
  expect(await ids('title-asc')).toEqual(['old-action','active']);
  expect(await ids('title-desc')).toEqual(['active','old-action']);
  expect(await ids('activity-desc')).toEqual(['active','old-action']);

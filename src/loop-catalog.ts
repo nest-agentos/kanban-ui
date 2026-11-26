@@ -45,7 +45,7 @@ async function loopRecords(service: KanbanClient, boardId: string, signal: Abort
 }
 
 export function loopCatalogView(ui: KanbanPresentation, rows: LoopCatalogRow[], options: {
-    boardTab: boolean; sort: DecisionSort; offset: number; canCreate: boolean; sessionUrl?: (id: string) => string;
+    boardTab: boolean; canControl: boolean; sort: DecisionSort; offset: number; canCreate: boolean; sessionUrl?: (id: string) => string;
     projectLabel?: (row: DecisionTableRow) => string;
     filters:KanbanDecisionFilters; resources?:KanbanRecordResource[];
 }): string {
@@ -57,9 +57,10 @@ export function loopCatalogView(ui: KanbanPresentation, rows: LoopCatalogRow[], 
     const header = loopCatalogHeader(ui,title,boardTab?undefined:canCreate);
     const toolbar=filterBar(ui,{form:'decision-search',label:'decisionFilters.search',submit:'decisionFilters.submitSearch',search:options.filters.search,
         maxLength:200,extraClass:'kanban__decision-filters',extras:filters});
-    const table = boardTab ? loopCatalogBoards(ui, page, options.resources) : decisionTable(ui, {
+    const table = boardTab ? loopCatalogBoards(ui, page, options.canControl, options.resources) : decisionTable(ui, {
         decisionRows:page, items:[], revision:0, total:selected.length,
-    }, undefined, undefined, sessionUrl, options.resources, sort, row => (row as LoopCatalogRow).sourceBoard);
+    }, undefined, undefined, sessionUrl, options.resources, sort, row => (row as LoopCatalogRow).sourceBoard,
+        options.canControl?row=>loopRecurrenceControl(ui,row as LoopCatalogRow):undefined);
     return `${header}<nav class="kanban__context-tabs" aria-label="${escapeAttr(title)}">
         ${catalogTab(ui,'decision',!boardTab)}${catalogTab(ui,'board',boardTab)}</nav>${toolbar}${table}
         <footer class="kanban__toolbar">${offset ? pageButton(ui,'first') : ''}${offset + LOOP_CATALOG_PAGE_SIZE < selected.length ? pageButton(ui,'next') : ''}</footer>`;
@@ -88,8 +89,24 @@ function pageButton(ui: KanbanPresentation, action: 'first' | 'next'): string {
 function catalogTab(ui: KanbanPresentation, tab: 'board' | 'decision', active: boolean): string {
     return `<button type="button" data-action="loop-catalog-${tab}"${active ? ' aria-current="page"' : ''}>${escapeHTML(ui.text(tab === 'board' ? 'tabBoard' : 'tabDecision'))}</button>`;
 }
-function loopCatalogBoards(ui: KanbanPresentation, rows: LoopCatalogRow[], resources?: readonly KanbanRecordResource[]): string {
+function loopCatalogBoards(ui: KanbanPresentation, rows: LoopCatalogRow[], canControl:boolean, resources?: readonly KanbanRecordResource[]): string {
     return `<div class="kanban__record-list">${rows.map(row => row.kind === 'record' ?
-        `<button type="button" class="kanban__card" data-decision-board="${escapeAttr(row.sourceBoard.id)}" data-record="${escapeAttr(row.value.id)}">${escapeHTML(row.value.title)}${resourceSummary(ui,decisionProjectReferences(row),resources,true)}</button>` : '').join('') ||
+        `<div data-decision-board="${escapeAttr(row.sourceBoard.id)}"><button type="button" class="kanban__card" data-decision-board="${escapeAttr(row.sourceBoard.id)}" data-record="${escapeAttr(row.value.id)}">${escapeHTML(row.value.title)}${resourceSummary(ui,decisionProjectReferences(row),resources,true)}</button>${canControl?loopRecurrenceControl(ui,row):''}</div>` : '').join('') ||
         `<p>${escapeHTML(ui.text('emptyItems'))}</p>`}</div>`;
+}
+
+export function loopRecurrenceAction(row:LoopCatalogRow):'pause'|'resume'|undefined {
+    if(row.kind!=='record'||row.sourceBoard.lifecycle||row.value.archivedAt!==undefined
+        ||!['draft','confirmed'].includes(row.value.status))return;
+    if(row.value.recurrence?.state==='active')return 'pause';
+    if(row.value.recurrence?.state==='paused')return 'resume';
+}
+
+function loopRecurrenceControl(ui:KanbanPresentation,row:LoopCatalogRow):string {
+    const action=loopRecurrenceAction(row);
+    if(!action)return '';
+    const label=ui.text('recurrence.'+action);
+    return `<button type="button" class="kanban__icon-button" data-action="loop-recurrence-${action}"
+        data-recurrence-record="${escapeAttr(row.value.id)}" title="${escapeAttr(label)}"
+        aria-label="${escapeAttr(ui.text('recurrence.'+action+'Decision',{title:row.value.title??''}))}">${ui.icons[action]||escapeHTML(label)}</button>`;
 }

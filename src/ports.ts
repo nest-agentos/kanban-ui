@@ -3,6 +3,7 @@ import type {ContentTitleBarParts} from '@nestos/ui-common';
 export interface KanbanPresentation {
     typeIcons?: Partial<Record<'execution' | 'coordination' | 'decision' | 'log', string>>;
     settingsAvailable?:boolean;
+    defaultDecisionModuleId?:string;
     resourceRole?(reference:KanbanExternalReference,references:KanbanExternalReference[]):string|undefined;
     resourceLabel?(reference:KanbanExternalReference,resources?:readonly import('@nestos/kanban/contracts').KanbanRecordResource[]):string|undefined;
     resourceOrder?(reference:KanbanExternalReference,references:readonly KanbanExternalReference[]):number;

@@ -82,3 +82,19 @@ it('keeps the workbench source project as primary while retaining other eligible
  expect(selectedDecisionResources(new FormData(form)).primaryResource).toEqual(reference('source'));
  expect(root.querySelector<HTMLInputElement>('[name=decisionRunMode]')?.value).toBe('recurring');
 });
+
+it('preselects an available host default and preserves an explicit empty or alternative selection',()=>{
+ const root=document.createElement('div'),host={...ui,defaultDecisionModuleId:'software-development'};
+ const projects=[{reference:{system:'project',id:'one'},label:'One'}];
+ const modules=[{id:'software-development',label:'Software',revision:'1'},{id:'alternative',label:'Alternative',revision:'1'}];
+ const render=(catalog=modules,selected?:string[])=>{
+  root.innerHTML=decisionResourcesForm(host,projects,false,undefined,catalog,false,false,selected);
+ };
+ const selection=()=>selectedDecisionResources(new FormData(root.querySelector('form')!)).moduleIds;
+ render(modules.slice(1));expect(selection()).toEqual([]);
+ render();expect(selection()).toEqual(['software-development']);
+ root.querySelector<HTMLInputElement>('[value=software-development]')!.click();
+ render(modules,selection());expect(selection()).toEqual([]);
+ root.querySelector<HTMLInputElement>('[value=alternative]')!.click();
+ render(modules,selection());expect(selection()).toEqual(['alternative']);
+});
