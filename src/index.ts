@@ -900,7 +900,7 @@ export class KanbanWorkbench {
         const {service} = this.options, item = this.item, board = this.board;
         if (!service || !item || !board || !childType(board, item)) return;
         if(this.childPageItemId!==item.id){cursor=undefined;this.childPageItemId=item.id;}this.childPageCursor=cursor;
-        const query = {parentId: item.id, view: 'all' as const, limit: 50, ...(cursor ? {cursor} : {})};
+        const query = {parentId: item.id, view: 'all' as const, sort: 'number-desc' as const, limit: 50, ...(cursor ? {cursor} : {})};
         let page;try{page=await (snapshot?readTaskSection(snapshot.children):service.queryActivity?.(board.id,query)??service.query(board.id,query));}
         catch(error){if(cursor&&(error as {code?:string}).code==='CURSOR_STALE'){await this.showChildren(generation);return;}throw error;}
         if(!this.alive(generation)||this.item?.id!==item.id)return;this.childrenTotal=page.total;
