@@ -90,6 +90,8 @@ function checklistFields(ui:KanbanPresentation,record:KanbanProjectRecord):strin
 export class DecisionRecurrenceEditor {
     private request?:KanbanRequest;
     private saving=false;
+    private requestBoard?:string;
+    get pending():boolean {return this.request!==undefined;}
     constructor(private readonly service:KanbanClient,private readonly ui:KanbanPresentation,private readonly dirty:(value:boolean)=>void,
         private readonly changed:()=>Promise<void>,private readonly failure:(error:unknown,id:string,started:number)=>void,
         private readonly refreshFailure:(error:unknown,id:string,started:number)=>void=failure){}
@@ -122,12 +124,13 @@ export class DecisionRecurrenceEditor {
     }
     async rebuild(boardId:string,record:KanbanProjectRecord):Promise<void> {
         if(this.saving)return;
-        if(this.request&&this.request.command.type!=='rebuild-record-recurrence')throw Object.assign(Error('Pending write'),{code:'WRITE_OUTCOME_UNKNOWN'});
+        if(this.request&&(this.requestBoard!==boardId||this.request.command.type!=='rebuild-record-recurrence'||this.request.command.recordId!==record.id))throw Object.assign(Error('Pending write'),{code:'WRITE_OUTCOME_UNKNOWN'});
         const started=Date.now(),operationId=this.request?.operationId??randomUUID();
         this.saving=true;
         try{
             if(!this.request){
                 const board=await this.service.read(boardId);
+                this.requestBoard=boardId;
                 this.request={operationId,expectedRevision:board.revision,command:{type:'rebuild-record-recurrence',recordId:record.id,configRevision:record.recurrenceRevision!}};
             }
             await this.service.execute(boardId,this.request);
@@ -138,9 +141,11 @@ export class DecisionRecurrenceEditor {
         }finally{this.saving=false;}
         try{await this.changed();}catch(error){this.refreshFailure(error,operationId,started);}
     }
-    async control(boardId:string,record:KanbanProjectRecord,state:KanbanRecurrence['state']):Promise<void> {
-        if(!record.recurrence)return;
-        await this.write(boardId,record,{...record.recurrence,state});
+    async control(boardId:string,record:Pick<KanbanProjectRecord,'id'|'revision'|'recurrence'>,state:KanbanRecurrence['state']):Promise<void> {
+        const command=this.request?.command;
+        const recurrence=command?.type==='configure-record-recurrence'?command.recurrence:record.recurrence;
+        if(!recurrence)return;
+        await this.write(boardId,record,{...recurrence,state});
     }
     private async save(form:HTMLFormElement,record:KanbanProjectRecord,boardId:string):Promise<void> {
         try{
@@ -150,13 +155,13 @@ export class DecisionRecurrenceEditor {
         }catch(error){const alert=form.querySelector<HTMLElement>('[role=alert]');if(alert){const code=(error as {code?:string}).code??'RECURRENCE_SAVE_FAILED',text=this.ui.text('errors.'+code);alert.textContent=text.endsWith(code)?code:text;alert.hidden=false;}
             if(this.request)for(const field of form.querySelectorAll<HTMLInputElement|HTMLSelectElement|HTMLButtonElement>('input,select,[data-recurrence-close]'))field.disabled=true;}
     }
-    private async write(boardId:string,record:KanbanProjectRecord,recurrence:KanbanRecurrence|null):Promise<void> {
+    private async write(boardId:string,record:Pick<KanbanProjectRecord,'id'|'revision'>,recurrence:KanbanRecurrence|null):Promise<void> {
         if(this.saving)return;
         this.saving=true;
         const started=Date.now();let operationId=this.request?.operationId??randomUUID();
         try{
-            if(this.request){const command=this.request.command;if(command.type!=='configure-record-recurrence'||command.recordId!==record.id||JSON.stringify(command.recurrence)!==JSON.stringify(recurrence))throw Object.assign(Error('Pending write'),{code:'WRITE_OUTCOME_UNKNOWN',outcome:'unknown'});}
-            if(!this.request){const board=await this.service.read(boardId);this.request={operationId,expectedRevision:board.revision,command:{type:'configure-record-recurrence',recordId:record.id,expectedRecordRevision:record.revision,recurrence}};}
+            if(this.request){const command=this.request.command;if(this.requestBoard!==boardId||command.type!=='configure-record-recurrence'||command.recordId!==record.id||JSON.stringify(command.recurrence)!==JSON.stringify(recurrence))throw Object.assign(Error('Pending write'),{code:'WRITE_OUTCOME_UNKNOWN',outcome:'unknown'});}
+            if(!this.request){const board=await this.service.read(boardId);this.requestBoard=boardId;this.request={operationId,expectedRevision:board.revision,command:{type:'configure-record-recurrence',recordId:record.id,expectedRecordRevision:record.revision,recurrence}};}
             operationId=this.request.operationId;await this.service.execute(boardId,this.request);this.request=undefined;this.dirty(false);
             try{this.ui.log?.({operationId,stage:'ui.record.recurrence.save',result:'success',durationMs:Date.now()-started});}catch{/* Diagnostics cannot change the saved result. */}
         }catch(error){this.failure(error,operationId,started);if((error as {outcome?:string}).outcome!=='unknown')this.request=undefined;throw error;}

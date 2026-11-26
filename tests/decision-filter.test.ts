@@ -33,12 +33,12 @@ it('loads only the selected recurring round operation receipts',async()=>{
  const page=vi.fn(async(_board:string,_record:string,query?:{cursor?:string})=>query?.cursor?{items:[{id:'round-three',recordId:'shared',boardId:'b',rootItemId:'three',state:'completed',createdAt:0,updatedAt:1}],active:[]}:{items:[{id:'round-one',recordId:'shared',boardId:'b',rootItemId:'one',state:'completed',createdAt:1,updatedAt:2},{id:'round-two',recordId:'shared',boardId:'b',rootItemId:'two',state:'completed',createdAt:3,updatedAt:4}],active:[],nextCursor:'next-page'});
  const full=vi.fn(async()=>{throw Error('FULL_HISTORY_READ');});
  const itemOperations=vi.fn(async(_board:string,item:string)=>({revision:'v',operations:[],history:[{id:'merge',label:'Merge '+item,state:'succeeded',enabled:false,runId:'receipt-'+item}]}));
- Object.assign(f.service,{recordExecutionPage:page,recordExecutions:full,itemOperations});await f.view.openResource('/board/b/@decision');
- f.editor.querySelector<HTMLElement>('[data-record="shared"]')!.click();await vi.waitFor(()=>expect(f.editor.querySelectorAll('[data-recurrence-run]')).toHaveLength(2));
+ Object.assign(f.service,{recordExecutionPage:page,recordExecutions:full,itemOperations});await f.view.openResource('/board/b/@record/shared');
+ await vi.waitFor(()=>expect(f.editor.querySelectorAll('[data-recurrence-run]')).toHaveLength(2));
  const rows=[...f.editor.querySelectorAll<HTMLElement>('[data-recurrence-run]')];rows[1].querySelector<HTMLButtonElement>('[data-action=recurrence-receipts]')!.click();
  await vi.waitFor(()=>expect(rows[1].textContent).toContain('Merge two'));expect(itemOperations).toHaveBeenCalledExactlyOnceWith('b','two');expect(rows[0].textContent).not.toContain('Merge two');expect(full).not.toHaveBeenCalled();
  f.editor.querySelector<HTMLButtonElement>('[data-action=recurrence-next]')!.click();await vi.waitFor(()=>expect(f.editor.querySelector('[data-progress-item=three]')).not.toBeNull());
- expect(page).toHaveBeenLastCalledWith('b','shared',{limit:20,cursor:'next-page'});
+ expect(page).toHaveBeenLastCalledWith('b','shared',{limit:20,cursor:'next-page',includeManagementTasks:true});
  f.editor.querySelector<HTMLButtonElement>('[data-action=recurrence-previous]')!.click();await vi.waitFor(()=>expect(f.editor.querySelector('[data-progress-item=two]')).not.toBeNull());
 });
 async function applyFilter(root:HTMLElement,action:string,values:string[]=[]){
@@ -67,7 +67,7 @@ it('keeps decision attention counts across tabs and filters exactly the visibly 
 });
 it('changes the complete decision order, retains project filtering and restores the browser preference',async()=>{
  const f=await fixture();
- expect(f.editor.querySelector('th:nth-child(7)')?.getAttribute('aria-sort')).toBe('descending');
+ expect(f.editor.querySelector('th:nth-child(7)')?.getAttribute('aria-sort')).toBe('none');
  f.editor.querySelector<HTMLButtonElement>('[data-sort=created-desc]')!.click();await idle(f.editor);f.editor.querySelector<HTMLButtonElement>('[data-sort=created-asc]')!.click();await idle(f.editor);
  expect(f.editor.querySelector('[data-record]')?.getAttribute('data-record')).toBe('shared');
  await filter(f,'two');expect(f.editor.querySelector('th:nth-child(6)')?.getAttribute('aria-sort')).toBe('ascending');
@@ -102,7 +102,7 @@ it('sorts overall progress in both directions without changing attention filteri
 it('keeps sorting usable when preference storage is unavailable',async()=>{
  vi.spyOn(preferences,'getItem').mockImplementation(()=>{throw new DOMException('PRIVATE_DETAIL','SecurityError');});
  vi.spyOn(preferences,'setItem').mockImplementation(()=>{throw new DOMException('PRIVATE_DETAIL','SecurityError');});
- const f=await fixture();expect(f.editor.querySelector('th:nth-child(7)')?.getAttribute('aria-sort')).toBe('descending');
+ const f=await fixture();expect(f.editor.querySelector('th:nth-child(7)')?.getAttribute('aria-sort')).toBe('none');
  f.editor.querySelector<HTMLButtonElement>('[data-sort=created-desc]')!.click();await idle(f.editor);f.editor.querySelector<HTMLButtonElement>('[data-sort=created-asc]')!.click();await idle(f.editor);
  expect(f.editor.querySelector('[data-record]')?.getAttribute('data-record')).toBe('shared');
  expect(f.editor.textContent).not.toContain('PRIVATE_DETAIL');expect(f.editor.querySelector('[data-error]')?.textContent).toBe('');
@@ -126,7 +126,7 @@ it('combines selected projects and statuses before showing the page',async()=>{
  await filter(f,'one','two');
  expect(f.editor.querySelectorAll('[data-record]')).toHaveLength(3);
  await applyFilter(f.editor,'states',['waiting','rejected']);
- expect([...f.editor.querySelectorAll('[data-record]')].map(row=>row.getAttribute('data-record'))).toEqual(['only-two','only-one']);
+ expect([...f.editor.querySelectorAll('[data-record]')].map(row=>row.getAttribute('data-record'))).toEqual(['only-one','only-two']);
  await filter(f,'one');
  expect(f.editor.querySelectorAll('[data-record]')).toHaveLength(1);
  expect(f.editor.querySelector('[data-record=only-one]')).not.toBeNull();
@@ -333,9 +333,9 @@ it('offers retaining an unavailable discussion without cancelling an item or cha
  expect(f.editor.querySelector('[data-conversation-id=orphan] [data-decision-attention]')).not.toBeNull();
 });
 
-it('defaults to latest activity and toggles the title column while preserving project filters and the chosen preference',async()=>{
+it('defaults to priority order and toggles the title column while preserving project filters and the chosen preference',async()=>{
  const f=await fixture(),order=()=>[...f.editor.querySelectorAll('[data-record]')].map(row=>row.getAttribute('data-record'));
- expect(f.editor.querySelector('th:nth-child(7)')?.getAttribute('aria-sort')).toBe('descending');expect(order()).toEqual(['only-one','only-two','shared']);
+ expect(f.editor.querySelector('th:nth-child(7)')?.getAttribute('aria-sort')).toBe('none');expect(order()).toEqual(['only-one','only-two','shared']);
  f.editor.querySelector<HTMLButtonElement>('[data-sort=title-asc]')!.click();await idle(f.editor);
  expect(order()).toEqual(['shared','only-two','only-one']);
  f.editor.querySelector<HTMLButtonElement>('[data-sort=title-desc]')!.click();await idle(f.editor);

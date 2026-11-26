@@ -705,6 +705,40 @@ it('lists new recurring drafts in the default loop decision table without changi
     expect(view.getActiveResourceId()).toBe('/@loops');
 });
 
+it('pauses and resumes only the selected recurring decision across source boards',async()=>{
+    const {root,service,view,openSession}=await fixture();
+    const recurrence={state:'active' as const,firstAt:1000,timeZone:'UTC',cadence:{kind:'interval' as const,milliseconds:60000},maxConcurrency:1,trigger:'fixed' as const};
+    for(const id of ['one','two']){
+        const board=await service.create({id,title:id,scope:{kind:'system'},members:[{kind:'human',id:'person',responsibility:'Review',roles:['reviewer']}]});
+        await service.execute(id,{operationId:'seed-'+id,expectedRevision:board.revision,command:{type:'append-record',
+            record:{id:'loop',title:'Loop '+id,kind:'decision',content:'Plan',rationale:'Verify',itemIds:[],sources:[],recurrence}}});
+    }
+    await view.openResource('/@loops');
+    const pause='[data-decision-board=two] [data-action=loop-recurrence-pause]';
+    const resume='[data-decision-board=two] [data-action=loop-recurrence-resume]';
+    expect(root.querySelector(pause)?.getAttribute('aria-label')).toBe('one:recurrence.pauseDecision');
+    const submit=vi.spyOn(service,'execute').mockRejectedValueOnce(Object.assign(Error('private'),{code:'FORBIDDEN'}));
+    await click(root,pause);
+    expect(root.querySelector('[data-error]')?.textContent).toContain('FORBIDDEN');
+    expect(root.querySelector(pause)).not.toBeNull();
+    expect((await service.record('two','loop')).recurrence?.state).toBe('active');
+    submit.mockRejectedValueOnce(Object.assign(Error('private'),{code:'WRITE_OUTCOME_UNKNOWN',outcome:'unknown'}));
+    await click(root,pause);
+    expect(root.querySelector('[data-error]')?.textContent).toContain('WRITE_OUTCOME_UNKNOWN');
+    await click(root,pause);
+    expect(submit.mock.calls[2][1]).toEqual(submit.mock.calls[1][1]);
+    expect(root.querySelector(resume)).not.toBeNull();
+    expect((await service.record('one','loop')).recurrence?.state).toBe('active');
+    expect((await service.record('two','loop')).recurrence?.state).toBe('paused');
+    await view.openResource('/@loops');
+    await click(root,resume);
+    expect((await service.record('two','loop')).recurrence?.state).toBe('active');
+    expect(submit.mock.calls.map(([board,request])=>[board,request.command.type])).toEqual(
+        Array.from({length:4},()=>['two','configure-record-recurrence']));
+    expect(view.getActiveResourceId()).toBe('/@loops');
+    expect(openSession).not.toHaveBeenCalled();
+});
+
 it('records human task notes and settles a recurring checklist from its task pages', async () => {
     const discussion=vi.fn(async()=>{});
     const {root, view, service} = await fixture('one',undefined,undefined,discussion);

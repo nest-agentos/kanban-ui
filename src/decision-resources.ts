@@ -4,20 +4,20 @@ import {decisionRunMode,syncDecisionRunMode} from './decision-recurrence';
 import {panelHeader} from './panel-header';
 import {escapeHTML,escapeAttr} from './html';
 
-export function decisionResourcesForm(ui:KanbanPresentation,resources?:KanbanRecordResource[],failed=false,preferred?:KanbanExternalReference,modules:readonly KanbanDecisionModule[]=[],recurringOnly=false,sourceLocked=false):string {
+export function decisionResourcesForm(ui:KanbanPresentation,resources?:KanbanRecordResource[],failed=false,preferred?:KanbanExternalReference,modules:readonly KanbanDecisionModule[]=[],recurringOnly=false,sourceLocked=false,selectedModules?:readonly string[]):string {
     const choices=resources?.map(row=>`<label><input type="checkbox" name="decisionResource" data-group="${escapeAttr(row.group??'')}" value="${escapeAttr(JSON.stringify(row.reference))}">${escapeHTML(row.label)} <small>${escapeHTML(row.reference.id)}</small><small data-resource-unavailable hidden>${escapeHTML(ui.text('secondaryProjectOtherCell'))}</small></label>`).join('');
     const missing=preferred&&!resources?.some(row=>row.reference.system===preferred.system&&row.reference.id===preferred.id);
     const primaryOptions=sourceLocked?resources?.filter(row=>row.reference.system===preferred?.system&&row.reference.id===preferred.id):resources;
     const primary=resources?.length?`<label>${escapeHTML(ui.text('primaryProject'))}<select name="primaryResource" required>${missing?`<option selected data-unavailable="true" value="${escapeAttr(JSON.stringify(preferred))}">${escapeHTML(preferred.id)} · ${escapeHTML(ui.text('decisionProjectUnavailable'))}</option>`:''}${primaryOptions?.map(row=>`<option data-group="${escapeAttr(row.group??'')}" value="${escapeAttr(JSON.stringify(row.reference))}" ${preferred?.system===row.reference.system&&preferred.id===row.reference.id?'selected':''}>${escapeHTML(row.label)} · ${escapeHTML(row.reference.id)}</option>`).join('')}</select></label><fieldset><legend>${escapeHTML(ui.text('secondaryProjects'))}</legend>${choices}</fieldset>`:'';
     return `${panelHeader(ui,ui.text(recurringOnly?'newLoopDecision':'newDecision'))}<form data-form="decision-conversation"><p>${escapeHTML(ui.text(sourceLocked?'loopSourceHelp':'decisionProjectsHelp'))}</p>
         ${resources===undefined?`<p role="status">${escapeHTML(ui.text(failed?'decisionProjectsFailed':'loading'))}</p>${failed?`<button type="button" data-action="decision-resources-retry" data-recurring-only="${recurringOnly}">${escapeHTML(ui.text('retry'))}</button>`:''}`:primary||`<p>${escapeHTML(ui.text('decisionProjectsEmpty'))}</p>`}
-        ${resources?.length?decisionModuleChoices(ui,modules)+decisionRunMode(ui,undefined,recurringOnly):''}<div class="kanban__actions"><button ${resources?.length?'':'disabled'}>${escapeHTML(ui.text('createDecisionSession'))}</button></div></form>`;
+        ${resources?.length?decisionModuleChoices(ui,modules,selectedModules??(ui.defaultDecisionModuleId?[ui.defaultDecisionModuleId]:[]))+decisionRunMode(ui,undefined,recurringOnly):''}<div class="kanban__actions"><button ${resources?.length?'':'disabled'}>${escapeHTML(ui.text('createDecisionSession'))}</button></div></form>`;
 }
 
-function decisionModuleChoices(ui:KanbanPresentation,modules:readonly KanbanDecisionModule[]):string {
+function decisionModuleChoices(ui:KanbanPresentation,modules:readonly KanbanDecisionModule[],selected:readonly string[]):string {
     if(!modules.length)return '';
-    return `<fieldset><legend>${escapeHTML(ui.text('decisionModules'))}</legend>${modules.map(module=>
-        `<label><input type="checkbox" name="decisionModule" value="${escapeAttr(module.id)}">${escapeHTML(module.label)}${module.description?` <small>${escapeHTML(module.description)}</small>`:''}</label>`).join('')}</fieldset>`;
+    return `<fieldset><legend>${escapeHTML(ui.text('decisionModules'))}</legend><input type="hidden" name="decisionModuleCatalog" value="available">${modules.map(module=>
+        `<label><input type="checkbox" name="decisionModule" value="${escapeAttr(module.id)}"${selected.includes(module.id)?' checked':''}>${escapeHTML(module.label)}${module.description?` <small>${escapeHTML(module.description)}</small>`:''}</label>`).join('')}</fieldset>`;
 }
 
 export function syncDecisionResources(form:HTMLElement):void {
@@ -40,7 +40,7 @@ export function selectedDecisionResources(data:FormData):{resources:KanbanExtern
     if(!primary||values.length>15)throw Object.assign(new Error('Select decision resources'),{code:'DECISION_PROJECTS_REQUIRED'});
     const primaryResource=JSON.parse(String(primary)) as KanbanExternalReference;
     const moduleIds=data.getAll('decisionModule').map(String);
-    return {...(moduleIds.length?{moduleIds}:{}),primaryResource,resources:[primaryResource,...values.map(value=>JSON.parse(String(value)) as KanbanExternalReference)]};
+    return {...(moduleIds.length||data.has('decisionModuleCatalog')?{moduleIds}:{}),primaryResource,resources:[primaryResource,...values.map(value=>JSON.parse(String(value)) as KanbanExternalReference)]};
 }
 
 export function resourceSummary(ui:KanbanPresentation,references:KanbanExternalReference[]=[],resources?:readonly KanbanRecordResource[],includeIdentity=false):string {
