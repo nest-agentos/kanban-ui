@@ -22,6 +22,23 @@ it('shows the concrete blocker and management repair action when additional work
  expect(root.querySelector('[data-session="/native/original"]')).not.toBeNull();
 });
 
+it('offers one reply form with the latest self-handled issue selected',()=>{
+ const root=document.createElement('div');
+ root.innerHTML=recoveryView(ui,{state:'blocked',pendingIssueIds:['old','current','external'],itemId:'task',revision:'r',resourceId:'/native/original',
+  related:[],canRetry:false,canSelectCurrentVersion:false},undefined,false,false,{canReply:true,issues:[
+  {id:'old',attemptId:'original',type:'error',summary:'Earlier report',handler:'self'},
+  {id:'external',attemptId:'original',type:'clarification',handler:'parent'},
+  {id:'current',attemptId:'original',type:'error',summary:'Current report',handler:'self'},
+ ]});
+ expect(root.querySelectorAll('[data-form="task-reply"]')).toHaveLength(1);
+ const select=root.querySelector<HTMLSelectElement>('select[name="replyTo"]')!;
+ expect([...select.options].map(option=>option.value)).toEqual(['current','old']);
+ expect(select.value).toBe('current');
+ select.value='old';
+ expect(new FormData(select.form!).get('replyTo')).toBe('old');
+ expect(select.selectedOptions[0].dataset.attemptId).toBe('original');
+});
+
 it('preserves formal recovery actions for a settled failure',()=>{
  const root=document.createElement('div');root.innerHTML=recoveryView(ui,{itemId:'task',revision:'r',resourceId:'/native/original',related:[],canRetry:true,canSelectCurrentVersion:false});
  expect(root.textContent).toContain('recoveryHelp');expect(root.querySelector('[data-action=recovery-session]')).not.toBeNull();expect(root.querySelector('[data-action=recovery-retry]')).not.toBeNull();

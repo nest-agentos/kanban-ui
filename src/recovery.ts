@@ -29,7 +29,8 @@ function blockedView(ui:KanbanPresentation,value:KanbanTaskRecovery,url:((id:str
     {issues,canFix,canReply}:{issues?:readonly KanbanTaskIssue[];canFix?:boolean;canReply?:boolean}):string {
     const pending=issues?.filter(issue=>!issue.resolvedBy&&value.pendingIssueIds?.includes(issue.id))??[];
     const details=pending.map(issue=>issue.summary?.trim()).filter(Boolean);
-    const replies=canReply&&value.resourceId?pending.filter(issue=>issue.handler==='self').map(issue=>replyForm(ui,issue)).join(''):'';
+    const replyIssues=pending.filter(issue=>issue.handler==='self').reverse();
+    const replies=canReply&&value.resourceId&&replyIssues.length?replyForm(ui,replyIssues):'';
     const management=pending.some(issue=>issue.handler==='parent');
     const link=value.resourceId?sessionLink(ui,value.resourceId,ui.text('recoveryOpenSession'),url?.(value.resourceId)):'';
     const settle=value.canSettleDelivery?`<button type="button" data-action="recovery-settle-delivery">${escapeHTML(ui.text('recoverySettleDelivery'))}</button>`:'';
@@ -38,10 +39,13 @@ function blockedView(ui:KanbanPresentation,value:KanbanTaskRecovery,url:((id:str
         ${details.length?details.map(summary=>`<p>${escapeHTML(summary!)}</p>`).join(''):`<p>${escapeHTML(ui.text('blockedSessionHelp'))}</p>`}
         <div class="kanban__actions">${link}${settle}${fix}<button type="button" data-action="verification-queue">${escapeHTML(ui.text('verificationQueue'))}</button>${value.canRecheck&&!management?recheckButton(ui):''}</div>${replies}<p data-recovery-status role="status"></p></section>`;
 }
-function replyForm(ui:KanbanPresentation,issue:KanbanTaskIssue):string {
+function replyForm(ui:KanbanPresentation,issues:KanbanTaskIssue[]):string {
+    const target=issues.length===1? `<input type="hidden" name="replyTo" value="${escapeAttr(issues[0].id)}">`:
+        `<label>${escapeHTML(ui.text('recoveryReplyTarget'))}<select name="replyTo">${issues.map(issue=>
+            `<option data-attempt-id="${escapeAttr(issue.attemptId)}" value="${escapeAttr(issue.id)}">${escapeHTML(issue.summary?.trim()||issue.id)}</option>`).join('')}</select></label>`;
     return `<details><summary>${escapeHTML(ui.text('recoveryReply'))}</summary><form data-form="task-reply">
-        <input type="hidden" name="attemptId" value="${escapeAttr(issue.attemptId)}">
-        <input type="hidden" name="replyTo" value="${escapeAttr(issue.id)}">
+        <input type="hidden" name="attemptId" value="${escapeAttr(issues[0].attemptId)}">
+        ${target}
         <label>${escapeHTML(ui.text('recoveryReplyContent'))}<textarea name="content" maxlength="8000" required></textarea></label>
         <button type="submit">${escapeHTML(ui.text('recoveryReplySend'))}</button></form></details>`;
 }

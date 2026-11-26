@@ -1634,10 +1634,13 @@ export class KanbanWorkbench {
         if(kind==='task-reply'&&this.item&&this.options.service?.replyTask) {
             const content=value(data,'content').trim();
             if(!content)return;
-            if(form.dataset.replyContent!==content)form.dataset.resourceId=randomUUID();
-            form.dataset.replyContent=content;
+            const replyTo=value(data,'replyTo');
+            const attemptId=form.querySelector<HTMLOptionElement>('select[name="replyTo"] option:checked')?.dataset.attemptId??value(data,'attemptId');
+            const identity=JSON.stringify([attemptId,replyTo,content]);
+            if(form.dataset.replyContent!==identity)form.dataset.resourceId=randomUUID();
+            form.dataset.replyContent=identity;
             this.operationStage='ui.task.recovery.reply';
-            await this.options.service.replyTask(this.boardId,{itemId:this.item.id,attemptId:value(data,'attemptId'),replyTo:value(data,'replyTo'),operationId:form.dataset.resourceId,content});
+            await this.options.service.replyTask(this.boardId,{itemId:this.item.id,attemptId,replyTo,operationId:form.dataset.resourceId,content});
             this.dirty=false;this.options.committed?.();await this.refresh();return;
         }
         if (kind==='manual-task'&&this.item) {
