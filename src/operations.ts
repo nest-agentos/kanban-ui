@@ -78,6 +78,7 @@ function operationCard(ui: KanbanPresentation, view: KanbanItemOperations, opera
         ${operation.enabled&&operation.state==='waiting-confirmation'&&operation.statusText?`<p data-operation-status>${escapeHTML(operation.statusText)}</p>`:''}
         ${operation.code?`<p data-operation-failure${historical?'':' role="alert"'}>${historical?escapeHTML(ui.text('operationPreviousFailure'))+' · ':''}${escapeHTML(reason.endsWith('errors.'+operation.code)?operation.code:reason)}</p>`:''}
         ${operation.state==='failed'&&operation.summary?`<p class="kanban__operation-diagnostic" data-operation-diagnostic>${escapeHTML(operation.summary)}</p>`:''}
+        ${operation.state==='failed'&&!operation.enabled&&operation.reason?`<p>${escapeHTML(operation.reason)}</p>`:''}
         ${operation.inspectWorkResources?`<div class="kanban__actions"><button type="button" data-action="inspect-work-resources" data-reveal-resources>${escapeHTML(ui.text('inspectWorkResources'))}</button></div>`:''}
         ${operation.progress?`<span class="kanban__operation-progress kanban__operation-announcement" role="status" aria-live="polite" data-operation-progress="${escapeAttr(operation.progress.stage)}" title="${escapeAttr(tooltip)}">${escapeHTML(operation.progress.label)}</span>`:''}
         ${operation.recovery?operationRecovery(ui,view,operation):''}${configuration(ui,view,operation)}${skipForm(ui,view,operation)}${cancelForm(ui,view,operation)}</li>`;
@@ -88,7 +89,7 @@ function operationIndicator(ui:KanbanPresentation,operation:KanbanItemOperation,
 }
 function operationLaunch(ui:KanbanPresentation,view:KanbanItemOperations,operation:KanbanItemOperation,tooltip:string):string {
     const label=operation.runLabel??operation.label;
-    const textButton=operation.inspectWorkResources||operation.enabled&&(operation.state==='waiting-confirmation'||!!operation.confirmation);
+    const textButton=operation.inspectWorkResources||operation.enabled&&(operation.state==='waiting-confirmation'||operation.state==='failed'||!!operation.confirmation);
     const action=textButton?escapeHTML(label):ui.icons.run??ui.icons.more;
     const heading=textButton&&!operation.inspectWorkResources?'':`<strong tabindex="0" role="button" data-context-help="${escapeAttr(tooltip)}" title="${escapeAttr(tooltip)}">${escapeHTML(operation.label)}</strong>`;
     return `<form class="kanban__operation-form" data-form="item-operation" data-operation="${escapeAttr(operation.runAction??operation.id)}" data-revision="${escapeAttr(view.revision)}"${view.pluginId?` data-plugin-id="${escapeAttr(view.pluginId)}"`:''}>

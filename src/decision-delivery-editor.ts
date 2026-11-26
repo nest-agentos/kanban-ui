@@ -11,7 +11,7 @@ export class DecisionDeliveryEditor {
         const value=binding??await this.service.recordDelivery?.(boardId,itemId);
         if(!value)throw Object.assign(Error('Decision delivery unavailable'),{code:'DECISION_DELIVERY_UNAVAILABLE'});
         if(!element.isConnected)return;
-        const choices=['release','quick','full','build','source'].map(mode=>`<option value="${mode}"${value.mode===mode?' selected':''}>${escapeHTML(this.ui.text('verificationMode.'+mode))}</option>`).join('');
+        const choices=['build-cleanup','release','quick','full','build','source'].map(mode=>`<option value="${mode}"${value.mode===mode?' selected':''}>${escapeHTML(this.ui.text('verificationMode.'+mode))}</option>`).join('');
         element.innerHTML=`<form data-delivery-options-form data-editable="${value.editable}"><label title="${escapeAttr(this.ui.text('deliveryOptionsEffect'))}">${escapeHTML(this.ui.text('verificationMode'))}<select name="verificationMode"${value.editable?'':' disabled'}>${choices}</select></label><div class="kanban__actions"><button type="submit"${value.editable?'':' disabled'}>${escapeHTML(this.ui.text('save'))}</button><button type="button" data-delivery-close>${escapeHTML(this.ui.text('cancel'))}</button></div><p role="alert" hidden></p></form>`;
         const form=element.querySelector('form')!;form.onchange=()=>this.dirty(true);
         form.querySelector<HTMLButtonElement>('[data-delivery-close]')!.onclick=()=>{element.replaceChildren();this.request=undefined;this.dirty(false);};

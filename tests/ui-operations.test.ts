@@ -361,9 +361,11 @@ it('offers stopping dependencies and not-required completion as separate explici
 });
 
 it('shows the concrete failed operation diagnosis beside its original Session link',async()=>{
- const f=await fixture();f.setState({revision:'failed',operations:[{id:'build',label:'Build',state:'failed',enabled:true,code:'OPERATION_RESULT_AGENT_BLOCKED',summary:'BUILD_TARGET_COMPONENT_MISMATCH: expected node, received web <unsafe>',sessionId:'/original'}]});
+ const f=await fixture();f.setState({revision:'failed',operations:[{id:'build',label:'Build',runLabel:'Retry build',state:'failed',enabled:true,code:'OPERATION_RESULT_AGENT_BLOCKED',summary:'BUILD_TARGET_COMPONENT_MISMATCH: expected node, received web <unsafe>',sessionId:'/original'}]});
  f.editor.querySelector<HTMLButtonElement>('[data-action=refresh-item-operations]')!.click();
  await vi.waitFor(()=>expect(f.editor.querySelector('.kanban__operation-diagnostic')?.textContent).toContain('BUILD_TARGET_COMPONENT_MISMATCH'));
  expect(f.editor.querySelector('.kanban__operation-diagnostic unsafe')).toBeNull();
  expect(f.editor.querySelector('[data-operation-id=build] [data-operation-session]')).not.toBeNull();
+ const retry=f.editor.querySelector<HTMLButtonElement>('[data-operation-id=build] button[type=submit]');
+ expect(retry?.textContent).toBe('Retry build');expect(retry?.disabled).toBe(false);
 });
