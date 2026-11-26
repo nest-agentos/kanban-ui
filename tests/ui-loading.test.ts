@@ -107,7 +107,7 @@ it('shows and unlocks the primary task while supplementary reads remain pending'
     const view = await f.mount();
     expect(f.editor.querySelector('[data-panel]')?.textContent).toContain('Primary task');
     expect(f.editor.hasAttribute('aria-busy')).toBe(false); expect(f.editor.inert).not.toBe(true);
-    expect(vi.mocked(f.service.queryActivity!).mock.calls.every(([, query]) => query?.parentId === 'one' && query?.sort === 'number-desc')).toBe(true);
+    expect(vi.mocked(f.service.queryActivity!).mock.calls.every(([, query]) => query?.parentId === 'one' && query?.sort === 'unfinished-number-asc')).toBe(true);
     await view.openResource('/'); expect(view.getActiveResourceId()).toBe('/');
 });
 it('opens the catalog without a principal read and loads it when creating a board', async () => {
