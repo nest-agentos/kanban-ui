@@ -14,7 +14,7 @@ it('shows the reason and original-session link for a live blocker',()=>{
 it('shows the concrete blocker and management repair action when additional work is needed',()=>{
  const root=document.createElement('div');
  root.innerHTML=recoveryView(ui,{state:'blocked',pendingIssueIds:['missing-delivery'],itemId:'task',revision:'r',resourceId:'/native/original',
-  related:[],canRetry:false,canRecheck:true,canSelectCurrentVersion:false},undefined,false,false,
+  related:[],canRetry:false,canSelectCurrentVersion:false},undefined,false,false,
   {issues:[{id:'missing-delivery',attemptId:'original',type:'error',summary:'No implementation or acceptance evidence',handler:'parent'}],canFix:true});
  expect(root.textContent).toContain('No implementation or acceptance evidence');
  expect(root.querySelector('[data-action=task-fix]')).not.toBeNull();
@@ -70,12 +70,13 @@ it('keeps one primary handoff action and folds usage and navigation into details
     expect([...root.querySelectorAll('button[data-report-primary]')].map(button=>button.dataset.action)).toEqual(['report-check-receipt']);
 });
 
-it('offers delivery settlement before management repair while the original claim is still held',()=>{
+it('offers the permitted environment recheck alongside settlement for a management blocker',()=>{
  const root=document.createElement('div');
  root.innerHTML=recoveryView(ui,{state:'blocked',pendingIssueIds:['missing-delivery'],itemId:'task',revision:'r',resourceId:'/native/original',
-  related:[],canRetry:false,canSettleDelivery:true,canSelectCurrentVersion:false},undefined,false,false,
+  related:[],canRetry:false,canRecheck:true,canSettleDelivery:true,canSelectCurrentVersion:false},undefined,false,false,
   {issues:[{id:'missing-delivery',attemptId:'original',type:'error',summary:'Delivery evidence missing',handler:'parent'}],canFix:true});
  expect(root.querySelector('[data-action=recovery-settle-delivery]')).not.toBeNull();
+ expect(root.querySelector('[data-action=recovery-recheck]')?.textContent).toBe('recoveryRecheck');
  expect(root.querySelector('[data-session="/native/original"]')).not.toBeNull();
  expect(root.querySelector('[data-action=task-fix]')).toBeNull();
 });

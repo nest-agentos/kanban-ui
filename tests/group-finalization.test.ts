@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import {afterEach,expect,it,vi} from 'vitest';
 import {KanbanWorkbench} from '../src';
+import {finalizationStatus} from '../src/group-finalization';
 const closes:Array<()=>Promise<void>>=[];
 afterEach(async()=>{for(const close of closes.splice(0))await close();document.body.replaceChildren();});
 async function fixture(){
@@ -28,6 +29,14 @@ it('shows blocked workspace finalization independently of a completed task witho
  expect(f.editor.querySelector('[data-operation=accept]')).toBeNull();expect(result.querySelector('[data-item=child]')).toBeNull();
  expect(result.querySelector('details')).toBeNull();
  expect(finalization.querySelector('[data-action=open-task-communication]')).not.toBeNull();
+});
+it('shows a repository delivery waiting for its target in the group finalization summary',()=>{
+ const ui={text:(key:string)=>key} as Parameters<typeof finalizationStatus>[0];
+ const view={revision:'v',operations:[],scopes:[{id:'repo',label:'Repository',contributors:[],view:{revision:'v',operations:[],
+  automatic:{state:'running' as const,stage:'analyze',waitingForTarget:true}}}]};
+ expect(finalizationStatus(ui,view,[])).toContain('data-finalization-state="waiting-target">automaticWaitingTarget');
+ view.scopes[0].view.automatic.waitingForTarget=false;
+ expect(finalizationStatus(ui,view,[])).toContain('data-finalization-state="pending"');
 });
 it('routes another owners worktree to its actual task and rechecks conditions without creating or cleaning a resource',async()=>{
  const f=await fixture();f.editor.querySelector<HTMLButtonElement>('[data-work-resource=child-tree] [data-action=open-decision-task]')!.click();

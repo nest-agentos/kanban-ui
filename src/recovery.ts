@@ -37,7 +37,7 @@ function blockedView(ui:KanbanPresentation,value:KanbanTaskRecovery,url:((id:str
     const fix=!settle&&management&&canFix?`<button type="button" data-action="task-fix">${escapeHTML(ui.text('recoveryCreateFix'))}</button>`:'';
     return `<section class="kanban__detail-section" data-session-blocked><h4>${escapeHTML(ui.text('blockedSessionTitle'))}</h4>
         ${details.length?details.map(summary=>`<p>${escapeHTML(summary!)}</p>`).join(''):`<p>${escapeHTML(ui.text('blockedSessionHelp'))}</p>`}
-        <div class="kanban__actions">${link}${settle}${fix}<button type="button" data-action="verification-queue">${escapeHTML(ui.text('verificationQueue'))}</button>${value.canRecheck&&!management?recheckButton(ui):''}</div>${replies}<p data-recovery-status role="status"></p></section>`;
+        <div class="kanban__actions">${link}${value.canRecheck?recheckButton(ui):''}${settle}${fix}<button type="button" data-action="verification-queue">${escapeHTML(ui.text('verificationQueue'))}</button></div>${replies}<p data-recovery-status role="status"></p></section>`;
 }
 function replyForm(ui:KanbanPresentation,issues:KanbanTaskIssue[]):string {
     const target=issues.length===1? `<input type="hidden" name="replyTo" value="${escapeAttr(issues[0].id)}">`:
