@@ -15,7 +15,7 @@ export function measureDetailText(panel:HTMLElement):void {
 }
 export function commentsView(ui:KanbanPresentation,events:KanbanEvent[]):string {
     const comments=events.filter(event=>event.kind==='message'&&typeof event.data.message==='string').sort((left,right)=>right.at-left.at||right.sequence-left.sequence);
-    return comments.map(event=>`<article class="kanban__comment"><header><strong>${escapeHTML(event.actor.id??event.actor.agentId??'')}</strong><time datetime="${new Date(event.at).toISOString()}">${escapeHTML(formatDateTime(new Date(event.at)))}</time></header><p>${escapeHTML(event.data.message)}</p></article>`).join('')||`<p>${escapeHTML(ui.text('noComments'))}</p>`;
+    return comments.map(event=>`<article class="kanban__comment"><header><strong>${escapeHTML(event.actor.id??event.actor.agentId??'')}</strong><time datetime="${new Date(event.at).toISOString()}">${escapeHTML(formatDateTime(new Date(event.at)))}</time></header><p>${escapeHTML(event.data.message||(event.data.requirementChange?ui.text('requirementChangeConfirmed'):''))}</p>${requirementChangeLink(ui,event)}</article>`).join('')||`<p>${escapeHTML(ui.text('noComments'))}</p>`;
 }
 
 export async function renderDetailMarkdown(panel:HTMLElement,signal:AbortSignal):Promise<void> {
@@ -37,4 +37,11 @@ export async function renderDetailMarkdown(panel:HTMLElement,signal:AbortSignal)
     } finally {
         for(const element of elements)delete element.dataset.markdownLoading;
     }
+}
+
+function requirementChangeLink(ui:KanbanPresentation,event:KanbanEvent):string {
+    const {recordId,requirementChange}=event.data;
+    if(!recordId||!requirementChange)return '';
+    const {revision}=requirementChange;
+    return `<button type="button" data-record="${escapeAttr(recordId)}">${escapeHTML(ui.text('requirementChangeDecision',{revision}))}</button>`;
 }

@@ -7,9 +7,9 @@ import {randomUUID} from './random';
 function inputTime(value:number):string {
     const date=new Date(value);return new Date(value-date.getTimezoneOffset()*60000).toISOString().slice(0,16);
 }
-export function decisionRunMode(ui:KanbanPresentation,config?:KanbanRecurrence,recurringOnly=false):string {
+export function decisionRunMode(ui:KanbanPresentation,config?:KanbanRecurrence,recurringOnly=false,manualStart?:boolean):string {
     const label=(key:string)=>escapeHTML(ui.text('recurrence.'+key));
-    return `<label>${label('mode')} <select name="decisionRunMode">${recurringOnly?'':`<option value="once">${label('once')}</option>`}<option value="recurring"${config||recurringOnly?' selected':''}>${label('recurring')}</option></select></label>${recurrenceFields(ui,config)}${config?`<p data-recurrence-once-help hidden>${label('onceHelp')}</p>`:''}`;
+    return `<label>${label('mode')} <select name="decisionRunMode">${recurringOnly?'':`<option value="once">${label('once')}</option>${manualStart===undefined?'':`<option value="manual"${manualStart?' selected':''}>${label('manual')}</option>`}`}<option value="recurring"${config||recurringOnly?' selected':''}>${label('recurring')}</option></select></label>${recurrenceFields(ui,config)}${config?`<p data-recurrence-once-help hidden>${label('onceHelp')}</p>`:''}`;
 }
 
 function recurrenceFields(ui:KanbanPresentation,config?:KanbanRecurrence):string {
@@ -65,7 +65,7 @@ export function readDecisionRecurrence(data:FormData,state:KanbanRecurrence['sta
 export function recurrenceView(ui:KanbanPresentation,record:KanbanProjectRecord):string {
     const value=record.recurrence,editable=record.status==='confirmed'&&record.archivedAt===undefined&&record.deletedAt===undefined;
     const next=value?.state==='active'?(record.recurrenceNextAt===undefined?ui.text('recurrence.nextUnavailable'):new Date(record.recurrenceNextAt).toLocaleString()):'';
-    const state=value?ui.text('recurrence.recurring')+' · '+ui.text('recurrence.state.'+value.state):ui.text('recurrence.once');
+    const state=value?ui.text('recurrence.recurring')+' · '+ui.text('recurrence.state.'+value.state):ui.text(record.manualStart?'recurrence.manual':'recurrence.once');
     const actions=editable?`<button type="button" data-action="recurrence-edit">${escapeHTML(ui.text('recurrence.editMode'))}</button>${value?`<button type="button" data-action="recurrence-${value.state==='active'?'pause':'resume'}">${escapeHTML(ui.text('recurrence.'+(value.state==='active'?'pause':'resume')))}</button>${value.state!=='stopped'?`<button type="button" data-action="recurrence-stop">${escapeHTML(ui.text('recurrence.stop'))}</button>`:''}`:''}`:'';
     const code=record.recurrenceAdmissionCode;
     const notice=code?ui.text('errors.'+code):'';

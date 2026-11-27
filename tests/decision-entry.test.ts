@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
-import {expect,it} from 'vitest';
+import {expect,it,vi} from 'vitest';
+import {decisionResourcesForm,selectedDecisionResources,taskHarnessRecoveryForm} from '../src/decision-resources';
+import {bindDecisionHarnessModels,selectedDecisionHarnessModels} from '../src/decision-harness-models';
 import {recordDetail} from '../src/context-view';
 import {managementTasks} from '../src/decision-entry';
 const ui={text:(key:string)=>key,icons:{}},board={id:'source',items:[]} as any;
@@ -49,4 +51,47 @@ it('shows prerequisite names and a waiting state without an uncreated management
  expect(root.querySelector('[data-action=open-decision-task]')).toBeNull();expect(root.querySelector('[data-item=not-created]')).toBeNull();
  expect(root.querySelector('[role=status]')?.textContent).toBe('errors.DECISION_DEPENDENCY_WAITING');expect(root.querySelector('a[href*="server"]')?.textContent).toBe('WebDAV Server');
  expect(root.querySelector('[data-decision-failures]')).toBeNull();
+});
+
+it('submits three independent Harness choices and omits roles that use board defaults',()=>{
+    const root=document.createElement('div');
+    const fields=['decision','coordination','execution'].map(name=>({name:'harness-'+name,label:name,choices:[
+        {value:'',label:'Use default',disabled:false},{value:'adapter-a',label:'Adapter A',disabled:false},{value:'adapter-b',label:'Adapter B',disabled:false},
+    ]}));
+    root.innerHTML=decisionResourcesForm(ui as never,[{reference:{system:'projects',id:'project'},label:'Project'}],false,undefined,[],false,false,undefined,{fields});
+    const form=root.querySelector('form')!;
+    expect(selectedDecisionResources(new FormData(form)).harnesses).toBeUndefined();
+    form.querySelector<HTMLSelectElement>('[name=harness-decision]')!.value='adapter-a';
+    form.querySelector<HTMLSelectElement>('[name=harness-execution]')!.value='adapter-b';
+    expect(selectedDecisionResources(new FormData(form)).harnesses).toEqual({decision:'adapter-a',execution:'adapter-b'});
+    root.innerHTML=taskHarnessRecoveryForm(ui as never,{itemId:'task',revision:'revision',canRetry:false,canSelectCurrentVersion:false,related:[],
+        code:'KANBAN_HARNESS_UNAVAILABLE',harnessReselection:{role:'execution',profileId:'removed'}},{fields});
+    const recovery=root.querySelector('form')!;
+    expect(root.querySelector('[role=alert]')?.textContent).toBe('KANBAN_HARNESS_UNAVAILABLE');
+    expect(recovery.querySelector<HTMLOptionElement>('[name=harness-execution] option:checked')?.disabled).toBe(true);
+    expect(recovery.querySelector('[name=harness-coordination]')).toBeNull();
+});
+
+
+it('loads one model catalog for a Harness shared by stages and keeps independent model choices',async()=>{
+    const root=document.createElement('div');document.body.append(root);
+    try{
+        const fields=['decision','coordination','execution'].map(role=>({name:'harness-'+role,label:role,choices:[
+            {value:'',label:'Use default',disabled:false},{value:'profile',label:'Profile',disabled:false},
+        ]}));
+        root.innerHTML=decisionResourcesForm(ui as never,[{reference:{system:'projects',id:'project'},label:'Project'}],false,undefined,[],false,false,undefined,{fields});
+        const form=root.querySelector('form')!,lookup=vi.fn(async()=>[{id:'model',label:'Model',reasoningEfforts:[{id:'high',label:'High'}]}]);
+        bindDecisionHarnessModels(form,ui as never,lookup);
+        expect(lookup).not.toHaveBeenCalled();
+        for(const role of ['decision','execution']){
+            const select=form.querySelector<HTMLSelectElement>('[name=harness-'+role+']')!;
+            select.value='profile';select.dispatchEvent(new Event('change',{bubbles:true}));
+        }
+        await vi.waitFor(()=>expect(form.querySelector('[name=harness-model-execution]')).not.toBeNull());
+        expect(lookup).toHaveBeenCalledExactlyOnceWith('project','profile');
+        const model=form.querySelector<HTMLSelectElement>('[name=harness-model-execution]')!;
+        model.value='model';model.dispatchEvent(new Event('change',{bubbles:true}));
+        form.querySelector<HTMLSelectElement>('[name=harness-effort-execution]')!.value='high';
+        expect(selectedDecisionHarnessModels(new FormData(form))).toEqual({execution:{modelId:'model',reasoningEffort:'high'}});
+    }finally{root.remove();}
 });

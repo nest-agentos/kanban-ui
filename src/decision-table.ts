@@ -72,6 +72,7 @@ function conversationCell(ui:KanbanPresentation,row:DecisionTableRow,progress:Ka
 }
 function rowActions(ui:KanbanPresentation,row:DecisionTableRow,progress:KanbanRecordProgress,url?:(id:string)=>string,boardId?:string,multipleBoards=false):string {
     if(row.kind==='conversation'&&row.value.unavailable?.cleanupAllowed&&!multipleBoards)return `<button type="button" data-action="cleanup-conversation-reference" data-conversation-id="${escapeAttr(row.value.id)}" data-conversation-fingerprint="${conversationAttentionFingerprint(row.value)}">${escapeHTML(ui.text('cleanupConversationReference'))}</button>`;
+    if(row.kind==='conversation'&&row.value.harnessSelectionEditable)return `<button type="button" data-action="reselect-decision-harness" data-conversation-id="${escapeAttr(row.value.id)}">${escapeHTML(ui.text('reselectDecisionHarness'))}</button>`;
     const record=row.kind==='record'?row.value:undefined,sessions=row.kind==='record'?row.conversations??(row.conversation?[row.conversation]:[]):[];
     const discussion=record?.discussionSessionId??sessions.find(session=>session.purpose!=='coordination')?.resourceId??(row.kind==='conversation'?row.value.resourceId:undefined);
     const source=row.kind==='conversation'?row.value.sourceResourceId:sessions.find(session=>session.sourceResourceId)?.sourceResourceId;

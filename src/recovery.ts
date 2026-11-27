@@ -5,6 +5,8 @@ import {decisionFailure} from './decision-conversations';
 import {formatDateTime} from '@nestos/ui-common';
 import {sessionLink} from './session-links';
 export function recoveryView(ui:KanbanPresentation,value:KanbanTaskRecovery,url?:(id:string)=>string,canInspect=false,canOpenRecovery=false,blockers:{issues?:readonly KanbanTaskIssue[];canFix?:boolean;canReply?:boolean}={}):string {
+    if(value.harnessReselection)return `<div class="kanban__actions"><p role="alert">${escapeHTML(decisionFailure(ui,value.code??'KANBAN_HARNESS_UNAVAILABLE'))}</p>
+        <button type="button" data-action="reselect-task-harness">${escapeHTML(ui.text('reselectDecisionHarness'))}</button></div>`;
     if(value.reportReceipt)return reportReceiptView(ui,value.reportReceipt);
     if(value.reportHandoff)return reportHandoffView(ui,value,value.reportHandoff,url,canInspect);
     if(value.code==='WORKSPACE_RESULT_MISSING'&&value.state!=='blocked'){

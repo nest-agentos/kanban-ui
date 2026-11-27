@@ -3,6 +3,7 @@ import {kanbanVerificationOptions} from '@nestos/kanban/contracts';
 import {expect,it} from 'vitest';
 import {logForm,recordDetail} from '../src/context-view';
 import {formCommand} from '../src/commands';
+import {decisionActions} from '../src/decision-actions';
 import {executionSessionView} from '../src/session-view';
 import {decisionResourcesForm,syncDecisionResources,selectedDecisionResources,resourceSummary} from '../src/decision-resources';
 const ui={text:(key:string)=>key,icons:{refreshView:'',more:'',close:''}};
@@ -97,4 +98,14 @@ it('preselects an available host default and preserves an explicit empty or alte
  render(modules,selection());expect(selection()).toEqual([]);
  root.querySelector<HTMLInputElement>('[value=alternative]')!.click();
  render(modules,selection());expect(selection()).toEqual(['alternative']);
+});
+
+it('offers a manual-start choice and keeps the explicit Start action after confirmation',()=>{
+ const root=document.createElement('div');
+ root.innerHTML=decisionResourcesForm(ui,[{reference:{system:'projects',id:'one'},label:'One'}]);
+ const select=root.querySelector<HTMLSelectElement>('[name=decisionRunMode]')!;
+ expect(select.value).toBe('once');select.value='manual';syncDecisionResources(root);
+ expect(root.querySelector<HTMLFieldSetElement>('[data-recurrence-fields]')?.disabled).toBe(true);
+ root.innerHTML=decisionActions(ui,{id:'record',kind:'decision',status:'confirmed',manualStart:true} as never,[],true);
+ expect(root.querySelector('[data-action=run-record]')).not.toBeNull();
 });
