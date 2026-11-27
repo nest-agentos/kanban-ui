@@ -14,6 +14,10 @@ export function recoveryView(ui:KanbanPresentation,value:KanbanTaskRecovery,url?
         return `<section class="kanban__actions" data-result-recovery>${link||`<p role="status">${escapeHTML(ui.text('sessionLinkUnavailable'))}</p>`}${assist}</section>`;
     }
     if(value.state==='blocked')return blockedView(ui,value,url,blockers);
+    if(value.code==='WORK_EXECUTION_UNSETTLED'){
+        const session=value.resourceId?sessionLink(ui,value.resourceId,ui.text('recoveryOpenSession'),url?.(value.resourceId)):'';
+        return session?`<div class="kanban__actions">${session}</div>`:'';
+    }
     return `<section class="kanban__detail-section"><h4>${escapeHTML(ui.text('recoveryTitle'))}</h4>
         <p>${escapeHTML(ui.text(value.expectedVersion&&value.actualVersion!==value.expectedVersion?'recoveryVersionMismatch':'recoveryHelp'))}</p>
         ${value.expectedVersion?`<dl><dt>${escapeHTML(ui.text('recoveryExpectedVersion'))}</dt><dd>${escapeHTML(value.expectedVersion)}</dd><dt>${escapeHTML(ui.text('recoveryActualVersion'))}</dt><dd>${escapeHTML(value.actualVersion??ui.text('activityUnknown'))}</dd></dl>`:''}

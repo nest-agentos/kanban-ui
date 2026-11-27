@@ -131,6 +131,19 @@ it('combines selected projects and statuses before showing the page',async()=>{
  expect(f.editor.querySelectorAll('[data-record]')).toHaveLength(1);
  expect(f.editor.querySelector('[data-record=only-one]')).not.toBeNull();
 });
+it('checks all project and status options by default and applies the ended status group',async()=>{
+ const f=await fixture();
+ const filters=f.editor.querySelector('.kanban__decision-filters')!;
+ const boxes=[...filters.querySelectorAll<HTMLInputElement>('input[type=checkbox]:not([value=include-archived])')];
+ expect(boxes.length).toBeGreaterThan(2);expect(boxes.every(input=>input.checked)).toBe(true);
+ await f.service.execute('b',{operationId:'reject-ended',expectedRevision:(await f.service.read('b')).revision,
+  command:{type:'review-record',recordId:'only-two',accept:false}});
+ const ended=filters.querySelector<HTMLButtonElement>('[data-status-group=ended]')!;
+ ended.click();await idle(f.editor);
+ expect([...f.editor.querySelectorAll('[data-record]')].map(row=>row.getAttribute('data-record'))).toEqual(['only-two']);
+ const selected=[...f.editor.querySelectorAll<HTMLInputElement>('.kanban__decision-filters [data-status-group=ended] ~ [role=group] input:checked')];
+ expect(selected.map(input=>input.value)).toEqual(['completed','failed','cancelled','rejected','superseded']);
+});
 it('submits title search with the selected projects and clears it from the same search form',async()=>{
  const f=await fixture();await filter(f,'one');
  const search=async (value:string)=>{

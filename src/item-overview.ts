@@ -10,7 +10,8 @@ import {resourceSummary} from './decision-resources';
 export function itemOverview(ui:KanbanPresentation,item:KanbanItem,task:KanbanTaskProjection,items:Array<{id:string;title:string}>,resources?:readonly import('@nestos/kanban/contracts').KanbanRecordResource[]):string {
     const pending=task.phase==='unknown'&&item.control?`<p>${escapeHTML(ui.text('pendingControl'))} · ${escapeHTML(ui.text('taskAction.'+item.control.action))}</p>`:'';
     const decision=item.externalRefs?.some(ref=>ref.system==='nestos-decision-run')?`<button type="button" data-action="view-item-decision">${escapeHTML(ui.text('viewDecision'))}</button>`:'';
-    return `<section class="kanban__item-overview" aria-label="${escapeHTML(ui.text('taskState'))}"><div class="kanban__item-meta">${resourceSummary(ui,item.externalRefs,resources)}${decision}</div><div data-item-diagnostic>${itemOverviewStatus(ui,item,task,items)}</div>${pending}
+    const delivery=kanbanTaskType(item)==='coordination'?'<div data-active-delivery-session></div>':'';
+    return `<section class="kanban__item-overview" aria-label="${escapeHTML(ui.text('taskState'))}"><div class="kanban__item-meta">${resourceSummary(ui,item.externalRefs,resources)}${decision}</div><div data-item-diagnostic>${itemOverviewStatus(ui,item,task,items)}</div>${delivery}${pending}
 </section>`;
 }
 
@@ -22,6 +23,10 @@ export function itemHeaderMeta(ui:KanbanPresentation,item:KanbanItem):string {
 }
 
 export function itemOverviewStatus(ui:KanbanPresentation,item:KanbanItem,task:KanbanTaskProjection,items:Array<{id:string;title:string}>):string {
-    if(kanbanTaskType(item)!=='coordination')return taskDiagnostic(ui,task,items);
+    if(kanbanTaskType(item)!=='coordination'){
+        const diagnostic=taskDiagnostic(ui,task,items);
+        if(task.phase!=='unknown'||task.reason!=='WORK_EXECUTION_UNSETTLED')return diagnostic;
+        return `${diagnostic}<button type="button" data-action="refresh">${escapeHTML(ui.text('refreshExecutionStatus'))}</button>`;
+    }
     return `<div class="kanban__overall-state" data-management-status><strong>${escapeHTML(ui.text('managementOverallStatus'))}</strong>${taskStatus(ui,task,items)}</div>`;
 }

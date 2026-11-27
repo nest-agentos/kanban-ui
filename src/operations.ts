@@ -11,6 +11,13 @@ export function operationEntries(view:KanbanItemOperations|undefined):KanbanItem
     if(view?.plugins)return view.plugins.flatMap(plugin=>operationEntries(plugin.view));
     return view?.scopes?view.scopes.flatMap(scope=>operationEntries(scope.view)):view?.operations??[];
 }
+export function activeDeliverySessions(ui:KanbanPresentation,view:KanbanItemOperations,sessionUrl?: (id:string)=>string):string {
+    return operationEntries(view).flatMap(operation=>{
+        const id=operation.sessionId,url=id&&sessionUrl?.(id);
+        if(!id||!url||!['running','unknown','cancelling'].includes(operation.state))return [];
+        return sessionLink(ui,id,ui.text('activeDeliverySession',{operation:operation.label}),url);
+    }).join(' ');
+}
 export function itemOperationsView(ui: KanbanPresentation, view: KanbanItemOperations, sessionUrl?: (id: string) => string, focusCurrent=false, scopeChild=false): string {
     if(view.plugins)return view.plugins.map(plugin=>`<section data-operation-plugin="${escapeAttr(plugin.id)}"><h4>${escapeHTML(plugin.label)}</h4>${itemOperationsView(ui,plugin.view,sessionUrl,focusCurrent)}</section>`).join('');
     const owner=view.owner?`<p><a data-action="open-decision-task" data-progress-board="${escapeAttr(view.owner.boardId)}" data-progress-item="${escapeAttr(view.owner.itemId)}" href="${escapeAttr(ui.referenceUrl?.(`/board/${encodeURIComponent(view.owner.boardId)}/${encodeURIComponent(view.owner.itemId)}`)??'#')}">${escapeHTML(ui.text('viewCoordinationTask'))}</a></p>`:'';

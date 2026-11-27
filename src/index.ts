@@ -1,4 +1,4 @@
-import {syncFilterSelection} from './decision-filters';
+import {selectDecisionStatusGroup,syncFilterSelection} from './decision-filters';
 import {LOOP_BOARD_PATH, LOOP_CATALOG_PAGE_SIZE, loopCatalogView, loopRecurrenceAction, readLoopCatalog, type LoopCatalogRow} from './loop-catalog';
 import {loopBoardView, loopTask, loopTaskDetail, type LoopDecision} from './loop-board';
 import type {KanbanDecisionFilters,DecisionFilterState,KanbanExternalReference} from '@nestos/kanban/contracts';
@@ -39,7 +39,7 @@ import {escapeHTML, escapeAttr} from './html';
 import {childrenView,childrenProgressView,childrenApprovalsView, childType} from './children';
 import {sessionLink,linkPair} from './session-links';
 import {failureDetails} from './diagnostics';
-import {itemOperationsView,scopeOperationView,operationEntries} from './operations';
+import {activeDeliverySessions,itemOperationsView,scopeOperationView,operationEntries} from './operations';
 import type {KanbanItemOperations,KanbanTaskRead,KanbanTaskSnapshot} from '@nestos/kanban/contracts';
 import {workResourcesView} from './work-resources';
 import {finalizationStatus} from './group-finalization';
@@ -854,10 +854,15 @@ export class KanbanWorkbench {
         const service = this.options.service, item = this.item;
         if (!service?.itemOperations || !item || !this.panel().querySelector('[data-item-operations], [data-group-finalization]')) return;
         await this.supplement('ui.item.operations', generation, () => snapshot?readTaskSection(snapshot.operations):service.itemOperations!(this.boardId, item.id), view => {
-            this.operations = view;
-            this.setSection('[data-item-operations]', this.panel().querySelector('[data-group-finalization]')&&!view.scopes&&!view.plugins?'':itemOperationsView(this.presentation, view, this.options.sessionUrl, !!this.panel().querySelector('[data-review-operations]')));
+            this.renderOperations(view);
             this.setSection('[data-finalization-status]',finalizationStatus(this.presentation,view,this.workResourceSnapshot?.rows));
         }, this.panel().querySelector('[data-group-finalization]')?'[data-finalization-status]':'[data-item-operations]');
+    }
+    private renderOperations(view:KanbanItemOperations):void {
+        this.operations=view;
+        const panel=this.panel(),url=this.options.sessionUrl;
+        this.setSection('[data-active-delivery-session]',activeDeliverySessions(this.presentation,view,url));
+        this.setSection('[data-item-operations]',panel.querySelector('[data-group-finalization]')&&!view.scopes&&!view.plugins?'':itemOperationsView(this.presentation,view,url,!!panel.querySelector('[data-review-operations]')));
     }
     private async submitOperation(form: HTMLFormElement, data: FormData, binding: boolean, skip=false, cancel=false, reconcile=false): Promise<void> {
         const service = this.options.service!, action = form.dataset.operation!, itemId = this.item!.id;
@@ -885,8 +890,7 @@ export class KanbanWorkbench {
             throw error;
         }
         finally{feedback.finish();}
-        this.dirty = false; this.operations = view; this.options.committed?.();
-        this.setSection('[data-item-operations]', this.panel().querySelector('[data-group-finalization]')&&!view.scopes&&!view.plugins?'':itemOperationsView(this.presentation, view, this.options.sessionUrl, !!this.panel().querySelector('[data-review-operations]')));
+        this.dirty = false; this.renderOperations(view); this.options.committed?.();
         this.options.changed?.();
         const result = scopeOperationView(view,scopeId,pluginId)?.operations.find(operation => operation.id === entryId);
         if (!binding && entry?.inspectWorkResources) await this.loadWorkResources(false, true);
@@ -1021,17 +1025,24 @@ export class KanbanWorkbench {
             if(details)syncFilterSelection(this.presentation,details,true);
             return;
         }
+        let action=target.dataset.action;
+        if(action==='decision-filter-status-group'){
+            if(!details||!selectDecisionStatusGroup(details,target.dataset.statusGroup))return;
+            action='decision-filter-states';
+        }
         const next={...(this.loopCatalog?this.loopFilters:this.decisionFilters)};
         const values=[...target.closest('details')?.querySelectorAll<HTMLInputElement>('input:checked')??[]].map(input=>input.value);
-        switch(target.dataset.action) {
+        switch(action) {
             case 'decision-filter-states':
                 next.includeArchived=values.includes('include-archived');
                 next.states=values.filter(value=>value!=='include-archived') as DecisionFilterState[];
+                if(!next.states.length||next.states.length===details?.querySelectorAll('input:not([value=include-archived])').length)delete next.states;
                 break;
             case 'decision-filter-projects': {
                 const all=details?.querySelectorAll('input[type=checkbox]').length;
-                next.resources=!this.loopCatalog&&values.length>100&&values.length===all
-                    ?[]:values.map(value=>JSON.parse(value) as KanbanExternalReference);
+                if(!this.recordResource&&(!values.length||values.length===all))delete next.resources;
+                else if(!values.length||values.length===all)next.resources=[];
+                else next.resources=values.map(value=>JSON.parse(value) as KanbanExternalReference);
                 break;
             }
         }
@@ -1043,7 +1054,7 @@ export class KanbanWorkbench {
             try{await this.updateDecisionFilters(next);}
             catch(error){this.paintRecords();throw error;}
         }
-        const current=this.content().querySelector<HTMLElement>(`[data-action="${target.dataset.action}"]`);
+        const current=this.content().querySelector<HTMLElement>(`[data-action="${action}"]`);
         (current?.closest('details')?.querySelector('summary')??current)?.focus();
     }
     private async updateDecisionFilters(next:KanbanDecisionFilters):Promise<void> {

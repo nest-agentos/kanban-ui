@@ -16,7 +16,7 @@ function activityTime(ui: KanbanPresentation, session:KanbanExecutionSession):st
 export function executionSessionView(ui: KanbanPresentation, detail:KanbanExecutionSessionDetail, sessionUrl?: (id: string) => string, clarification = false):string {
     const session=detail.current;
     if(!session&&!detail.continuation)return '';
-    const continuation=detail.continuation?`<button type="button" class="kanban__icon-button" data-action="continue-execution" data-dispatch="${escapeAttr(detail.continuation.previousDispatchId)}" title="${escapeAttr(ui.text('continueExecution'))}" aria-label="${escapeAttr(ui.text('continueExecution'))}">${ui.icons.resume??ui.icons.run??ui.icons.more}</button>`:'';
+    const continuation=detail.continuation?`<button type="button" data-action="continue-execution" data-dispatch="${escapeAttr(detail.continuation.previousDispatchId)}">${escapeHTML(ui.text('continueExecution'))}</button>`:'';
     return `<span class="kanban__execution-detail" data-execution-state="${escapeAttr(session?.state??'unknown')}" data-stale="${!!session?.stale}">${session?executionEntry(ui,session,sessionUrl,clarification):''}${continuation}</span>`;
 }
 function executionEntry(ui:KanbanPresentation,session:KanbanExecutionSession,sessionUrl:((id:string)=>string)|undefined,clarification:boolean):string {

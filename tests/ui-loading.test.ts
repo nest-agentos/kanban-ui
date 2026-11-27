@@ -68,6 +68,43 @@ it('links the original execution when the dispatch projection reports a missing 
     expect(f.service.openTaskRecovery).toHaveBeenCalledTimes(2);
     expect(vi.mocked(f.service.openTaskRecovery).mock.calls[1]).toEqual(vi.mocked(f.service.openTaskRecovery).mock.calls[0]);
 });
+it('refreshes an unconfirmed execution from one task snapshot without submitting work', async () => {
+    const f = await fixture(), detail = await f.service.item('work', 'one');
+    const snapshot = {boards: await f.service.catalog(), actor: await f.service.currentPrincipal(), detail,
+        execution: {value: {history: [], continuation: {previousDispatchId: 'settled-dispatch'}}}};
+    const task = {...detail.task!, phase: 'unknown' as const, reason: 'WORK_EXECUTION_UNSETTLED'};
+    f.service.taskSnapshot = vi.fn(async () => snapshot)
+        .mockResolvedValueOnce({...snapshot, detail: {...detail, task}, execution: {value: {history: []}}});
+    f.service.executionSession = vi.fn();
+    const execute = vi.spyOn(f.service, 'execute');
+    await f.mount();
+    const button = f.editor.querySelector<HTMLButtonElement>('[data-item-diagnostic] [data-action="refresh"]');
+    expect(button?.textContent).toBe('refreshExecutionStatus');
+    expect(f.editor.querySelector('[data-action="continue-execution"]')).toBeNull();
+    button!.click();
+    await vi.waitFor(() => expect(f.editor.querySelector('[data-action="continue-execution"]')?.textContent).toBe('continueExecution'));
+    expect(f.editor.querySelector('[data-item-diagnostic] [data-action="refresh"]')).toBeNull();
+    expect(f.service.taskSnapshot).toHaveBeenCalledTimes(2);
+    expect(f.service.executionSession).not.toHaveBeenCalled();
+    expect(execute).not.toHaveBeenCalled();
+});
+it('links the active delivery session next to coordination status from the existing snapshot',async()=>{
+    const f=await fixture(),detail=await f.service.item('work','management-root');
+    const resource='/folder:project/@harness/profile/build';
+    const snapshot={boards:await f.service.catalog(),actor:await f.service.currentPrincipal(),detail,
+        operations:{value:{revision:'build-running',operations:[
+            {id:'merge',label:'Merge',state:'succeeded' as const,enabled:false,sessionId:'past-session'},
+            {id:'build',label:'Build',state:'running' as const,enabled:false,sessionId:resource},
+        ]}}} satisfies import('@nestos/kanban/contracts').KanbanTaskSnapshot;
+    f.service.taskSnapshot=vi.fn(async()=>snapshot);
+    f.service.itemOperations=vi.fn();
+    await f.mount('/board/work/management-root',undefined,{boardId:'work',itemId:'management-root',value:snapshot});
+    const slot=()=>f.editor.querySelector('[data-active-delivery-session]');
+    await vi.waitFor(()=>expect(slot()?.querySelector('a')?.getAttribute('href')).toBe('#/workbench/'+encodeURIComponent(resource)));
+    expect(slot()?.querySelectorAll('a')).toHaveLength(1);
+    expect(f.service.itemOperations).not.toHaveBeenCalled();
+    expect(f.openSession).not.toHaveBeenCalled();
+});
 it('reads a context tab in parallel with its catalog without a principal lookup', async () => {
     const f = await fixture(), summaries = await f.service.catalog(), gate = deferred<typeof summaries>();
     const catalog = vi.spyOn(f.service,'catalog').mockReturnValue(gate.promise), records = vi.spyOn(f.service,'records');

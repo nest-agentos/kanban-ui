@@ -70,7 +70,7 @@ function filterLoopRows(rows:LoopCatalogRow[],filters:KanbanDecisionFilters):Loo
     const {resources,includeArchived}=filters;
     const selected=rows.filter(row=>(includeArchived||row.kind!=='record'||row.value.archivedAt===undefined)
         &&(!resources?.length||decisionProjectReferences(row).some(ref=>resources.some(project=>sameResource(project,ref)))));
-    const visible=new Set(decisionPageFilter(selected,{...filters,recurring:true},true).visible);
+    const visible=new Set(decisionPageFilter(selected,{...filters,recurring:true}).visible);
     return selected.filter(row=>visible.has(row));
 }
 
