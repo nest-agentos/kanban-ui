@@ -20,7 +20,7 @@ import {commentsView} from './detail-content';
 import {recoveryView,reportUsageView,reportReceiptView} from './recovery';
 import {updateChildrenSection,sameGroupDetails} from './children-render';
 import {itemOverviewStatus} from './item-overview';
-import {resourceSummary,resourceSortText,decisionResourcesForm,decisionHarnessRecoveryForm,taskHarnessRecoveryForm,selectedDecisionResources,syncDecisionResources} from './decision-resources';
+import {decisionHarnessDraft,resourceSummary,resourceSortText,decisionResourcesForm,decisionHarnessRecoveryForm,taskHarnessRecoveryForm,selectedDecisionResources,syncDecisionResources} from './decision-resources';
 import {decisionListPath,decisionResourceFilter,sameResource} from './decision-navigation';
 import {taskControls,taskIndicator,taskStatus} from './task-state';
 import {itemMetadata} from './item-summary';
@@ -1193,10 +1193,11 @@ export class KanbanWorkbench {
         try {
             const [resources,modules,harnessCatalog]=await Promise.all([this.options.service?.recordResources?.(),this.options.service?.decisionModules?.(),this.options.service?.boardSettings?.(boardId)]);
             if(!this.alive(generation)||boardId!==(this.loopCreationBoard??this.boardId)||!this.drawer.open)return;
-            this.drawer.show(decisionResourcesForm(this.presentation,resources??[],false,this.loopSource?{system:'nestos-remote-project',id:this.loopSource.projectId}:this.decisionProject,modules,recurringOnly,!!this.loopSource,selectedModules,harnessCatalog,this.decisionOperation?.harnesses,this.decisionOperation?.manualStart),'decision-resources');syncDecisionResources(this.panel());
+            const {harnesses,harnessModels}=decisionHarnessDraft(harnessCatalog,this.decisionOperation?.primaryResource?this.decisionOperation:undefined);
+            this.drawer.show(decisionResourcesForm(this.presentation,resources??[],false,this.loopSource?{system:'nestos-remote-project',id:this.loopSource.projectId}:this.decisionProject,modules,recurringOnly,!!this.loopSource,selectedModules,harnessCatalog,harnesses,this.decisionOperation?.manualStart),'decision-resources');syncDecisionResources(this.panel());
             const models=this.options.service?.decisionHarnessModels,form=this.panel().querySelector<HTMLFormElement>('form');
             if(models&&form&&form.elements.namedItem('primaryResource'))bindDecisionHarnessModels(form,this.presentation,
-                (project,profile)=>models.call(this.options.service,boardId,project,profile),this.decisionOperation?.harnessModels);
+                (project,profile)=>models.call(this.options.service,boardId,project,profile),harnessModels);
             this.presentation.log?.({operationId,stage:'ui.decision.resources',result:'success',count:resources?.length??0,durationMs:Date.now()-started});
         }catch(error){if(!this.alive(generation)||!this.drawer.open)return;this.drawer.show(decisionResourcesForm(this.presentation,undefined,true,undefined,[],recurringOnly),'decision-resources');this.error(errorText(error,this.ui.label,'ui.decision.resources'));const code=(error as {code?:string})?.code;this.presentation.log?.({operationId,stage:'ui.decision.resources',result:'failure',code:typeof code==='string'&&/^[A-Z_]{1,80}$/.test(code)?code:'DECISION_RESOURCES_FAILED',durationMs:Date.now()-started,...failureDetails(error)});}
     }

@@ -5,6 +5,12 @@ import {decisionFailure} from './decision-conversations';
 import {panelHeader} from './panel-header';
 import {escapeHTML,escapeAttr} from './html';
 
+export function decisionHarnessDraft(catalog?:KanbanBoardSettingsCatalog,
+    frozen?:Pick<KanbanRecordConversation,'harnesses'|'harnessModels'>):Pick<KanbanRecordConversation,'harnesses'|'harnessModels'> {
+    if(frozen)return {harnesses:frozen.harnesses,harnessModels:frozen.harnessModels};
+    return {harnesses:catalog?.harnessDefaults?.harnesses,harnessModels:catalog?.harnessDefaults?.models};
+}
+
 export function decisionResourcesForm(ui:KanbanPresentation,resources?:KanbanRecordResource[],failed=false,preferred?:KanbanExternalReference,modules:readonly KanbanDecisionModule[]=[],recurringOnly=false,sourceLocked=false,selectedModules?:readonly string[],harnessCatalog?:KanbanBoardSettingsCatalog,harnesses?:KanbanStageHarnesses,manualStart=false):string {
     const choices=resources?.map(row=>`<label><input type="checkbox" name="decisionResource" data-group="${escapeAttr(row.group??'')}" value="${escapeAttr(JSON.stringify(row.reference))}">${escapeHTML(row.label)} <small>${escapeHTML(row.reference.id)}</small><small data-resource-unavailable hidden>${escapeHTML(ui.text('secondaryProjectOtherCell'))}</small></label>`).join('');
     const missing=preferred&&!resources?.some(row=>row.reference.system===preferred.system&&row.reference.id===preferred.id);

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import {expect,it,vi} from 'vitest';
-import {decisionResourcesForm,selectedDecisionResources,taskHarnessRecoveryForm} from '../src/decision-resources';
+import {decisionHarnessDraft,decisionResourcesForm,selectedDecisionResources,taskHarnessRecoveryForm} from '../src/decision-resources';
 import {bindDecisionHarnessModels,selectedDecisionHarnessModels} from '../src/decision-harness-models';
 import {recordDetail} from '../src/context-view';
 import {managementTasks} from '../src/decision-entry';
@@ -93,5 +93,23 @@ it('loads one model catalog for a Harness shared by stages and keeps independent
         model.value='model';model.dispatchEvent(new Event('change',{bubbles:true}));
         form.querySelector<HTMLSelectElement>('[name=harness-effort-execution]')!.value='high';
         expect(selectedDecisionHarnessModels(new FormData(form))).toEqual({execution:{modelId:'model',reasoningEffort:'high'}});
+    }finally{root.remove();}
+});
+
+it('shows a resolved decision Harness, model and effort before creation and keeps frozen choices on retry',async()=>{
+    const root=document.createElement('div');document.body.append(root);
+    try{
+        const harnesses={decision:'agy'},models={decision:{modelId:'neon',reasoningEffort:'high'}};
+        const catalog={fields:[{name:'harness-decision',label:'Decision',choices:[{value:'',label:'Default'},{value:'agy',label:'Antigravity'}]}],
+            harnessDefaults:{harnesses,models}};
+        const draft=decisionHarnessDraft(catalog);
+        root.innerHTML=decisionResourcesForm(ui as never,[{reference:{system:'projects',id:'project'},label:'Project'}],false,undefined,[],false,false,undefined,catalog,draft.harnesses);
+        const form=root.querySelector('form')!;
+        bindDecisionHarnessModels(form,ui as never,async()=>[{id:'neon',label:'Gemini Neon',reasoningEfforts:[{id:'high',label:'High'}]}],draft.harnessModels);
+        await vi.waitFor(()=>expect(form.querySelector('[name=harness-model-decision] option:checked')?.textContent).toBe('Gemini Neon'));
+        expect(form.querySelector('[name=harness-effort-decision] option:checked')?.textContent).toBe('High');
+        expect(selectedDecisionResources(new FormData(form)).harnesses).toEqual(harnesses);
+        expect(selectedDecisionHarnessModels(new FormData(form))).toEqual(models);
+        expect(decisionHarnessDraft(catalog,{harnesses:{decision:'codex'}})).toEqual({harnesses:{decision:'codex'},harnessModels:undefined});
     }finally{root.remove();}
 });
