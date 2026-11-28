@@ -1274,9 +1274,9 @@ export class KanbanWorkbench {
     }
     private async showReferenceLinks(references: import('@nestos/kanban/contracts').KanbanExternalReference[], generation: number, skip = new Set<string>()): Promise<void> {
         if (!this.options.referenceLink) return;
-        const started = Date.now();
-        const results = await Promise.allSettled(references.filter(ref => !skip.has(ref.id)).map(ref => this.options.referenceLink!(ref)));
-        if (!this.alive(generation)) return;
+        const started = Date.now(), operationId=randomUUID(), resources=this.resourceCatalog;
+        const results = await Promise.allSettled(references.filter(ref => !skip.has(ref.id)).map(ref => this.options.referenceLink!(ref, resources)));
+        if (!this.alive(generation) || resources !== this.resourceCatalog) return;
         const resolved = results.flatMap(result => result.status === 'fulfilled' && result.value ? [result.value] : []);
         const links = [...new Map(resolved.map(link => [link.href, link])).values()];
         const slot = this.panel().querySelector('[data-reference-links]');
@@ -1285,8 +1285,8 @@ export class KanbanWorkbench {
         if (errors.length) {
             const raw = (errors[0].reason as {code?: unknown})?.code, code = typeof raw === 'string' && /^[A-Z][A-Z0-9_]{0,79}$/.test(raw) ? raw : 'SESSION_LINK_UNAVAILABLE';
             if (slot) {const error = document.createElement('p'); error.setAttribute('role', 'alert'); error.textContent = this.ui.label('sessionLinkUnavailable') + ' (' + code + ')'; slot.append(error);}
-            this.presentation.log?.({operationId: randomUUID(), stage: 'ui.reference-links', result: 'failure', code, ...failureDetails(errors[0].reason), durationMs: Date.now() - started});
-        }
+            this.presentation.log?.({operationId, stage: 'ui.reference-links', result: 'failure', code, ...failureDetails(errors[0].reason), durationMs: Date.now() - started});
+        } else this.presentation.log?.({operationId,stage:'ui.reference-links',result:'success',count:links.length,durationMs:Date.now()-started});
     }
     private async loadWorkResources(inspect = false, refresh = false,snapshot?:KanbanTaskSnapshot): Promise<void> {
         const service = this.options.service, boardId = this.boardId, itemId = this.item?.id;

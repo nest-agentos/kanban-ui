@@ -33,7 +33,7 @@ export interface KanbanUIOptions {
     openSession(id: string): Promise<void>;
     openSessionInteraction?(id:string,signal?:AbortSignal):Promise<void>;
     sessionUrl?(id: string): string;
-    referenceLink?(reference: KanbanExternalReference): Promise<{href: string; label: string; sessionId?: string} | undefined>;
+    referenceLink?(reference: KanbanExternalReference, resources?:readonly import('@nestos/kanban/contracts').KanbanRecordResource[]): Promise<{href: string; label: string; sessionId?: string} | undefined>;
     activated?(): void;
     mountNavigation?(container: HTMLElement): () => void;
     mountWindowList?(container: HTMLElement): () => void;
