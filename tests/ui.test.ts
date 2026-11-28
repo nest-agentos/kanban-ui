@@ -61,7 +61,8 @@ it('keeps reference and secondary actions in the menu and preserves filters and 
     expect(header.querySelector('[data-titlebar-action][data-action=refresh]')).not.toBeNull();
     expect(root.querySelector('[data-host-navigation]')).not.toBeNull();
     const filter = root.querySelector<HTMLSelectElement>('[name=view]')!; filter.value = 'archive';
-    expect(filter.closest('details')).not.toBeNull(); await submit(root, 'filter');
+    expect(filter.parentElement?.classList.contains('kanban__filter-extras')).toBe(true);
+    await click(root, '[data-form=filter] button[type=submit]');
     expect(root.querySelector<HTMLSelectElement>('[name=view]')!.value).toBe('archive');
     expect(mount).toHaveBeenCalledTimes(3); expect(release).toHaveBeenCalledTimes(2);
     await view.destroy(); expect(release).toHaveBeenCalledTimes(3);
