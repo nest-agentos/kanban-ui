@@ -87,7 +87,7 @@ function operationCard(ui: KanbanPresentation, view: KanbanItemOperations, opera
         ${operation.state==='failed'&&operation.summary?`<p class="kanban__operation-diagnostic" data-operation-diagnostic>${escapeHTML(operation.summary)}</p>`:''}
         ${operation.state==='failed'&&!operation.enabled&&operation.reason?`<p>${escapeHTML(operation.reason)}</p>`:''}
         ${operation.inspectWorkResources?`<div class="kanban__actions"><button type="button" data-action="inspect-work-resources" data-reveal-resources>${escapeHTML(ui.text('inspectWorkResources'))}</button></div>`:''}
-        ${operation.progress?`<span class="kanban__operation-progress kanban__operation-announcement" role="status" aria-live="polite" data-operation-progress="${escapeAttr(operation.progress.stage)}" title="${escapeAttr(tooltip)}">${escapeHTML(operation.progress.label)}</span>`:''}
+        ${operation.progress?`<span class="kanban__operation-progress kanban__operation-announcement" role="status" aria-live="polite" data-operation-progress="${escapeAttr(operation.progress.stage)}" title="${escapeAttr(tooltip)}">${escapeHTML(operation.progress.stage==='reconciling'&&operation.recovery?ui.text('automaticReconciling',{operation:phase??operation.label}):operation.progress.label)}</span>`:''}
         ${operation.recovery?operationRecovery(ui,view,operation):''}${configuration(ui,view,operation)}${skipForm(ui,view,operation)}${cancelForm(ui,view,operation)}</li>`;
 }
 function operationIndicator(ui:KanbanPresentation,operation:KanbanItemOperation,tooltip:string):string {
@@ -161,9 +161,11 @@ function cancelForm(ui:KanbanPresentation,view:KanbanItemOperations,operation:Ka
 
 function automaticStatus(ui:KanbanPresentation,view: KanbanItemOperations): string {
     const state = view.automatic!;
+    const step=view.operations.find(row=>row.id===state.stage);
+    if(step?.state==='unknown'&&step.recovery) return ui.text('automaticReconciling',{operation:step.label});
     if (state.code || state.state === 'blocked' || view.operations.some(row => ['failed', 'unknown', 'cancelling'].includes(row.state))) return ui.text('automaticBlocked');
     if (state.state === 'completed') return ui.text('automaticFinished');
     if (state.waitingForTarget) return ui.text('automaticWaitingTarget');
     if (state.waitingForUser || state.state === 'waiting-confirmation') return ui.text('automaticWaitingReview');
-    return view.operations.find(operation=>operation.id===state.stage)?.label??ui.text('operationAction.'+state.stage);
+    return step?.label??ui.text('operationAction.'+state.stage);
 }

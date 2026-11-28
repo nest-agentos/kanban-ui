@@ -848,7 +848,7 @@ export class KanbanWorkbench {
             const communication=!id&&service.openTaskCoordination&&!archived&&!['completed','cancelled'].includes(item.status)?`<button type="button" data-action="open-task-coordination">${escapeHTML(this.ui.label('openCoordinationConversation'))}</button>`:'';
             this.setSection('[data-execution-session]',session?this.ui.executionSessionView({current:session,history:[]},this.options.sessionUrl)+this.configurationReloadButton(session,archived):'');
             const controls=`<div class="kanban__actions">${service.recordDelivery&&!archived?`<button type="button" data-action="edit-decision-delivery" title="${escapeAttr(this.ui.label('deliveryOptionsEffect'))}">${escapeHTML(this.ui.label('verificationMode'))}</button>`:''}${projectKanbanTask(item).actions.includes('cancel')?`<button type="button" data-action="task-cancel">${escapeHTML(this.ui.label('taskAction.cancel'))}</button>`:''}</div><section data-decision-delivery-editor></section>`;
-            this.setSection('[data-coordination-details]',controls+communication+(id?`${session?.coordination&&['failed','unknown'].includes(session.coordination.state)?`<p>${escapeHTML(this.ui.label('taskPhase.'+(session.coordination.code==='WORKSPACE_INPUT_REQUIRED'?'waiting-input':session.coordination.state)))}</p>`:''}${session?.coordination?.summary?`<details><summary>${escapeHTML(this.ui.label('coordinationSession'))}</summary><p>${escapeHTML(session.coordination.summary)}</p></details>`:''}${(session?.coordination?.suggestions??[]).filter(()=>!['completed','cancelled'].includes(item.status)).map(suggestion=>`<p><button type="button" data-item="${escapeAttr(suggestion.itemId)}">${escapeHTML(this.ui.label('operationAction.'+suggestion.action))}</button> ${escapeHTML(suggestion.reason)}</p>`).join('')}`:''));
+            this.setSection('[data-coordination-details]',controls+communication+(id?`${coordinationStatus(this.ui.label,session?.coordination)}${session?.coordination?.summary?`<details><summary>${escapeHTML(this.ui.label('coordinationSession'))}</summary><p>${escapeHTML(session.coordination.summary)}</p></details>`:''}${(session?.coordination?.suggestions??[]).filter(()=>!['completed','cancelled'].includes(item.status)).map(suggestion=>`<p><button type="button" data-item="${escapeAttr(suggestion.itemId)}">${escapeHTML(this.ui.label('operationAction.'+suggestion.action))}</button> ${escapeHTML(suggestion.reason)}</p>`).join('')}`:''));
         },'[data-execution-session]'));
         if(service.executionSession&&kanbanTaskType(item)==='execution')reads.push(this.supplement('ui.item.session', generation, () => snapshot?readTaskSection(snapshot.execution):service.executionSession!(boardId, item.id), execution => {
             this.updateItemActivity(item,execution.current?.lastActivityAt);
@@ -2046,6 +2046,14 @@ ${entry.instructions}`).join('\n\n');
         this.options.editor.querySelector<HTMLElement>('[data-retry]')!.hidden = !message || (this.drawer?.open ?? false);
     }
 }
+function coordinationStatus(label:(key:string)=>string,coordination?:{state:string;code?:string}):string {
+    if(!coordination||!['failed','unknown'].includes(coordination.state))return '';
+    const {state,code}=coordination;
+    const key=code==='WORKSPACE_INPUT_REQUIRED'?'taskPhase.waiting-input':state==='failed'?'coordinationFailed':'taskPhase.unknown';
+    const reason=code==='CONTEXT_BINDING_CHANGED'?label('coordinationBindingChanged'):code;
+    return `<p role="status">${escapeHTML(label(key))}${reason?' · '+escapeHTML(reason):''}</p>`;
+}
+
 function readFailureLabel(stage: string): string {
     if (stage === 'ui.record.planning-sessions') return 'readError.recordSessions';
     if (stage === 'ui.item.coordination') return 'readError.coordination';
