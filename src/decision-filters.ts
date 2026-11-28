@@ -1,4 +1,4 @@
-import {decisionFilterStates,type KanbanDecisionFilters,type KanbanRecordResource} from '@nestos/kanban/contracts';
+import {decisionFilterStates,type DecisionFilterState,type KanbanDecisionFilters,type KanbanRecordResource} from '@nestos/kanban/contracts';
 import type {KanbanPresentation} from './ports';
 import {sameResource} from './decision-navigation';
 import {escapeAttr,escapeHTML} from './html';
@@ -8,6 +8,11 @@ const statusGroups = {
     active:['waiting','running','needs-action','checking','cancelling'],
     ended:['completed','cancelled','failed','rejected','superseded'],
 } as const;
+
+export function endedDecisionFilter(states?:readonly DecisionFilterState[]):boolean {
+    const ended:readonly DecisionFilterState[]=statusGroups.ended;
+    return !!states?.length&&states.every(state=>ended.includes(state));
+}
 
 function checklist(ui:KanbanPresentation,key:string,action:string,options:Array<{value:string;label:string;checked:boolean}>):string {
     const count=options.filter(option=>option.checked).length;

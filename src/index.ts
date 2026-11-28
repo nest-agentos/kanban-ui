@@ -1,5 +1,5 @@
 import {bindDecisionHarnessModels,selectedDecisionHarnessModels} from './decision-harness-models';
-import {selectDecisionStatusGroup,syncFilterSelection} from './decision-filters';
+import {endedDecisionFilter,selectDecisionStatusGroup,syncFilterSelection} from './decision-filters';
 import {LOOP_BOARD_PATH, LOOP_CATALOG_PAGE_SIZE, loopCatalogView, loopRecurrenceAction, readLoopCatalog, type LoopCatalogRow} from './loop-catalog';
 import {loopBoardView, loopTask, loopTaskDetail, type LoopDecision} from './loop-board';
 import type {KanbanDecisionFilters,DecisionFilterState,KanbanExternalReference} from '@nestos/kanban/contracts';
@@ -126,6 +126,10 @@ export class KanbanWorkbench {
     private readonly decisionSelection=new DecisionArchiveSelection();
     private decisionBadge?:{scope:string;count:number;revision?:number};
     private decisionSort:DecisionSort=DEFAULT_DECISION_SORT;
+    private endedDecisionSort?:DecisionSort;
+    private get recordDecisionSort():DecisionSort {
+        return endedDecisionFilter(this.decisionFilters.states)?this.endedDecisionSort??'title-desc':this.decisionSort;
+    }
     private suggestions!: KanbanSuggestions;
     private drawer!: KanbanDrawer;
     private itemId = '';
@@ -269,7 +273,7 @@ export class KanbanWorkbench {
         if (this.loopId) this.itemId = '';
         const scoped=parts[1]==='@resource';
         this.recordResource=scoped&&parts[2]&&parts[3]?{system:decodeURIComponent(parts[2]),id:decodeURIComponent(parts[3])}:parts[3]==='@decision'&&parts[4]&&parts[5]?{system:decodeURIComponent(parts[4]),id:decodeURIComponent(parts[5])}:undefined;
-        this.decisionFilters={};
+        this.decisionFilters={};this.endedDecisionSort=undefined;
         if(scoped){this.boardId='';this.itemId='';}
         this.worktreeView=parts[3]==='@worktrees';this.worktreeCursor=undefined;if(this.worktreeView)this.itemId='';
         this.recordId = parts[3] === '@record' ? decodeURIComponent(parts[4] ?? '') : '';
@@ -975,10 +979,11 @@ export class KanbanWorkbench {
         const resource=kind==='decision'&&this.decisionFilters.resources===undefined?this.recordResource:undefined;
         if(kind==='decision'){
             if(this.options.service!.decisionSnapshot)return (await this.readDecisionSnapshot(false)).page;
-            if(this.decisionSort.startsWith('project-')&&!this.resourceCatalog&&!this.resourceCatalogError)await this.readRecordResources();
+            const sort=this.recordDecisionSort;
+            if(sort.startsWith('project-')&&!this.resourceCatalog&&!this.resourceCatalogError)await this.readRecordResources();
             const started=Date.now(),report=(error:unknown)=>this.reportRead('ui.record.conversations',error,randomUUID(),started);
-            try{return await readDecisionTablePage(this.options.service!,boardId,resource,cursor,report,conversations,this.decisionSort,false,false,row=>this.projectSortLabel(row),this.decisionFilters);}
-            catch(error){if((error as {code?:string})?.code!=='CURSOR_STALE'||!cursor)throw error;this.recordCursor=undefined;return readDecisionTablePage(this.options.service!,boardId,resource,undefined,report,conversations,this.decisionSort,false,false,row=>this.projectSortLabel(row),this.decisionFilters);}
+            try{return await readDecisionTablePage(this.options.service!,boardId,resource,cursor,report,conversations,sort,false,false,row=>this.projectSortLabel(row),this.decisionFilters);}
+            catch(error){if((error as {code?:string})?.code!=='CURSOR_STALE'||!cursor)throw error;this.recordCursor=undefined;return readDecisionTablePage(this.options.service!,boardId,resource,undefined,report,conversations,sort,false,false,row=>this.projectSortLabel(row),this.decisionFilters);}
         }
         try {return await this.options.service!.records(boardId, {kind, includeArchived, limit:50,...(resource?{resource}:{}), ...(cursor ? {cursor} : {})});}
         catch (error) {
@@ -997,7 +1002,7 @@ export class KanbanWorkbench {
     }
     private async readDecisionSnapshot(includeCatalog:boolean):Promise<import('@nestos/kanban/contracts').KanbanDecisionSnapshot & {page:import('@nestos/kanban/contracts').KanbanDecisionPage}> {
         const started=Date.now(),operationId=randomUUID(),generation=this.generation;
-        const query:import('@nestos/kanban/contracts').KanbanDecisionQuery={resource:this.decisionFilters.resources===undefined?this.recordResource:undefined,cursor:this.recordCursor,sort:this.decisionSort,
+        const query:import('@nestos/kanban/contracts').KanbanDecisionQuery={resource:this.decisionFilters.resources===undefined?this.recordResource:undefined,cursor:this.recordCursor,sort:this.recordDecisionSort,
             ...this.decisionFilters,sections:includeCatalog?['page','catalog','projects']:['page'],locale:this.options.editor.ownerDocument.defaultView?.navigator.language};
         const read=()=>this.consumePreparedDecision(query)??this.options.service!.decisionSnapshot!(this.boardId,query);
         try {
@@ -1060,19 +1065,21 @@ export class KanbanWorkbench {
             this.loopCatalogOffset=0;
             this.renderLoopCatalog();
         }else{
-            try{await this.updateDecisionFilters(next);}
+            try{await this.updateDecisionFilters(next,target.dataset.statusGroup==='ended');}
             catch(error){this.paintRecords();throw error;}
         }
         const current=this.content().querySelector<HTMLElement>(`[data-action="${action}"]`);
         (current?.closest('details')?.querySelector('summary')??current)?.focus();
     }
-    private async updateDecisionFilters(next:KanbanDecisionFilters):Promise<void> {
+    private async updateDecisionFilters(next:KanbanDecisionFilters,resetEndedSort=false):Promise<void> {
         if(this.dirty)throw new Error(this.ui.label('unsaved'));
         this.operationStage='ui.decision.filter';
         const started=Date.now(),operationId=randomUUID(),previous=this.decisionFilters,cursor=this.recordCursor;
+        const endedSort=this.endedDecisionSort;
+        if(resetEndedSort||endedDecisionFilter(previous.states)!==endedDecisionFilter(next.states))this.endedDecisionSort=undefined;
         this.decisionFilters=next;this.recordCursor=undefined;
         try{await this.showRecords(this.generation);}
-        catch(error){this.decisionFilters=previous;this.recordCursor=cursor;this.reportRead('ui.decision.filter',error,operationId,started);throw error;}
+        catch(error){this.decisionFilters=previous;this.endedDecisionSort=endedSort;this.recordCursor=cursor;this.reportRead('ui.decision.filter',error,operationId,started);throw error;}
         this.presentation.log?.({operationId,stage:'ui.decision.filter',result:'success',durationMs:Date.now()-started});
     }
     private decisionBadgeScope():string {return JSON.stringify([this.boardId,this.recordResource??null]);}
@@ -1094,11 +1101,14 @@ export class KanbanWorkbench {
     private async sortDecisions(value:string):Promise<void> {
         if(this.dirty)throw new Error(this.ui.label('unsaved'));
         this.operationStage='ui.decision.sort';
-        const previous=this.decisionSort,cursor=this.recordCursor;
-        this.decisionSort=decisionSort(value);this.recordCursor=undefined;
+        const previous=this.decisionSort,endedSort=this.endedDecisionSort,cursor=this.recordCursor;
+        const ended=endedDecisionFilter(this.decisionFilters.states),sort=decisionSort(value);
+        if(ended)this.endedDecisionSort=sort;
+        else this.decisionSort=sort;
+        this.recordCursor=undefined;
         try{await this.showRecords(this.generation);}
-        catch(error){this.decisionSort=previous;this.recordCursor=cursor;throw error;}
-        decisionSortPreference(this.options.editor,error=>this.reportRead('ui.decision.sort.preference.write',error,randomUUID(),Date.now()),this.decisionSort);
+        catch(error){this.decisionSort=previous;this.endedDecisionSort=endedSort;this.recordCursor=cursor;throw error;}
+        if(!ended)decisionSortPreference(this.options.editor,error=>this.reportRead('ui.decision.sort.preference.write',error,randomUUID(),Date.now()),sort);
     }
     private async showRecords(generation: number, loaded?: import('@nestos/kanban/contracts').KanbanRecordPage): Promise<void> {
         if (!this.recordKind || !this.options.service) return;
@@ -1117,7 +1127,7 @@ export class KanbanWorkbench {
         if(this.decisionSelectionScope&&this.decisionSelectionScope!==scope){this.decisionSelection.clear();this.decisionDraftSelection.clear();}this.decisionSelectionScope=scope;
         const page=this.recordPage as import('./decision-table-data').DecisionTablePage;
         page.archiveView={archived:false,available:!!this.options.service.archiveRecords,selected:[...this.decisionSelection.items.keys()],results:this.decisionSelection.results,drafts:{available:!!this.options.service.removeRecordConversations,selected:[...this.decisionDraftSelection.items.keys()],results:this.decisionDraftSelection.results}};
-        this.content().innerHTML=this.ui.recordsView(page,this.recordKind,!!this.recordCursor,this.board,!!this.options.service.boardWorkResources,this.options.service.recordResources?{resources:this.resourceCatalog}:undefined,this.decisionSort,
+        this.content().innerHTML=this.ui.recordsView(page,this.recordKind,!!this.recordCursor,this.board,!!this.options.service.boardWorkResources,this.options.service.recordResources?{resources:this.resourceCatalog}:undefined,this.recordDecisionSort,
             {...this.decisionFilters,resources:this.decisionFilters.resources??(this.recordResource?[this.recordResource]:undefined)});
     }
     private async removeSelectedDecisionDrafts():Promise<void>{

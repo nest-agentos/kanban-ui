@@ -2,6 +2,7 @@
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {createVFS,MemoryBackend} from '@nestos/vfs-core';
 import {createKanbanModule,SeqKanbanStore} from '@nestos/kanban';
+import {DECISION_SORT_PREFERENCE_KEY} from '@nestos/kanban/contracts';
 import {KanbanWorkbench,decisionListPath} from '../src';
 const closes:Array<()=>Promise<void>>=[];
 let preferences:Pick<Storage,'getItem'|'setItem'>;
@@ -73,6 +74,25 @@ it('changes the complete decision order, retains project filtering and restores 
  await filter(f,'two');expect(f.editor.querySelector('th:nth-child(6)')?.getAttribute('aria-sort')).toBe('ascending');
  expect(f.editor.querySelectorAll('[data-record]')).toHaveLength(2);
  const next=await fixture();expect(next.editor.querySelector('th:nth-child(6)')?.getAttribute('aria-sort')).toBe('ascending');
+});
+it('shows ended decisions by descending number independently of the saved list sort',async()=>{
+ preferences.setItem(DECISION_SORT_PREFERENCE_KEY,'title-asc');
+ const f=await fixture();
+ for(const id of ['shared','only-one'])await f.service.execute('b',{operationId:'reject-'+id,
+    expectedRevision:(await f.service.read('b')).revision,command:{type:'review-record',recordId:id,accept:false}});
+ await f.view.openResource('/board/b/@decision');
+ const order=()=>[...f.editor.querySelectorAll('[data-record]')].map(row=>row.getAttribute('data-record'));
+ const sort=()=>f.editor.querySelector('th:first-child')?.getAttribute('aria-sort');
+ expect(order()).toEqual(['shared','only-two','only-one']);
+ const ended=()=>f.editor.querySelector<HTMLButtonElement>('[data-status-group=ended]')!.click();
+ ended();await idle(f.editor);
+ expect(order()).toEqual(['only-one','shared']);expect(sort()).toBe('descending');
+ f.editor.querySelector<HTMLButtonElement>('[data-sort=title-asc]')!.click();await idle(f.editor);
+ expect(order()).toEqual(['shared','only-one']);
+ ended();await idle(f.editor);expect(sort()).toBe('descending');
+ await applyFilter(f.editor,'states');
+ expect(order()).toEqual(['shared','only-two','only-one']);expect(sort()).toBe('ascending');
+ expect(preferences.getItem(DECISION_SORT_PREFERENCE_KEY)).toBe('title-asc');
 });
 it('sorts displayed project names in both directions and keeps the selected filter',async()=>{
  const f=await fixture();
