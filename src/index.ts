@@ -188,7 +188,10 @@ export class KanbanWorkbench {
                 this.paintRecords();return;
             }
             if(event.target instanceof HTMLSelectElement&&event.target.hasAttribute('data-record-resource')){const value=event.target.value;void this.run(()=>this.filterDecisionResources(value));return;}
-            const target=event.target;if(target instanceof HTMLSelectElement&&['decisionRunMode','cadence','trigger'].includes(target.name)&&target.form?.dataset.form==='decision-conversation'){syncDecisionRunMode(target.form);return;}if(target instanceof HTMLSelectElement&&target.name==='primaryResource'){syncDecisionResources(target.closest('form')!);return;}if(!(target instanceof HTMLSelectElement)||target.name!=='kind')return;
+            const target=event.target;
+            if(target instanceof HTMLInputElement&&target.name==='decisionRunMode'&&target.form?.dataset.form==='decision-conversation'){syncDecisionRunMode(target.form);return;}
+            if(target instanceof HTMLInputElement&&['decisionResource','decisionModule'].includes(target.name)&&target.form?.dataset.form==='decision-conversation'){syncDecisionResources(target.form);return;}
+            if(target instanceof HTMLSelectElement&&['decisionRunMode','cadence','trigger'].includes(target.name)&&target.form?.dataset.form==='decision-conversation'){syncDecisionRunMode(target.form);return;}if(target instanceof HTMLSelectElement&&target.name==='primaryResource'){syncDecisionResources(target.closest('form')!);return;}if(!(target instanceof HTMLSelectElement)||target.name!=='kind')return;
             const resource=target.closest('form')?.querySelector<HTMLSelectElement>('select[name="itemResource"]');
             if(resource)resource.required=resource.dataset.resourceRequired==='true'&&target.selectedOptions[0]?.dataset.executable==='true';
         },{signal});
@@ -771,8 +774,8 @@ export class KanbanWorkbench {
             this.setSection('[data-task-fixes]',fixes.length?fixes.map(fix=>`<p>${escapeHTML(this.ui.label('fixState.'+fix.state))}${fix.code?' · '+escapeHTML(fix.code):''} ${service.cancelFix&&!['accepted','cancelled'].includes(fix.state)?`<button type="button" data-action="cancel-fix" data-fix-id="${escapeAttr(fix.id)}">${escapeHTML(this.ui.label('cancelFix'))}</button>`:''}</p>`).join(''):`<p>${escapeHTML(this.ui.label('none'))}</p>`);
         },'[data-task-fixes]');
     }
-    private configurationReloadButton(session:import('@nestos/kanban/contracts').KanbanExecutionSession|undefined,archived:boolean):string {
-        if(archived||!session?.resourceId||!this.options.service?.reloadTaskConfiguration)return '';
+    private configurationReloadButton(session:import('@nestos/kanban/contracts').KanbanExecutionSession|undefined,archived:boolean,closed=false):string {
+        if(archived||closed||!session?.resourceId||!this.options.service?.reloadTaskConfiguration)return '';
         const key=JSON.stringify([this.boardId,this.item?.id,session.sessionId]);
         const revision=this.configurationReload?.key===key?this.configurationReload.revision:undefined;
         return `<div class="kanban__actions"><button type="button" data-action="reload-task-configuration" data-configuration-session="${escapeAttr(session.sessionId)}" title="${escapeAttr(this.ui.label('reloadTaskConfigurationHelp'))}">${escapeHTML(this.ui.label('reloadTaskConfiguration'))}</button><span role="status" data-configuration-status>${revision?escapeHTML(this.configurationReloadFeedback(revision)):''}</span></div>${this.options.service.checkTaskConfiguration?`<details><summary>${escapeHTML(this.ui.label('taskConfigurationDetails'))}</summary><button type="button" data-action="check-task-configuration">${escapeHTML(this.ui.label('checkTaskConfiguration'))}</button><p data-configuration-receipt role="status"></p></details>`:''}`;
@@ -842,17 +845,19 @@ export class KanbanWorkbench {
     }
     private async loadExecutionSections(generation: number, item: KanbanItem, archived: boolean, phase:ReturnType<typeof projectKanbanTask>['phase'],snapshot?:KanbanTaskSnapshot,references=false): Promise<void> {
         const service = this.options.service!, boardId = this.boardId, reads: Promise<void>[] = [];
+        const closed=['completed','cancelled'].includes(item.status);
         if(kanbanTaskType(item)==='coordination')reads.push(this.supplement('ui.item.coordination',generation,()=>snapshot&&service.planningSession?readTaskSection(snapshot.planning):service.planningSession?.(boardId,item.id)??Promise.resolve(undefined),session=>{
             this.updateItemActivity(item,session?.lastActivityAt);
             const id=session?.resourceId??session?.sessionId;
-            const communication=!id&&service.openTaskCoordination&&!archived&&!['completed','cancelled'].includes(item.status)?`<button type="button" data-action="open-task-coordination">${escapeHTML(this.ui.label('openCoordinationConversation'))}</button>`:'';
-            this.setSection('[data-execution-session]',session?this.ui.executionSessionView({current:session,history:[]},this.options.sessionUrl)+this.configurationReloadButton(session,archived):'');
+            const communication=!id&&service.openTaskCoordination&&!archived&&!closed?`<button type="button" data-action="open-task-coordination">${escapeHTML(this.ui.label('openCoordinationConversation'))}</button>`:'';
+            this.setSection('[data-execution-session]',session?this.ui.executionSessionView({current:session,history:[]},this.options.sessionUrl)+this.configurationReloadButton(session,archived,closed):'');
             const controls=`<div class="kanban__actions">${service.recordDelivery&&!archived?`<button type="button" data-action="edit-decision-delivery" title="${escapeAttr(this.ui.label('deliveryOptionsEffect'))}">${escapeHTML(this.ui.label('verificationMode'))}</button>`:''}${projectKanbanTask(item).actions.includes('cancel')?`<button type="button" data-action="task-cancel">${escapeHTML(this.ui.label('taskAction.cancel'))}</button>`:''}</div><section data-decision-delivery-editor></section>`;
-            this.setSection('[data-coordination-details]',controls+communication+(id?`${coordinationStatus(this.ui.label,session?.coordination)}${session?.coordination?.summary?`<details><summary>${escapeHTML(this.ui.label('coordinationSession'))}</summary><p>${escapeHTML(session.coordination.summary)}</p></details>`:''}${(session?.coordination?.suggestions??[]).filter(()=>!['completed','cancelled'].includes(item.status)).map(suggestion=>`<p><button type="button" data-item="${escapeAttr(suggestion.itemId)}">${escapeHTML(this.ui.label('operationAction.'+suggestion.action))}</button> ${escapeHTML(suggestion.reason)}</p>`).join('')}`:''));
+            this.setSection('[data-coordination-details]',controls+communication+(id?`${coordinationStatus(this.ui.label,session?.coordination)}${(session?.coordination?.suggestions??[]).filter(()=>!closed).map(suggestion=>`<p><button type="button" data-item="${escapeAttr(suggestion.itemId)}">${escapeHTML(this.ui.label('operationAction.'+suggestion.action))}</button> ${escapeHTML(suggestion.reason)}</p>`).join('')}`:''));
+            this.setSection('[data-coordination-summary]',id&&session?.coordination?.summary?`<strong>${escapeHTML(this.ui.label('coordinationSession'))}</strong><p>${escapeHTML(session.coordination.summary)}</p>`:'');
         },'[data-execution-session]'));
         if(service.executionSession&&kanbanTaskType(item)==='execution')reads.push(this.supplement('ui.item.session', generation, () => snapshot?readTaskSection(snapshot.execution):service.executionSession!(boardId, item.id), execution => {
             this.updateItemActivity(item,execution.current?.lastActivityAt);
-            this.setSection('[data-execution-session]', this.ui.executionSessionView(execution, this.options.sessionUrl, phase==='waiting-input')+this.configurationReloadButton(execution.current,archived));
+            this.setSection('[data-execution-session]', this.ui.executionSessionView(execution, this.options.sessionUrl, phase==='waiting-input')+this.configurationReloadButton(execution.current,archived,closed));
             if(execution.current&&item.issues?.some(issue=>issue.type==='clarification'&&!issue.resolvedBy))this.linkClarification(execution.current.resourceId??execution.current.sessionId);
             if (references) this.loadReferenceSection(generation, item, new Set(execution.history.map(binding => binding.sessionId)));
         }, '[data-execution-session]'));

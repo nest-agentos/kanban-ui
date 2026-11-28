@@ -206,11 +206,12 @@ it('keeps background refresh nonblocking and discards a late snapshot after edit
     const catalog = vi.spyOn(f.service, 'catalog').mockReturnValue(gate.promise);
     view.invalidateFromEvents(); view.invalidateFromEvents(); await Promise.resolve();
     expect(catalog).toHaveBeenCalledOnce(); expect(f.editor.hasAttribute('aria-busy')).toBe(false); expect(f.editor.inert).not.toBe(true);
-    f.editor.querySelector<HTMLButtonElement>('[data-action=new-item]')!.click();
-    await vi.waitFor(() => expect(f.editor.querySelector('[data-form=item]')).not.toBeNull());
-    const field = f.editor.querySelector<HTMLInputElement>('[name=title]')!; field.value = 'Unsaved'; field.dispatchEvent(new Event('input', {bubbles: true}));
+    Object.assign(f.service, {startRecordConversation: vi.fn(), recordResources: async () => [{reference: {system: 'project', id: 'p'}, label: 'P'}]});
+    f.editor.querySelector<HTMLButtonElement>('[data-action=new-decision]')!.click();
+    await vi.waitFor(() => expect(f.editor.querySelector('[data-form=decision-conversation] [name=minutes]')).not.toBeNull());
+    const field = f.editor.querySelector<HTMLInputElement>('[name=minutes]')!; field.value = '15'; field.dispatchEvent(new Event('input', {bubbles: true}));
     gate.resolve(boards); await Promise.resolve(); await Promise.resolve();
-    expect(f.editor.querySelector('[name=title]')).toBe(field); expect(field.value).toBe('Unsaved');
+    expect(f.editor.querySelector('[name=minutes]')).toBe(field); expect(field.value).toBe('15');
 });
 it('does not replace an unsubmitted filter when a background activity response arrives', async () => {
     const f = await fixture(), gate = deferred<KanbanSessionItemPage>(), page = await f.service.query('work', {view: 'all'});

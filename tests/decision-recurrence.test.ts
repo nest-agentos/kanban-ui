@@ -14,8 +14,8 @@ it.each(['recurring','once'])('saves %s mode with one stable identity after a lo
  const service={read:vi.fn(async()=>({revision:7})),execute},changed=vi.fn(async()=>{}),failure=vi.fn(),dirty=vi.fn(),element=document.createElement('section');document.body.append(element);
  const recurrence={state:'active',firstAt:Date.now()+60000,timeZone:'UTC',cadence:{kind:'interval',milliseconds:60000},trigger:'fixed',maxConcurrency:1};
  const editor=new DecisionRecurrenceEditor(service as never,ui as never,dirty,changed,failure);editor.open(element,mode==='once'?{...record,recurrence}:record,'board');
- const form=element.querySelector('form')!,select=form.querySelector<HTMLSelectElement>('[name=decisionRunMode]')!;
- select.value=mode;select.dispatchEvent(new Event('change',{bubbles:true}));
+ const form=element.querySelector('form')!,radio=form.querySelector<HTMLInputElement>(`input[name=decisionRunMode][value="${mode}"]`)!;
+ radio.checked=true;radio.dispatchEvent(new Event('change',{bubbles:true}));
  expect(form.querySelector<HTMLFieldSetElement>('[data-recurrence-fields]')!.disabled).toBe(mode==='once');
  form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
  await vi.waitFor(()=>expect(failure).toHaveBeenCalledOnce());expect(element.querySelector<HTMLInputElement>('[name=zone]')!.disabled).toBe(true);

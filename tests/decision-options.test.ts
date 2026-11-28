@@ -65,8 +65,9 @@ it('offers only recurring execution when creating from the loop tree', () => {
  const root = document.createElement('div');
  root.innerHTML = decisionResourcesForm(ui, [{reference:{system:'projects',id:'one'},label:'One'}], false, undefined, [], true);
  syncDecisionResources(root);
- const mode = root.querySelector<HTMLSelectElement>('[name=decisionRunMode]')!;
- expect([...mode.options].map(option => option.value)).toEqual(['recurring']);
+ const modes = [...root.querySelectorAll<HTMLInputElement>('input[name=decisionRunMode]')];
+ expect(modes.map(option => option.value)).toEqual(['once', 'recurring'].filter(v => modes.some(m => m.value === v)));
+ expect(modes.map(option => option.value)).toEqual(['recurring']);
  expect(root.querySelector<HTMLFieldSetElement>('[data-recurrence-fields]')!.disabled).toBe(false);
 });
 
@@ -103,8 +104,10 @@ it('preselects an available host default and preserves an explicit empty or alte
 it('offers a manual-start choice and keeps the explicit Start action after confirmation',()=>{
  const root=document.createElement('div');
  root.innerHTML=decisionResourcesForm(ui,[{reference:{system:'projects',id:'one'},label:'One'}]);
- const select=root.querySelector<HTMLSelectElement>('[name=decisionRunMode]')!;
- expect(select.value).toBe('once');select.value='manual';syncDecisionResources(root);
+ const once=root.querySelector<HTMLInputElement>('input[name=decisionRunMode][value=once]')!;
+ const manual=root.querySelector<HTMLInputElement>('input[name=decisionRunMode][value=manual]')!;
+ expect(once.checked).toBe(true);manual.checked=true;syncDecisionResources(root);
+ expect(root.querySelector('.kanban__form-advanced')).toBeNull();
  expect(root.querySelector<HTMLFieldSetElement>('[data-recurrence-fields]')?.disabled).toBe(true);
  root.innerHTML=decisionActions(ui,{id:'record',kind:'decision',status:'confirmed',manualStart:true} as never,[],true);
  expect(root.querySelector('[data-action=run-record]')).not.toBeNull();

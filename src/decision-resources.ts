@@ -12,13 +12,17 @@ export function decisionHarnessDraft(catalog?:KanbanBoardSettingsCatalog,
 }
 
 export function decisionResourcesForm(ui:KanbanPresentation,resources?:KanbanRecordResource[],failed=false,preferred?:KanbanExternalReference,modules:readonly KanbanDecisionModule[]=[],recurringOnly=false,sourceLocked=false,selectedModules?:readonly string[],harnessCatalog?:KanbanBoardSettingsCatalog,harnesses?:KanbanStageHarnesses,manualStart=false):string {
-    const choices=resources?.map(row=>`<label><input type="checkbox" name="decisionResource" data-group="${escapeAttr(row.group??'')}" value="${escapeAttr(JSON.stringify(row.reference))}">${escapeHTML(row.label)} <small>${escapeHTML(row.reference.id)}</small><small data-resource-unavailable hidden>${escapeHTML(ui.text('secondaryProjectOtherCell'))}</small></label>`).join('');
+    const choices=resources?.map(row=>`<label><input type="checkbox" name="decisionResource" data-group="${escapeAttr(row.group??'')}" data-label="${escapeAttr(row.label)}" value="${escapeAttr(JSON.stringify(row.reference))}">${escapeHTML(row.label)} <small>${escapeHTML(row.reference.id)}</small><small data-resource-unavailable hidden>${escapeHTML(ui.text('secondaryProjectOtherCell'))}</small></label>`).join('');
     const missing=preferred&&!resources?.some(row=>row.reference.system===preferred.system&&row.reference.id===preferred.id);
     const primaryOptions=sourceLocked?resources?.filter(row=>row.reference.system===preferred?.system&&row.reference.id===preferred.id):resources;
-    const primary=resources?.length?`<label>${escapeHTML(ui.text('primaryProject'))}<select name="primaryResource" required>${missing?`<option selected data-unavailable="true" value="${escapeAttr(JSON.stringify(preferred))}">${escapeHTML(preferred.id)} · ${escapeHTML(ui.text('decisionProjectUnavailable'))}</option>`:''}${primaryOptions?.map(row=>`<option data-group="${escapeAttr(row.group??'')}" value="${escapeAttr(JSON.stringify(row.reference))}" ${preferred?.system===row.reference.system&&preferred.id===row.reference.id?'selected':''}>${escapeHTML(row.label)} · ${escapeHTML(row.reference.id)}</option>`).join('')}</select></label><fieldset><legend>${escapeHTML(ui.text('secondaryProjects'))}</legend>${choices}</fieldset>`:'';
-    return `${panelHeader(ui,ui.text(recurringOnly?'newLoopDecision':'newDecision'))}<form data-form="decision-conversation"><p>${escapeHTML(ui.text(sourceLocked?'loopSourceHelp':'decisionProjectsHelp'))}</p>
+    const secondary=resources?.length?multiselectField(ui,ui.text('secondaryProjects'),choices??''):'';
+    const primary=resources?.length?`<label>${escapeHTML(ui.text('primaryProject'))}<select name="primaryResource" required>${missing?`<option selected data-unavailable="true" value="${escapeAttr(JSON.stringify(preferred))}">${escapeHTML(preferred.id)} · ${escapeHTML(ui.text('decisionProjectUnavailable'))}</option>`:''}${primaryOptions?.map(row=>`<option data-group="${escapeAttr(row.group??'')}" value="${escapeAttr(JSON.stringify(row.reference))}" ${preferred?.system===row.reference.system&&preferred.id===row.reference.id?'selected':''}>${escapeHTML(row.label)} · ${escapeHTML(row.reference.id)}</option>`).join('')}</select></label>`:'';
+    const details=resources?.length?`${secondary}${decisionModuleChoices(ui,modules,selectedModules??(ui.defaultDecisionModuleId?[ui.defaultDecisionModuleId]:[]))}${decisionHarnessFields(harnessCatalog,harnesses,undefined,true,true)}`:'';
+    return `${panelHeader(ui,ui.text(recurringOnly?'newLoopDecision':'newDecision'))}<form data-form="decision-conversation"><p class="kanban__form-hint">${escapeHTML(ui.text(sourceLocked?'loopSourceHelp':'decisionProjectsHelp'))}</p>
         ${resources===undefined?`<p role="status">${escapeHTML(ui.text(failed?'decisionProjectsFailed':'loading'))}</p>${failed?`<button type="button" data-action="decision-resources-retry" data-recurring-only="${recurringOnly}">${escapeHTML(ui.text('retry'))}</button>`:''}`:primary||`<p>${escapeHTML(ui.text('decisionProjectsEmpty'))}</p>`}
-        ${resources?.length?decisionModuleChoices(ui,modules,selectedModules??(ui.defaultDecisionModuleId?[ui.defaultDecisionModuleId]:[]))+decisionHarnessFields(harnessCatalog,harnesses,undefined,true,true)+decisionRunMode(ui,undefined,recurringOnly,manualStart):''}<div class="kanban__actions"><button ${resources?.length?'':'disabled'}>${escapeHTML(ui.text('createDecisionSession'))}</button></div></form>`;
+        ${details}
+        ${resources?.length?decisionRunMode(ui,undefined,recurringOnly,manualStart):''}
+        <div class="kanban__actions"><button class="kanban__primary" ${resources?.length?'':'disabled'}>${escapeHTML(ui.text('createDecisionSession'))}</button></div></form>`;
 }
 
 export function decisionHarnessRecoveryForm(ui:KanbanPresentation,conversation:KanbanRecordConversation,catalog:KanbanBoardSettingsCatalog):string {
@@ -44,29 +48,44 @@ function decisionHarnessFields(catalog?:KanbanBoardSettingsCatalog,harnesses?:Ka
         const choices=field.choices.filter(choice=>allowDefault||choice.value);
         if(selected&&!choices.some(choice=>choice.value===selected))
             choices.push({value:selected,label:selected,disabled:true});
-        return `<label>${escapeHTML(field.label)}<select name="${escapeAttr(field.name)}"${allowDefault?'':' required'}>${choices.map(choice=>
-            `<option value="${escapeAttr(choice.value)}"${choice.value===selected?' selected':''}${choice.disabled?' disabled':''}>${escapeHTML(choice.label)}</option>`).join('')}</select></label>${includeModels?`<span data-harness-models="${role}"></span>`:''}`;
+        const select=`<select name="${escapeAttr(field.name)}" aria-label="${escapeAttr(field.label)}"${allowDefault?'':' required'}>${choices.map(choice=>
+            `<option value="${escapeAttr(choice.value)}"${choice.value===selected?' selected':''}${choice.disabled?' disabled':''}>${escapeHTML(choice.label)}</option>`).join('')}</select>`;
+        return includeModels
+            ?`<div class="kanban__harness-row"><span>${escapeHTML(field.label)}</span><div class="kanban__harness-controls">${select}<span class="kanban__harness-models" data-harness-models="${role}"></span></div></div>`
+            :`<label>${escapeHTML(field.label)}${select}</label>`;
     }).join('');
+}
+
+function multiselectField(ui:KanbanPresentation,label:string,choices:string):string {
+    const empty=escapeAttr(ui.text('none'));
+    return `<div class="kanban__multiselect-field"><span>${escapeHTML(label)}</span><details class="kanban__multiselect" data-multiselect data-empty-label="${empty}"><summary><span data-multiselect-summary>${escapeHTML(ui.text('none'))}</span></summary><div class="kanban__multiselect-menu">${choices}</div></details></div>`;
 }
 
 function decisionModuleChoices(ui:KanbanPresentation,modules:readonly KanbanDecisionModule[],selected:readonly string[]):string {
     if(!modules.length)return '';
-    return `<fieldset><legend>${escapeHTML(ui.text('decisionModules'))}</legend><input type="hidden" name="decisionModuleCatalog" value="available">${modules.map(module=>
-        `<label><input type="checkbox" name="decisionModule" value="${escapeAttr(module.id)}"${selected.includes(module.id)?' checked':''}>${escapeHTML(module.label)}${module.description?` <small>${escapeHTML(module.description)}</small>`:''}</label>`).join('')}</fieldset>`;
+    const choices=modules.map(module=>`<label><input type="checkbox" name="decisionModule" data-label="${escapeAttr(module.label)}" value="${escapeAttr(module.id)}"${selected.includes(module.id)?' checked':''}>${escapeHTML(module.label)}${module.description?` <small>${escapeHTML(module.description)}</small>`:''}</label>`).join('');
+    return `<input type="hidden" name="decisionModuleCatalog" value="available">${multiselectField(ui,ui.text('decisionModules'),choices)}`;
 }
 
 export function syncDecisionResources(form:HTMLElement):void {
     syncDecisionRunMode(form);
     const primary=form.querySelector<HTMLSelectElement>('[name=primaryResource]');
-    if(!primary)return;
-    const unavailable=primary.options[primary.selectedIndex]?.dataset.unavailable==='true';
-    const submit=form.querySelector<HTMLButtonElement>('button:not([type])');if(submit)submit.disabled=unavailable;
-    for(const input of form.querySelectorAll<HTMLInputElement>('[name=decisionResource]')) {
-        const self=input.value===primary.value, otherCell=input.dataset.group!==primary.options[primary.selectedIndex]?.dataset.group;
-        input.closest('label')!.hidden=self;
-        const hint=input.closest('label')!.querySelector<HTMLElement>('[data-resource-unavailable]');if(hint)hint.hidden=!otherCell||self;
-        input.disabled=unavailable||self||otherCell;
-        if(input.disabled)input.checked=false;
+    if(primary){
+        const unavailable=primary.options[primary.selectedIndex]?.dataset.unavailable==='true';
+        const submit=form.querySelector<HTMLButtonElement>('button:not([type])');if(submit)submit.disabled=unavailable;
+        for(const input of form.querySelectorAll<HTMLInputElement>('[name=decisionResource]')) {
+            const self=input.value===primary.value, otherCell=input.dataset.group!==primary.options[primary.selectedIndex]?.dataset.group;
+            input.closest('label')!.hidden=self;
+            const hint=input.closest('label')!.querySelector<HTMLElement>('[data-resource-unavailable]');if(hint)hint.hidden=!otherCell||self;
+            input.disabled=unavailable||self||otherCell;
+            if(input.disabled)input.checked=false;
+        }
+    }
+    for(const box of form.querySelectorAll<HTMLElement>('[data-multiselect]')){
+        const summary=box.querySelector<HTMLElement>('[data-multiselect-summary]');
+        if(!summary)continue;
+        const labels=[...box.querySelectorAll<HTMLInputElement>('input[type=checkbox]:checked')].map(input=>input.dataset.label??input.value);
+        summary.textContent=labels.length?labels.join(', '):(box.dataset.emptyLabel??'');
     }
 }
 

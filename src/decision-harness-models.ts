@@ -42,7 +42,7 @@ export function bindDecisionHarnessModels(form:HTMLFormElement,ui:KanbanPresenta
 function renderModelFields(slot:HTMLElement,ui:KanbanPresentation,stage:KanbanHarnessStage,models:KanbanHarnessModel[],selected?:KanbanHarnessModelSelection):void {
     if(!models.length&&!selected){slot.replaceChildren();return;}
     const choices=models.map(({id,label})=>({id,label}));
-    slot.innerHTML=selectionField(ui,'harnessModel','harness-model-'+stage,choices,selected?.modelId)+'<span data-harness-effort></span>';
+    slot.innerHTML=selectionField(ui,'harnessModel','harness-model-'+stage,choices,selected?.modelId)+'<span class="kanban__harness-models" data-harness-effort></span>';
     const model=slot.querySelector<HTMLSelectElement>('select')!,effort=slot.querySelector<HTMLElement>('[data-harness-effort]')!;
     const update=(id?:string)=>{
         const levels=models.find(row=>row.id===model.value)?.reasoningEfforts??[];
@@ -54,9 +54,10 @@ function renderModelFields(slot:HTMLElement,ui:KanbanPresentation,stage:KanbanHa
 function selectionField(ui:KanbanPresentation,label:string,name:string,choices:{id:string;label:string}[],selected?:string):string {
     const options=[{id:'',label:ui.text('harnessDefault')},...choices];
     const removed=selected&&!options.some(row=>row.id===selected);
-    return `<label>${escapeHTML(ui.text(label))}<select name="${escapeAttr(name)}">${options.map(({id,label})=>
+    const text=escapeAttr(ui.text(label));
+    return `<select name="${escapeAttr(name)}" aria-label="${text}" title="${text}">${options.map(({id,label})=>
         `<option value="${escapeAttr(id)}"${id===selected?' selected':''}>${escapeHTML(label)}</option>`).join('')}${removed?
-        `<option value="${escapeAttr(selected)}" selected>${escapeHTML(selected)} · ${escapeHTML(ui.text('harnessUnavailable'))}</option>`:''}</select></label>`;
+        `<option value="${escapeAttr(selected)}" selected>${escapeHTML(selected)} · ${escapeHTML(ui.text('harnessUnavailable'))}</option>`:''}</select>`;
 }
 export function selectedDecisionHarnessModels(data:FormData):KanbanStageHarnessModels|undefined {
     const entries=stages.flatMap(stage=>{

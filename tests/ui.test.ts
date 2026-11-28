@@ -30,8 +30,10 @@ it('mounts an independent board, completes and restores work entirely through DO
     await click(root, '[data-action=new-board]'); fill(root, 'title', '<Independent>'); await submit(root, 'board');
     expect(root.querySelector('main h2')?.textContent).toBe('<Independent>'); expect(root.querySelector('independent')).toBeNull();
     expect(root.querySelector('[name=execution]')).toBeNull();
-    await click(root, '[data-action=new-item]'); fill(root, 'title', 'First'); fill(root, 'responsibility', 'Do work'); fill(root, 'acceptance', 'Verify'); await submit(root, 'item');
+    await service.execute('test-board',{operationId:'first',expectedRevision:1,command:{type:'create-item',item:{id:'first',taskType:'coordination',title:'First',responsibility:'Do work',acceptance:'Verify'}}});
+    await click(root,'[data-action=refresh]');
     const board = (await service.list())[0], id = board.items[0].id;
+    await click(root, `[data-item="${id}"]`);
     const header = root.querySelector('[data-panel] .kanban__panel-header')!;
     expect(header.querySelector('.ui-content-titlebar')?.firstElementChild?.getAttribute('data-action')).toBe('close-panel');
     expect(header.querySelector('h3')?.getAttribute('title')).toContain('First');
@@ -202,6 +204,32 @@ it.each(['coordination','execution'] as const)('reloads system configuration fro
     expect(root.querySelector('[data-configuration-status]')?.textContent).toContain('aaaaaaaaaaaa');
 });
 
+it('renders coordination summary directly below the execution list and hides configuration controls on closed tasks', async () => {
+    const {root,service,view}=await fixture();
+    const board=await service.create({id:'coord-board',title:'Board',scope:{kind:'system'},
+        members:[{kind:'human',id:'person',responsibility:'Manage',roles:['coordinator','worker']}]});
+    const created=await service.execute(board.id,{operationId:'create',expectedRevision:board.revision,command:{type:'create-item',
+        item:{id:'coord',title:'Coord',taskType:'coordination',responsibility:'Manage',acceptance:'Delivered'}}});
+    const readItem=service.item.bind(service);
+    const current={sessionId:'coord-session',itemId:'coord',analysisId:'analysis',resourceId:'/folder:cx1/@harness/codex/native',state:'idle' as const,stale:false,recent:false,
+        coordination:{state:'idle' as const,summary:'All child tasks are completed.'}};
+    Object.assign(service,{item:async(boardId:string,itemId:string)=>{
+        const result=await readItem(boardId,itemId);
+        return itemId==='coord'&&created?{...result,item:{...result.item,status:'completed' as const}}:result;
+    },reloadTaskConfiguration:vi.fn(),checkTaskConfiguration:vi.fn(),planningSession:async()=>current});
+    await view.openResource('/board/coord-board/coord');
+    await vi.waitFor(()=>expect(root.querySelector('[data-coordination-summary]')?.textContent).toContain('All child tasks are completed.'));
+    expect(root.querySelector('[data-coordination-summary] details')).toBeNull();
+    expect(root.querySelector('[data-coordination-details]')?.textContent).not.toContain('All child tasks are completed.');
+    const participationChildren=[...(root.querySelector('.kanban__participation')?.children??[])];
+    const execIdx=participationChildren.findIndex(el=>el.classList.contains('kanban__execution-list'));
+    const summaryIdx=participationChildren.findIndex(el=>el.hasAttribute('data-coordination-summary'));
+    expect(execIdx).toBeGreaterThanOrEqual(0);
+    expect(summaryIdx).toBeGreaterThan(execIdx);
+    expect(root.querySelector('[data-action=reload-task-configuration]')).toBeNull();
+    expect(root.querySelector('[data-action=check-task-configuration]')).toBeNull();
+});
+
 it('guides report recovery with one action and checks pending delivery without replaying it',async()=>{
     const {root,service,view}=await fixture();
     const board=await service.create({id:'reports',title:'Reports',scope:{kind:'system'},
@@ -299,10 +327,11 @@ it('uses a single locked resource for a task child and keeps decision resource s
     const start=vi.fn(async()=>({id:'discussion',boardId:board.id,state:'clarifying',resourceId:'/native/decision',createdAt:1}));
     Object.assign(f.service,{startRecordConversation:start});
     await f.view.openResource('/board/resource-work/@decision');await click(f.root,'[data-action=new-decision]');
-    const mode=f.root.querySelector<HTMLSelectElement>('[name=decisionRunMode]')!;
+    const once=f.root.querySelector<HTMLInputElement>('input[name=decisionRunMode][value=once]')!;
+    const recurring=f.root.querySelector<HTMLInputElement>('input[name=decisionRunMode][value=recurring]')!;
     const fields=f.root.querySelector<HTMLFieldSetElement>('[data-recurrence-fields]')!;
-    expect(mode.value).toBe('once');expect(fields.disabled).toBe(true);
-    mode.value='recurring';mode.dispatchEvent(new Event('change',{bubbles:true}));
+    expect(once.checked).toBe(true);expect(fields.disabled).toBe(true);
+    recurring.checked=true;recurring.dispatchEvent(new Event('change',{bubbles:true}));
     expect(fields.disabled).toBe(false);
     await submit(f.root,'decision-conversation');
     expect(start).toHaveBeenCalledWith(board.id,{operationId:expect.any(String),resources:[reference],primaryResource:reference,
@@ -350,8 +379,10 @@ it('removes run actions for completed decisions and directs users to new follow-
 it('exposes cancellation and deletion through DOM controls and keeps deleted item history readable', async () => {
     const {root,service}=await fixture();
     await click(root,'[data-action=new-board]');fill(root,'title','Lifecycle');await submit(root,'board');
-    await click(root,'[data-action=new-item]');fill(root,'title','Cancel me');fill(root,'responsibility','Work');fill(root,'acceptance','Verify');await submit(root,'item');
+    await service.execute('test-board',{operationId:'cancel-me',expectedRevision:1,command:{type:'create-item',item:{id:'cancel-me',taskType:'coordination',title:'Cancel me',responsibility:'Work',acceptance:'Verify'}}});
+    await click(root,'[data-action=refresh]');
     const board=(await service.list())[0],id=board.items[0].id;
+    await click(root,`[data-item="${id}"]`);
     await click(root,'[data-action=task-cancel]');
     const pending=(await service.item(board.id,id)).item;
     expect(pending.control?.action).toBe('cancel');
@@ -368,8 +399,7 @@ it('accepts a readable task ID or lets the host allocate it, always retaining a 
     const {root,service} = await fixture();
     await click(root,'[data-action=new-board]');fill(root,'title','IDs');await submit(root,'board');
     for (const [title,id] of [['Named','my-task'],['Automatic','']]) {
-        await click(root,'[data-action=new-item]');fill(root,'title',title);fill(root,'id',id);
-        fill(root,'responsibility','Build');fill(root,'acceptance','Verify');await submit(root,'item');
+        await service.execute('test-board',{operationId:'create-'+title,expectedRevision:(await service.read('test-board')).revision,command:{type:'create-item',item:{...(id?{id}:{}),taskType:'coordination',title,responsibility:'Build',acceptance:'Verify'}}});
     }
     const items = (await service.read('test-board')).items;
     expect(items.map(item=>[item.id,item.number])).toEqual([['my-task',1],['task-002',2]]);

@@ -9,7 +9,10 @@ function inputTime(value:number):string {
 }
 export function decisionRunMode(ui:KanbanPresentation,config?:KanbanRecurrence,recurringOnly=false,manualStart?:boolean):string {
     const label=(key:string)=>escapeHTML(ui.text('recurrence.'+key));
-    return `<label>${label('mode')} <select name="decisionRunMode">${recurringOnly?'':`<option value="once">${label('once')}</option>${manualStart===undefined?'':`<option value="manual"${manualStart?' selected':''}>${label('manual')}</option>`}`}<option value="recurring"${config||recurringOnly?' selected':''}>${label('recurring')}</option></select></label>${recurrenceFields(ui,config)}${config?`<p data-recurrence-once-help hidden>${label('onceHelp')}</p>`:''}`;
+    const current=config||recurringOnly?'recurring':manualStart?'manual':'once';
+    const modes=recurringOnly?['recurring']:manualStart===undefined?['once','recurring']:['once','manual','recurring'];
+    const radios=modes.map(value=>`<label><input type="radio" name="decisionRunMode" value="${value}"${value===current?' checked':''}>${label(value)}</label>`).join('');
+    return `<fieldset class="kanban__run-mode"><legend>${label('mode')}</legend>${radios}</fieldset>${recurrenceFields(ui,config)}${config?`<p data-recurrence-once-help hidden>${label('onceHelp')}</p>`:''}`;
 }
 
 function recurrenceFields(ui:KanbanPresentation,config?:KanbanRecurrence):string {
@@ -35,7 +38,9 @@ function recurrenceFields(ui:KanbanPresentation,config?:KanbanRecurrence):string
 export function syncDecisionRunMode(form:HTMLElement):void {
     const fields=form.querySelector<HTMLFieldSetElement>('[data-recurrence-fields]');
     if(!fields)return;
-    const periodic=form.querySelector<HTMLSelectElement>('[name=decisionRunMode]')!.value==='recurring';
+    const mode=form.querySelector<HTMLInputElement>('input[name=decisionRunMode]:checked')?.value
+        ??form.querySelector<HTMLSelectElement>('select[name=decisionRunMode]')?.value;
+    const periodic=mode==='recurring';
     fields.hidden=fields.disabled=!periodic;
     const help=form.querySelector<HTMLElement>('[data-recurrence-once-help]');
     if(help)help.hidden=periodic;
