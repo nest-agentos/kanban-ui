@@ -20,6 +20,7 @@ import {commentsView} from './detail-content';
 import {recoveryView,reportUsageView,reportReceiptView} from './recovery';
 import {updateChildrenSection,sameGroupDetails} from './children-render';
 import {itemOverviewStatus} from './item-overview';
+import {entityTime} from './entity-identity';
 import {decisionHarnessDraft,resourceSummary,resourceSortText,decisionResourcesForm,decisionHarnessRecoveryForm,taskHarnessRecoveryForm,selectedDecisionResources,syncDecisionResources} from './decision-resources';
 import {decisionListPath,decisionResourceFilter,sameResource} from './decision-navigation';
 import {taskControls,taskIndicator,taskStatus} from './task-state';
@@ -842,6 +843,7 @@ export class KanbanWorkbench {
     private async loadExecutionSections(generation: number, item: KanbanItem, archived: boolean, phase:ReturnType<typeof projectKanbanTask>['phase'],snapshot?:KanbanTaskSnapshot,references=false): Promise<void> {
         const service = this.options.service!, boardId = this.boardId, reads: Promise<void>[] = [];
         if(kanbanTaskType(item)==='coordination')reads.push(this.supplement('ui.item.coordination',generation,()=>snapshot&&service.planningSession?readTaskSection(snapshot.planning):service.planningSession?.(boardId,item.id)??Promise.resolve(undefined),session=>{
+            this.updateItemActivity(item,session?.lastActivityAt);
             const id=session?.resourceId??session?.sessionId;
             const communication=!id&&service.openTaskCoordination&&!archived&&!['completed','cancelled'].includes(item.status)?`<button type="button" data-action="open-task-coordination">${escapeHTML(this.ui.label('openCoordinationConversation'))}</button>`:'';
             this.setSection('[data-execution-session]',session?this.ui.executionSessionView({current:session,history:[]},this.options.sessionUrl)+this.configurationReloadButton(session,archived):'');
@@ -849,6 +851,7 @@ export class KanbanWorkbench {
             this.setSection('[data-coordination-details]',controls+communication+(id?`${session?.coordination&&['failed','unknown'].includes(session.coordination.state)?`<p>${escapeHTML(this.ui.label('taskPhase.'+(session.coordination.code==='WORKSPACE_INPUT_REQUIRED'?'waiting-input':session.coordination.state)))}</p>`:''}${session?.coordination?.summary?`<details><summary>${escapeHTML(this.ui.label('coordinationSession'))}</summary><p>${escapeHTML(session.coordination.summary)}</p></details>`:''}${(session?.coordination?.suggestions??[]).filter(()=>!['completed','cancelled'].includes(item.status)).map(suggestion=>`<p><button type="button" data-item="${escapeAttr(suggestion.itemId)}">${escapeHTML(this.ui.label('operationAction.'+suggestion.action))}</button> ${escapeHTML(suggestion.reason)}</p>`).join('')}`:''));
         },'[data-execution-session]'));
         if(service.executionSession&&kanbanTaskType(item)==='execution')reads.push(this.supplement('ui.item.session', generation, () => snapshot?readTaskSection(snapshot.execution):service.executionSession!(boardId, item.id), execution => {
+            this.updateItemActivity(item,execution.current?.lastActivityAt);
             this.setSection('[data-execution-session]', this.ui.executionSessionView(execution, this.options.sessionUrl, phase==='waiting-input')+this.configurationReloadButton(execution.current,archived));
             if(execution.current&&item.issues?.some(issue=>issue.type==='clarification'&&!issue.resolvedBy))this.linkClarification(execution.current.resourceId??execution.current.sessionId);
             if (references) this.loadReferenceSection(generation, item, new Set(execution.history.map(binding => binding.sessionId)));
@@ -858,6 +861,10 @@ export class KanbanWorkbench {
         if(service.taskRecovery&&!archived&&canRecover)reads.push(this.supplement('ui.item.recovery',generation,()=>snapshot?readTaskSection(snapshot.recovery):service.taskRecovery!(boardId,item.id),recovery=>{this.recovery=recovery;this.setSection('[data-task-recovery]',coordination&&!recovery.harnessReselection?'':recoveryView(this.presentation,recovery,this.options.sessionUrl,!!service.inspectTaskReports,!!service.openTaskRecovery,{issues:item.issues,canFix:!!service.fixTask,canReply:!!service.replyTask}));},'[data-task-recovery]'));
         else {this.recovery=undefined;this.setSection('[data-task-recovery]','');}
         await Promise.all(reads);
+    }
+    private updateItemActivity(item:KanbanItem,at?:number):void {
+        if(this.item?.id!==item.id||!Number.isFinite(at)||at!<=0||at!>8_640_000_000_000_000)return;
+        this.setSection('[data-item-header-time]',entityTime(this.presentation,item.createdAt,item.updatedAt,at));
     }
     private linkClarification(id:string):void {
         const label=this.panel().querySelector('[data-task-phase="waiting-input"] [data-task-label]');

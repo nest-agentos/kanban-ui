@@ -55,6 +55,18 @@ it('prioritizes the original execution Session and preserves concrete read failu
     await (f.editor.querySelector('[data-execution-session]')!.querySelector<HTMLAnchorElement>('a')!).click();
     await vi.waitFor(()=>expect(f.openSession).toHaveBeenCalledWith('/native/input'));
 });
+it('shows session activity above folded item details while preserving the item update time',async()=>{
+    const f=await fixture(),item=(await f.service.item('b','input')).item;
+    const activity=item.updatedAt+60000;
+    f.service.executionSession=vi.fn(async()=>({current:{sessionId:'input',resourceId:'/native/input',state:'running',stale:false,recent:true,lastActivityAt:activity},history:[]}));
+    await f.mount('/board/b/input');
+    const time=()=>f.editor.querySelector<HTMLTimeElement>('[data-item-header-time] time');
+    await vi.waitFor(()=>expect(time()?.dateTime).toBe(new Date(activity).toISOString()));
+    expect(time()?.closest('button')?.title).toContain('itemUpdatedAt');
+    expect(time()?.closest('button')?.title).toContain('lastActivity');
+    expect(f.editor.querySelector<HTMLDetailsElement>('[data-item-details]')?.open).toBe(false);
+    expect(f.service.executionSession).toHaveBeenCalledOnce();
+});
 it('shows a specific missing-session state or sanitized failure near participation and never creates during reads',async()=>{
     const f=await fixture();f.service.planningSession=vi.fn(async()=>{throw Object.assign(new Error('PRIVATE_BODY'),{code:'EACCES'});});
     f.service.openTaskCoordination=vi.fn();await f.mount('/board/b/manager');

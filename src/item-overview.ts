@@ -19,7 +19,7 @@ export function itemFacts(ui:KanbanPresentation,item:KanbanItem):string {
     return `<div class="kanban__item-facts"><span>${escapeHTML(ui.text('itemCreatedAt'))} · ${escapeHTML(date(item.createdAt))}</span><span>${escapeHTML(ui.text('itemUpdatedAt'))} · ${escapeHTML(date(item.updatedAt))}</span>${kanbanTaskType(item)==='coordination'?'':`<span>${escapeHTML(ui.text('owner'))} · <strong>${escapeHTML(item.owner?.id??item.owner?.agentId??ui.text('unassigned'))}</strong></span>`}</div>`;
 }
 export function itemHeaderMeta(ui:KanbanPresentation,item:KanbanItem):string {
-    return entityTime(ui,item.createdAt,item.updatedAt)+'<span data-execution-session></span>';
+    return `<span data-item-header-time>${entityTime(ui,item.createdAt,item.updatedAt)}</span><span data-execution-session></span>`;
 }
 
 export function itemOverviewStatus(ui:KanbanPresentation,item:KanbanItem,task:KanbanTaskProjection,items:Array<{id:string;title:string}>):string {

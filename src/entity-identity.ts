@@ -9,8 +9,10 @@ export function entityTypeIcon(ui:KanbanPresentation,kind:'execution'|'coordinat
     return `<span class="kanban__type-icon" data-entity-type="${kind}" role="img" title="${escapeAttr(label)}" aria-label="${escapeAttr(label)}">${icon}</span>`;
 }
 
-export function entityTime(ui:KanbanPresentation,createdAt:number,updatedAt=createdAt):string {
-    const title=ui.text('itemUpdatedAt')+' · '+date(updatedAt)+'\n'+ui.text('itemCreatedAt')+' · '+date(createdAt);
-    const clock=new Intl.DateTimeFormat(undefined,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(updatedAt);
-    return timeHint(`<time datetime="${new Date(updatedAt).toISOString()}">${escapeHTML(clock)}</time>`,title,'kanban__item-times');
+export function entityTime(ui:KanbanPresentation,createdAt:number,updatedAt=createdAt,activityAt?:number):string {
+    const latest=activityAt===undefined?updatedAt:Math.max(updatedAt,activityAt);
+    const title=(activityAt===undefined?'':ui.text('lastActivity')+' · '+date(latest)+'\n')
+        +ui.text('itemUpdatedAt')+' · '+date(updatedAt)+'\n'+ui.text('itemCreatedAt')+' · '+date(createdAt);
+    const clock=new Intl.DateTimeFormat(undefined,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(latest);
+    return timeHint(`<time datetime="${new Date(latest).toISOString()}">${escapeHTML(clock)}</time>`,title,'kanban__item-times');
 }
