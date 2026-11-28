@@ -30,7 +30,7 @@ export function taskDiagnostic(ui: KanbanPresentation, task?: KanbanTaskProjecti
 
 export function phaseFilter(ui: KanbanPresentation, selected?: string): string {
     const phases = ['cancelling','waiting-start','analyzing','queued','waiting-dependency','preparing','running','pausing','paused','resuming','waiting-input','error','review','completed','cancelled','unknown'];
-    return `<label>${escapeHTML(ui.text('taskState'))}<select name="phase"><option value="">${escapeHTML(ui.text('all'))}</option>${phases.map(phase => `<option value="${phase}" ${phase === selected ? 'selected' : ''}>${escapeHTML(ui.text('taskPhase.'+phase))}</option>`).join('')}</select></label>`;
+    return `<label>${escapeHTML(ui.text('taskList.phase'))}<select name="phase"><option value="">${escapeHTML(ui.text('all'))}</option>${phases.map(phase => `<option value="${phase}" ${phase === selected ? 'selected' : ''}>${escapeHTML(ui.text('taskPhase.'+phase))}</option>`).join('')}</select></label>`;
 }
 
 function startTimeText(ui:KanbanPresentation,startAt:number):string {

@@ -219,6 +219,11 @@ export class KanbanWorkbench {
             const target = event.target as HTMLSelectElement;
             const checklist=target.closest<HTMLElement>('.kanban__filter-checklist');
             if(checklist)syncFilterSelection(this.presentation,checklist);
+            if(target.name==='view'&&target.form?.dataset.form==='filter'){
+                const phase=target.form.querySelector<HTMLSelectElement>('select[name=phase]');
+                if(phase)phase.value='';
+                target.form.requestSubmit();
+            }
             if (target.name === 'preparation' && this.board && this.automationCatalog) {
                 const container = editor.querySelector('[data-preparation-options]');
                 if (container) container.innerHTML = preparationFields(this.board, this.automationCatalog, target.value ? JSON.parse(target.value) : null);
@@ -350,7 +355,7 @@ export class KanbanWorkbench {
         queueMicrotask(()=>{const full=this.backgroundFull;this.backgroundFull=false;this.backgroundScheduled=false;this.runBackground(!full);});
     }
     private runBackground(activityOnly = false): void {
-        if (this.unavailable || this.background || this.busy || this.dirty || !this.visible || this.abort.signal.aborted || this.options.editor.querySelector('[data-form=decision-conversation], .kanban__filter-checklist[open]')) return;
+        if (this.unavailable || this.background || this.busy || this.dirty || !this.visible || this.abort.signal.aborted || this.options.editor.querySelector('[data-form=decision-conversation], .kanban__filter-checklist[open], .kanban__filter-more[open]')) return;
         if (document.activeElement?.closest('form') && this.options.editor.contains(document.activeElement)) return;
         const started = Date.now(), operationId = randomUUID();
         const reading = activityOnly ? this.refreshActivity(this.generation) : this.refresh(), generation = this.generation;
@@ -1704,6 +1709,7 @@ export class KanbanWorkbench {
         }
         if (kind === 'filter') {
             if (this.dirty) throw new Error(this.ui.label('unsaved'));
+            this.operationStage='ui.board.filter';
             this.query = {phase:(value(data,'phase')||undefined) as KanbanSessionActivityQuery['phase'], view: value(data, 'view') as KanbanSessionActivityQuery['view'],excludeArchived:value(data,'view')!=='archive',groupBy:value(data,'view')==='archive'?undefined:'management',execution:(value(data,'execution')||'all') as KanbanSessionActivityQuery['execution'], search: value(data, 'search'), area: value(data, 'area') || undefined, milestone: value(data, 'milestone') || undefined, limit: 50};
             await this.refresh();
             this.content().querySelector<HTMLButtonElement>('.kanban__filter-submit')?.focus({preventScroll:true});

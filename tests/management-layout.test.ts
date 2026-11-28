@@ -101,3 +101,19 @@ it('opens time context through delegated clicks and dismisses it without closing
  expect(f.editor.querySelector<HTMLElement>('[data-panel]')?.hidden).toBe(false);
  expect(f.openSession).not.toHaveBeenCalled();
 });
+
+it('applies board status controls directly and keeps only matching execution previews',async()=>{
+    const f=await fixture();await f.mount();
+    const select=()=>f.editor.querySelector<HTMLSelectElement>('[data-form=filter] .kanban__filter-extras > select[name=view]')!;
+    expect([...select().options].slice(0,6).map(row=>row.value)).toEqual(['all','not-started','active','ended','attention','archive']);
+    select().value='not-started';select().dispatchEvent(new Event('change',{bubbles:true}));
+    await vi.waitFor(()=>{
+        expect(f.editor.querySelector('[data-item-card=waiting]')).not.toBeNull();
+        expect(f.editor.querySelector('[data-item-card=input]')).toBeNull();
+    });
+    select().value='attention';select().dispatchEvent(new Event('change',{bubbles:true}));
+    await vi.waitFor(()=>{
+        expect(f.editor.querySelector('[data-item-card=input]')).not.toBeNull();
+        expect(f.editor.querySelector('[data-item-card=waiting]')).toBeNull();
+    });
+});
