@@ -717,8 +717,6 @@ it('lists new recurring drafts in the default loop decision table without changi
         details.open=true;
         const toggle=details.querySelector<HTMLButtonElement>('[data-action=decision-filter-toggle-all]')!;
         const choices=[...details.querySelectorAll<HTMLInputElement>('input:not([value=include-archived])')];
-        toggle.click();
-        await idle(root);
         expect(choices.length).toBeGreaterThan(0);
         expect(choices.every(input=>input.checked)).toBe(true);
         expect(toggle.textContent).toContain('clearAll');
@@ -726,6 +724,9 @@ it('lists new recurring drafts in the default loop decision table without changi
         await idle(root);
         expect(choices.some(input=>input.checked)).toBe(false);
         expect(toggle.textContent).toContain('selectAll');
+        toggle.click();
+        await idle(root);
+        expect(choices.every(input=>input.checked)).toBe(true);
         await click(root,`[data-action=decision-filter-${kind}]`);
     }
     await click(root, '[data-action=new-loop-decision]');

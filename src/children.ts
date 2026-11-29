@@ -4,7 +4,7 @@ import {timeHint} from './context-hint';
 import {compactActivityTime} from './item-summary';
 import {resourceSummary} from './decision-resources';
 import {formatDateTime} from '@nestos/ui-common';
-import {cardSessionView} from './card-session';
+import {cardSessionView,currentApprovalResource} from './card-session';
 import {taskIndicator,taskDiagnostic} from './task-state';
 import {kanbanReference, type KanbanBoardSummary, type KanbanSessionItemPage} from '@nestos/kanban/contracts';
 export {kanbanChildWorkType as childType} from '@nestos/kanban/contracts';
@@ -28,11 +28,8 @@ export function childrenProgressView(ui:KanbanPresentation,page:KanbanSessionIte
 export function childrenApprovalsView(ui:KanbanPresentation,page:KanbanSessionItemPage):string {
     const items=new Map([...page.attentionItems??[],...page.items].map(item=>[item.id,item]));
     const buttons=[...items.values()].flatMap(item=>{
-        const session=item.execution,task=item.task;
-        if(item.deletedAt!==undefined||item.archivedAt!==undefined||kanbanTaskType(item)!=='execution'||
-            !session?.resourceId||session.stale||session.state!=='waiting-approval'||
-            !task||task.sessionId!==session.sessionId||!['running','waiting-input','analyzing'].includes(task.phase))return [];
-        return [`<button type="button" data-action="open-session-interaction" data-interaction-resource="${escapeAttr(session.resourceId)}">${escapeHTML(ui.text('viewAuthorization'))} · ${escapeHTML(item.title)}</button>`];
+        const resource=currentApprovalResource(item);if(!resource)return [];
+        return [`<button type="button" data-action="open-session-interaction" data-interaction-resource="${escapeAttr(resource)}">${escapeHTML(ui.text('viewAuthorization'))} · ${escapeHTML(item.title)}</button>`];
     });
     return buttons.length?`<div class="kanban__actions">${buttons.join('')}</div>`:'';
 }

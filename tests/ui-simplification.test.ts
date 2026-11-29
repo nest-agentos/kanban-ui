@@ -20,7 +20,7 @@ const board:KanbanBoardSummary={
     items:[],
 };
 
-it('keeps primary project visible and folds secondary decision options into advanced details',()=>{
+it('keeps the primary project and separate optional decision controls accessible',()=>{
     const html=decisionResourcesForm(
         ui,
         [{reference:{system:'nestos-project',id:'p1'},label:'Project 1'},{reference:{system:'nestos-project',id:'p2'},label:'Project 2'}],
@@ -31,12 +31,11 @@ it('keeps primary project visible and folds secondary decision options into adva
     const root=document.createElement('div');
     root.innerHTML=html;
     const form=root.querySelector('[data-form="decision-conversation"]')!;
-    const advanced=form.querySelector<HTMLDetailsElement>('.kanban__form-advanced')!;
-    expect(advanced).not.toBeNull();
-    expect(advanced.open).toBe(false);
-    expect(form.querySelector('[name="primaryResource"]')?.closest('.kanban__form-advanced')).toBeNull();
-    expect(advanced.querySelector('[name="decisionResource"]')).not.toBeNull();
-    expect(advanced.querySelector('[name="decisionModule"]')).not.toBeNull();
+    const primary=form.querySelector('[name="primaryResource"]');
+    expect(primary).not.toBeNull();
+    expect(primary?.closest('details')).toBeNull();
+    expect(form.querySelector('[name="decisionResource"]')?.closest('details')?.open).toBe(false);
+    expect(form.querySelector('[name="decisionModule"]')).not.toBeNull();
     expect(form.querySelector('button.kanban__primary:not([type])')).not.toBeNull();
 });
 

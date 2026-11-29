@@ -33,6 +33,30 @@ it('submits an original-session analysis from the UI and opens that same Session
     expect(f.service.runItemOperation).toHaveBeenCalledWith('work', expect.objectContaining({itemId: 'one', action: 'analyze', expectedRevision: 'revision', operationId: expect.any(String)}));
     expect(f.openSession).toHaveBeenCalledWith('/native/original'); expect(f.editor.querySelector('[data-operation-id=analyze] [role=img]')?.getAttribute('aria-label')).toBe('operationState.running');
 });
+it('checks a lost operation reply by identity and renders an admitted run without another write',async()=>{
+ const f=await fixture();
+ vi.mocked(f.service.runItemOperation!).mockImplementationOnce(async(_board,request)=>{
+  f.setState({revision:'observed',operations:[{id:'analyze',label:'Analyze',enabled:false,state:'running',runId:request.operationId,
+   progress:{stage:'running',label:'Original run admitted',requestedAt:1000}}]});
+  throw Object.assign(Error('Connection lost'),{code:'HTTP_CONNECTION_LOST',outcome:'unknown'});
+ });
+ f.editor.querySelector<HTMLButtonElement>('[data-operation=analyze] button')!.click();
+ await vi.waitFor(()=>expect(f.editor.querySelector('[data-operation-progress=running]')?.textContent).toBe('Original run admitted'));
+ expect(f.service.itemOperations).toHaveBeenCalledTimes(2);expect(f.service.runItemOperation).toHaveBeenCalledOnce();
+ expect(f.editor.querySelector('[data-operation-submit-status]')).toBeNull();
+});
+it('preserves the original submission when a read cannot confirm its receipt',async()=>{
+ const f=await fixture();
+ vi.mocked(f.service.runItemOperation!).mockRejectedValueOnce(Object.assign(Error('Connection lost'),{code:'HTTP_CONNECTION_LOST',outcome:'unknown'}));
+ const form=f.editor.querySelector<HTMLFormElement>('[data-operation=merge]')!,check=form.querySelector<HTMLInputElement>('[name=confirmed]')!;
+ form.querySelector<HTMLSelectElement>('select')!.value='combine';check.click();form.requestSubmit();
+ await vi.waitFor(()=>expect(form.querySelector('[data-operation-submit-status]')?.textContent).toContain('WRITE_OUTCOME_UNKNOWN'));
+ expect(f.service.itemOperations).toHaveBeenCalledTimes(2);expect(f.service.runItemOperation).toHaveBeenCalledOnce();
+ expect(check.checked).toBe(true);
+ form.requestSubmit();await vi.waitFor(()=>expect(f.service.runItemOperation).toHaveBeenCalledTimes(2));
+ const calls=vi.mocked(f.service.runItemOperation!).mock.calls;
+ expect(calls[0][1]).toEqual(calls[1][1]);
+});
 it('offers immediate original receipt reconciliation and session recovery while execution remains disabled',async()=>{
     const f=await fixture(true);
     f.setState({revision:'recovery-revision',operations:[{id:'merge',label:'Merge',state:'unknown',enabled:false,sessionId:'/native/original',runId:'original-merge',

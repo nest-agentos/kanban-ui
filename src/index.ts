@@ -23,9 +23,9 @@ import {itemOverviewStatus} from './item-overview';
 import {entityTime} from './entity-identity';
 import {decisionHarnessDraft,resourceSummary,resourceSortText,decisionResourcesForm,decisionHarnessRecoveryForm,taskHarnessRecoveryForm,selectedDecisionResources,syncDecisionResources} from './decision-resources';
 import {decisionListPath,decisionResourceFilter,sameResource} from './decision-navigation';
-import {taskControls,taskIndicator,taskStatus} from './task-state';
+import {taskControls,taskIndicator} from './task-state';
 import {itemMetadata} from './item-summary';
-import {cardSessionId,cardSessionView} from './card-session';
+import {cardTaskStatus,cardSessionView} from './card-session';
 import {canRetryPlanning,observedPlanningRetry,planningRetryView,type PlanningRetry} from './planning-retry';
 import {planningSessionsView} from './planning-session';
 import {verificationQueue} from './deferred-verification';
@@ -42,7 +42,7 @@ import {childrenView,childrenProgressView,childrenApprovalsView, childType} from
 import {sessionLink,linkPair} from './session-links';
 import {failureDetails} from './diagnostics';
 import {activeDeliverySessions,itemOperationsView,scopeOperationView,operationEntries} from './operations';
-import type {KanbanItemOperations,KanbanTaskRead,KanbanTaskSnapshot} from '@nestos/kanban/contracts';
+import type {KanbanItemOperationRequest,KanbanItemOperations,KanbanTaskRead,KanbanTaskSnapshot} from '@nestos/kanban/contracts';
 import {workResourcesView} from './work-resources';
 import {finalizationStatus} from './group-finalization';
 import {relatedSessionsView} from './session-view';
@@ -353,6 +353,7 @@ export class KanbanWorkbench {
         else clearTimeout(this.planningRetryTimer);
         if (visible && this.invalid) this.invalidateFromEvents();
     }
+    private backgroundReadError=false;
     private backgroundScheduled=false;
     private backgroundFull=false;
     private refreshInBackground(activityOnly=false):void {
@@ -365,12 +366,15 @@ export class KanbanWorkbench {
     private runBackground(activityOnly = false): void {
         if (this.unavailable || this.background || this.busy || this.dirty || !this.visible || this.abort.signal.aborted || this.options.editor.querySelector('[data-form=decision-conversation], .kanban__filter-checklist[open], .kanban__filter-more[open]')) return;
         if (document.activeElement?.closest('form') && this.options.editor.contains(document.activeElement)) return;
-        const started = Date.now(), operationId = randomUUID();
+        const started = Date.now(), operationId = randomUUID(), events=this.eventGeneration;
         const reading = activityOnly ? this.refreshActivity(this.generation) : this.refresh(), generation = this.generation;
-        this.background = reading.catch(error => {
+        this.background = reading.then(() => {
+            if(!activityOnly&&this.alive(generation)&&this.backgroundReadError)this.error('');
+        }).catch(error => {
             if (!this.alive(generation)) return;
-            this.invalid = false;
-            if (!this.abort.signal.aborted) {this.reportRead('ui.background', error, operationId, started); this.error(errorText(error, this.ui.label, 'ui.background'));}
+            this.invalid = this.eventGeneration!==events;
+            this.reportRead('ui.background', error, operationId, started);
+            this.error(errorText(error, this.ui.label, 'ui.background'),true);
         }).finally(() => {
             this.background = undefined;
             if (this.invalid && !this.busy && !this.dirty && this.visible && !this.abort.signal.aborted) this.refreshInBackground();
@@ -399,8 +403,8 @@ export class KanbanWorkbench {
                     const item=sessions.get(slot.dataset.itemExecution!);if(!item)continue;
                     const html=cardSessionView(this.presentation,item,this.options.sessionUrl);
                     const summary=slot.closest('[data-item-card]')?.querySelector('[data-item-summary]');
-                    const id=cardSessionId(item);
-                    if(summary)summary.innerHTML=taskStatus(this.presentation,item.task,this.board?.items,id?{id,href:this.options.sessionUrl?.(id)}:undefined)+itemMetadata(this.presentation,item,this.board,this.resourceCatalog);
+                    const status=cardTaskStatus(this.presentation,item,this.board?.items??[],this.options.sessionUrl)+itemMetadata(this.presentation,item,this.board,this.resourceCatalog);
+                    if(summary&&summary.innerHTML!==status)summary.innerHTML=status;
                     if (slot.innerHTML !== html) slot.innerHTML = html;
                 }
                 return;
@@ -890,7 +894,7 @@ export class KanbanWorkbench {
         this.setSection('[data-item-operations]',panel.querySelector('[data-group-finalization]')&&!view.scopes&&!view.plugins?'':itemOperationsView(this.presentation,view,url,!!panel.querySelector('[data-review-operations]')));
     }
     private async submitOperation(form: HTMLFormElement, data: FormData, binding: boolean, skip=false, cancel=false, reconcile=false): Promise<void> {
-        const service = this.options.service!, action = form.dataset.operation!, itemId = this.item!.id;
+        const service = this.options.service!, boardId = this.boardId, action = form.dataset.operation!, itemId = this.item!.id;
         const scopeId=form.closest<HTMLElement>('[data-operation-scope]')?.dataset.operationScope;
         const pluginId=form.dataset.pluginId;
         const request = {...(pluginId?{pluginId}:{}),operationId: form.dataset.resourceId!, itemId, action, expectedRevision: form.dataset.revision!,...(scopeId?{scopeId}:{})};
@@ -899,28 +903,46 @@ export class KanbanWorkbench {
         this.operationStage = binding ? 'ui.operation.bind' : reconcile?'ui.operation.reconcile':cancel?'ui.operation.cancel':skip?'ui.operation.skip':'ui.operation.start';
         const label=reconcile?entry?.recovery?.label??this.ui.label('operationReconcile'):entry?.runLabel??entry?.label??this.ui.label(binding?'operationConfigure':'operationsTitle');
         const feedback=operationFeedback(form,this.presentation,cancel||skip?this.ui.label(cancel?'operationCancel':'operationSkip')+' · '+label:label);
-        let view:KanbanItemOperations;
+        let view:KanbanItemOperations | undefined;
         try {
-            view = binding ? await service.bindItemOperation!(this.boardId, {...request, target: JSON.parse(value(data, 'target'))})
-            : await service.runItemOperation!(this.boardId, {...request,confirmed:data.has('confirmed'),...(reconcile?{reconcile:{runId:form.dataset.runId!}}:{}),...(cancel?{action:'cancel',cancel:{runId:form.dataset.runId!}}:{}),...(skip?{action:'skip',skip:{action,reason:value(data,'skip-reason'),affected:JSON.parse(form.dataset.affected!)}}:{}),...(data.has('follow-up')?{followUp:value(data,'follow-up')} : {}),
+            view = binding ? await service.bindItemOperation!(boardId, {...request, target: JSON.parse(value(data, 'target'))})
+            : await service.runItemOperation!(boardId, {...request,confirmed:data.has('confirmed'),...(reconcile?{reconcile:{runId:form.dataset.runId!}}:{}),...(cancel?{action:'cancel',cancel:{runId:form.dataset.runId!}}:{}),...(skip?{action:'skip',skip:{action,reason:value(data,'skip-reason'),affected:JSON.parse(form.dataset.affected!)}}:{}),...(data.has('follow-up')?{followUp:value(data,'follow-up')} : {}),
                 selections: Object.fromEntries((reconcile?[]:entry?.fields ?? []).map(field => [field.id, value(data, 'choice-' + field.id)]))});
         } catch(error){
-            const code=(error as {code?:string})?.code;
-            feedback.fail(errorText(error,this.ui.label,this.operationStage),code==='OPERATION_WORKSPACE_BUSY');
-            if(['OPERATION_SOURCE_CHANGED_REANALYZE','OPERATION_TARGET_CHANGED_REANALYZE','OPERATION_STALE_REFRESH'].includes(code??'')){
-                form.querySelectorAll<HTMLInputElement>('input[type=checkbox]').forEach(input=>{input.checked=false;});
-                form.querySelectorAll<HTMLSelectElement>('select').forEach(select=>{select.value='';});
-                this.dirty=false;await this.loadOperations(this.generation);
+            if((error as {outcome?:string})?.outcome==='unknown'&&!binding&&!skip&&!cancel&&!reconcile&&entryId===action)
+                view=await this.readOperationReceipt(boardId,request);
+            if(!view) {
+                await this.reportOperationSubmissionError(form,error,feedback);
+                throw error;
             }
-            throw error;
-        }
-        finally{feedback.finish();}
+        } finally {feedback.finish();}
+        if(this.abort.signal.aborted||boardId!==this.boardId||itemId!==this.item?.id)return;
         this.dirty = false; this.renderOperations(view); this.options.committed?.();
         this.options.changed?.();
         const result = scopeOperationView(view,scopeId,pluginId)?.operations.find(operation => operation.id === entryId);
         if (!binding && entry?.inspectWorkResources) await this.loadWorkResources(false, true);
         else if (!binding && (result?.state === 'succeeded'||result?.state==='skipped'||result?.state==='cancelled')) await this.refresh();
         if (!binding && !skip && !cancel && !reconcile && entry?.openSessionOnRun && result?.sessionId) await this.options.openSession(result.sessionId);
+    }
+    private async reportOperationSubmissionError(form:HTMLFormElement,error:unknown,feedback:ReturnType<typeof operationFeedback>):Promise<void> {
+        const {code,outcome}=(error??{}) as {code?:string;outcome?:string};
+        feedback.fail(errorText(error,this.ui.label,this.operationStage),code==='OPERATION_WORKSPACE_BUSY');
+        if(outcome==='unknown'||!['OPERATION_SOURCE_CHANGED_REANALYZE','OPERATION_TARGET_CHANGED_REANALYZE','OPERATION_STALE_REFRESH'].includes(code??''))return;
+        form.querySelectorAll<HTMLInputElement>('input[type=checkbox]').forEach(input=>{input.checked=false;});
+        form.querySelectorAll<HTMLSelectElement>('select').forEach(select=>{select.value='';});
+        this.dirty=false;await this.loadOperations(this.generation);
+    }
+    private async readOperationReceipt(boardId:string,request:Pick<KanbanItemOperationRequest,'itemId'|'operationId'|'scopeId'|'pluginId'>):Promise<KanbanItemOperations|undefined> {
+        const started=Date.now(),stage='ui.operation.receipt';
+        try {
+            const view=await this.options.service?.itemOperations?.(boardId,request.itemId);
+            const scope=scopeOperationView(view,request.scopeId,request.pluginId);
+            if(scope?.operations.some(row=>row.runId===request.operationId)||scope?.history?.some(row=>row.runId===request.operationId)) {
+                try {this.presentation.log?.({operationId:request.operationId,stage,result:'success',durationMs:Date.now()-started});} catch { /* The receipt is still valid. */ }
+                return view;
+            }
+            this.reportRead(stage,{code:'OPERATION_RECEIPT_UNCONFIRMED'},request.operationId,started);
+        } catch(error) {this.reportRead(stage,error,request.operationId,started);}
     }
     private loadReferenceSection(generation: number, item: KanbanItem, skip?: Set<string>): void {
         void this.supplement('ui.item.references', generation, () => this.showReferenceLinks(item.externalRefs ?? [], generation, skip), () => {}, '[data-reference-links]');
@@ -1297,7 +1319,10 @@ export class KanbanWorkbench {
         const service = this.options.service, boardId = this.boardId, itemId = this.item?.id;
         const section = this.panel().querySelector<HTMLDetailsElement>('[data-work-resources]');
         if (!service?.workResources || !itemId || !section || section.dataset.loading || !refresh && section.dataset.loaded) return;
-        const operationId = randomUUID(), started = Date.now(), revision = section.dataset.associationRevision; section.dataset.loading = 'true';
+        const operationId = randomUUID(), started = Date.now(), revision = section.dataset.associationRevision;
+        const controls = section.querySelectorAll<HTMLButtonElement>('[data-action="inspect-work-resources"]:enabled, [data-action="refresh-work-resources"]:enabled');
+        section.dataset.loading = 'true';
+        for (const control of controls) control.disabled = true;
         if (!section.dataset.loaded) this.setSection('[data-work-resource-body]', `<p role="status">${escapeHTML(this.ui.label('loading'))}</p>`);
         try {
             let resources = await (snapshot?readTaskSection(snapshot.workResources):service.workResources(boardId, itemId, {inspect}));
@@ -1316,6 +1341,7 @@ export class KanbanWorkbench {
             notice.setAttribute('role', 'alert'); notice.textContent = errorText(error, this.ui.label, 'ui.item.work-resources'); body?.append(notice);
         } finally {
             delete section.dataset.loading;
+            for (const control of controls) control.disabled = false;
             if (!this.abort.signal.aborted && section.isConnected && (section.open||section.hasAttribute('data-resource-table')) && revision !== section.dataset.associationRevision) void this.loadWorkResources(false, true);
         }
     }
@@ -1536,7 +1562,7 @@ export class KanbanWorkbench {
         }
         if(action==='cleanup-work-resource'&&this.options.service?.cleanupWorkResource){
             const itemId=target.dataset.ownerItem??this.item?.id;if(!itemId)return;
-            if(!await showConfirmDialog(this.ui.label('cleanupWorkResourceConfirm'),{title:this.ui.label('cleanupWorkResource'),confirmText:this.ui.label('cleanupWorkResource'),cancelText:this.ui.label('keepConversationReference')}))return;
+            if(!await showConfirmDialog(this.ui.label('cleanupWorkResourceConfirm'),{title:this.ui.label('cleanupWorkResource'),confirmText:this.ui.label('cleanupWorkResource'),cancelText:this.ui.label('cancel')}))return;
             const key=JSON.stringify([this.boardId,target.dataset.resource,target.dataset.version]);
             if(!this.cleanupRequests.has(key))this.cleanupRequests.set(key,randomUUID());
             try{await this.options.service.cleanupWorkResource(this.boardId,{operationId:this.cleanupRequests.get(key)!,itemId,resourceId:target.dataset.resource!,version:target.dataset.version!});}
@@ -2040,7 +2066,8 @@ ${entry.instructions}`).join('\n\n');
     private content(): HTMLElement {return this.options.editor.querySelector('[data-content]')!;}
     private panel(): HTMLElement {return this.options.editor.querySelector('[data-panel]')!;}
     private status(message: string): void {this.options.editor.querySelector('[data-status]')!.textContent = message;}
-    private error(message: string): void {
+    private error(message: string, backgroundRead = false): void {
+        this.backgroundReadError = backgroundRead;
         const error = this.options.editor.querySelector<HTMLElement>('[data-error]')!; error.textContent = message; error.hidden = this.drawer?.open ?? false;
         const panelError = this.options.editor.querySelector('[data-panel-error]'); if (panelError) panelError.textContent = message;
         const executionError=this.options.editor.querySelector<HTMLElement>('[data-execution-error]');

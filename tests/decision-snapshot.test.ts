@@ -10,7 +10,7 @@ async function fixture(seed=false){
  const decisionSnapshot=vi.fn(async(_board:string,query:any)=>({page,boards:query.sections.includes('catalog')?boards:undefined,resources:query.sections.includes('projects')?[]:undefined,observedAt:3}));
  const service={decisionSnapshot,records:vi.fn(),recordConversations:vi.fn(),recordResources:vi.fn(),catalog:vi.fn()},catalogPrepared=vi.fn();
  const editor=document.createElement('main');document.body.append(editor);
- const initialDecision=seed?{boardId:'b',query:{sort:'title-asc',attentionOnly:false,archived:false,sections:['page','catalog','projects'],locale:navigator.language},value:{page,boards,resources:[],observedAt:3}}:undefined;
+ const initialDecision=seed?{boardId:'b',query:{sort:'priority',attentionOnly:false,archived:false,sections:['page','catalog','projects'],locale:navigator.language},value:{page,boards,resources:[],observedAt:3}}:undefined;
  const view=new KanbanWorkbench({initialDecision:initialDecision as never,editor,service:service as never,catalogPrepared,initialResource:'/board/b/@decision',selected:vi.fn(),openSession:vi.fn(),presentation:{text:key=>key,icons:{close:'',refreshView:'',more:''}}});
  releases.push(()=>view.dispose());await view.start();return {view,editor,service,catalogPrepared};
 }
@@ -31,4 +31,22 @@ it('coalesces a same-turn event burst into one fresh composed read',async()=>{
 it('consumes the matching bootstrap response once and uses a fresh query after invalidation',async()=>{
  const f=await fixture(true);expect(f.editor.querySelector('[data-record=decision]')).not.toBeNull();expect(f.service.decisionSnapshot).not.toHaveBeenCalled();
  f.view.invalidateFromEvents();await vi.waitFor(()=>expect(f.service.decisionSnapshot).toHaveBeenCalledOnce());
+});
+
+it('clears a failed background read once a newer invalidation is reconciled',async()=>{
+ const f=await fixture(),read=f.service.decisionSnapshot;
+ let reject!:(error:unknown)=>void;
+ read.mockImplementationOnce(()=>new Promise((_resolve,fail)=>{reject=fail;}));
+ const errors=vi.fn(),alert=f.editor.querySelector('[data-error]')!;
+ const changes=new MutationObserver(()=>{if(alert.textContent)errors(alert.textContent);});
+ changes.observe(alert,{childList:true});
+ try {
+  f.view.invalidateFromEvents();
+  await vi.waitFor(()=>expect(read).toHaveBeenCalledTimes(2));
+  f.view.invalidateFromEvents();
+  reject(Object.assign(Error('Offline'),{code:'HTTP_CONNECTION_LOST'}));
+  await vi.waitFor(()=>expect(read).toHaveBeenCalledTimes(3));
+  expect(errors).toHaveBeenCalledWith(expect.stringContaining('HTTP_CONNECTION_LOST'));
+  expect(alert.textContent).toBe('');
+ } finally {changes.disconnect();}
 });

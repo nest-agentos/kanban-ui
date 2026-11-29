@@ -2,10 +2,24 @@ import {kanbanTaskType,type KanbanSessionItemSummary} from '@nestos/kanban/contr
 import type {KanbanPresentation} from './ports';
 import {sessionLink,sessionIconLink} from './session-links';
 import {escapeAttr,escapeHTML} from './html';
+import {taskStatus} from './task-state';
 import {date,compactActivityTime} from './item-summary';
-export function cardSessionId(item:KanbanSessionItemSummary):string|undefined{
+function cardSessionId(item:KanbanSessionItemSummary):string|undefined{
     if(kanbanTaskType(item)==='coordination')return undefined;
     return item.execution?.resourceId??item.task?.sessionId??item.execution?.sessionId;
+}
+export function currentApprovalResource(item:KanbanSessionItemSummary):string|undefined {
+    const session=item.execution,task=item.task;
+    if(item.deletedAt!==undefined||item.archivedAt!==undefined||kanbanTaskType(item)!=='execution'||
+        session?.stale||session?.state!=='waiting-approval'||!task||task.sessionId!==session.sessionId||
+        !['running','waiting-input','analyzing'].includes(task.phase))return;
+    return session.resourceId;
+}
+export function cardTaskStatus(ui:KanbanPresentation,item:KanbanSessionItemSummary,items:Array<{id:string;title:string}>,url?:(id:string)=>string):string {
+    const approval=currentApprovalResource(item);
+    if(approval)return `<span class="kanban__task-state" data-session-approval><span data-task-label>${escapeHTML(ui.text('sessionState.waiting-approval'))}</span><button type="button" class="kanban__card-session-link" data-action="open-session-interaction" data-interaction-resource="${escapeAttr(approval)}">${escapeHTML(ui.text('viewAuthorization'))}</button></span>`;
+    const id=cardSessionId(item);
+    return taskStatus(ui,item.task,items,id?{id,href:url?.(id)}:undefined);
 }
 export function cardSessionView(ui:KanbanPresentation,item:KanbanSessionItemSummary,url?: (id:string)=>string,compact=false):string {
     const management=kanbanTaskType(item)==='coordination';
