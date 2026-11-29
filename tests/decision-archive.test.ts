@@ -96,3 +96,15 @@ it('allows an unstarted confirmed decision to be selected and archived directly'
     expect(await f.service.record('b','unstarted')).toMatchObject({status:'confirmed',archivedAt:expect.any(Number)});
     expect(f.archive).toHaveBeenCalledOnce();
 });
+
+it('selects and archives a confirmed decision after its task is cancelled',async()=>{
+    const f=await fixture();
+    await f.command({type:'cancel-item',itemId:'running-task',reason:'No longer needed'});
+    await f.view.openResource('/board/b/@decision');
+    expect(f.root.querySelector<HTMLInputElement>('[data-decision-select=running]')!.disabled).toBe(false);
+    choose(f.root,'[data-decision-select=running]');
+    f.root.querySelector<HTMLButtonElement>('[data-action=archive-selected-decisions]')!.click();await idle(f.root);
+    expect(await f.service.record('b','running')).toMatchObject({status:'confirmed',archivedAt:expect.any(Number)});
+    expect((await f.service.item('b','running-task')).item.status).toBe('cancelled');
+    expect(f.root.querySelector('[data-record=running]')).toBeNull();
+});
