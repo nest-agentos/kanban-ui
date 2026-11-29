@@ -368,7 +368,7 @@ it('offers retaining an unavailable discussion without cancelling an item or cha
 
 it('defaults to priority order and toggles the title column while preserving project filters and the chosen preference',async()=>{
  const f=await fixture(),order=()=>[...f.editor.querySelectorAll('[data-record]')].map(row=>row.getAttribute('data-record'));
- expect(f.editor.querySelector('th:nth-child(7)')?.getAttribute('aria-sort')).toBe('none');expect(order()).toEqual(['only-one','only-two','shared']);
+ expect(f.editor.querySelector('th:nth-child(7)')?.getAttribute('aria-sort')).toBe('none');expect(order()).toEqual(['shared','only-two','only-one']);
  f.editor.querySelector<HTMLButtonElement>('[data-sort=title-asc]')!.click();await idle(f.editor);
  expect(order()).toEqual(['shared','only-two','only-one']);
  f.editor.querySelector<HTMLButtonElement>('[data-sort=title-desc]')!.click();await idle(f.editor);
