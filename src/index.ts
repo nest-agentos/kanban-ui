@@ -14,7 +14,7 @@ import {operationFeedback} from './operation-feedback';
 import {boardSettingsCommand,boardSettingsForm} from './settings';
 import {decisionFailure} from './decision-conversations';
 import {readDecisionTablePage,decisionProjectReferences,type DecisionTableRow} from './decision-table-data';
-import {DEFAULT_DECISION_SORT,decisionSort,decisionSortPreference,type DecisionSort} from './decision-sort';
+import {DEFAULT_DECISION_SORT,decisionSort,type DecisionSort} from './decision-sort';
 import {boardWorkResourcesView,boardResourceRow} from './board-work-resources';
 import {commentsView} from './detail-content';
 import {recoveryView,reportUsageView,reportReceiptView} from './recovery';
@@ -29,6 +29,7 @@ import {cardTaskStatus,cardSessionView} from './card-session';
 import {canRetryPlanning,observedPlanningRetry,planningRetryView,type PlanningRetry} from './planning-retry';
 import {planningSessionsView} from './planning-session';
 import {verificationQueue} from './deferred-verification';
+import {batchVerificationView} from './batch-verification';
 import {panelHeader} from './panel-header';
 import {updateTaskCountdowns} from './task-state';
 import {projectKanbanTask,kanbanReference,kanbanTaskType,kanbanColumnStatus,isKanbanRecurringRunBoard,isKanbanHumanChecklistTask} from '@nestos/kanban/contracts';
@@ -81,6 +82,9 @@ export class KanbanWorkbench {
     private decisionHarnessRecovery?:import('@nestos/kanban/contracts').KanbanRecordConversation;
     private decisionOperation?:{boardId:string;id:string;selectScope?:boolean;manualStart?:true;resources?:import('@nestos/kanban/contracts').KanbanExternalReference[];primaryResource?:import('@nestos/kanban/contracts').KanbanExternalReference;moduleIds?:string[];harnesses?:import('@nestos/kanban/contracts').KanbanStageHarnesses;harnessModels?:import('@nestos/kanban/contracts').KanbanStageHarnessModels;sourceSession?:KanbanDecisionSourceSession;recurrence?:import('@nestos/kanban/contracts').KanbanRecurrence|null};
     private worktreeView=false;
+    private batchVerificationPage=false;
+    private batchVerificationCursor?:string;
+    private selectedVerificationBatch?:string;
     private worktreeCursor?:string;
     private includeCleanedWorktrees=false;
     private worktreePage?:import('@nestos/kanban/contracts').KanbanBoardWorkResourcePage;
@@ -129,7 +133,7 @@ export class KanbanWorkbench {
     private decisionSort:DecisionSort=DEFAULT_DECISION_SORT;
     private endedDecisionSort?:DecisionSort;
     private get recordDecisionSort():DecisionSort {
-        return endedDecisionFilter(this.decisionFilters.states)?this.endedDecisionSort??'title-desc':this.decisionSort;
+        return endedDecisionFilter(this.decisionFilters.states)?this.endedDecisionSort??DEFAULT_DECISION_SORT:this.decisionSort;
     }
     private suggestions!: KanbanSuggestions;
     private drawer!: KanbanDrawer;
@@ -156,7 +160,6 @@ export class KanbanWorkbench {
         this.ui=createRenderer({...this.presentation,settingsAvailable:!!options.openSettings||!!options.service});
     }
     async start(): Promise<void> {
-        this.decisionSort=decisionSortPreference(this.options.editor,error=>this.reportRead('ui.decision.sort.preference.read',error,randomUUID(),Date.now()));
         const {sidebar, editor} = this.options, signal = this.abort.signal;
         sidebar?.classList.add('kanban__sidebar'); editor.classList.add('kanban');
         editor.innerHTML = `<p data-status role="status"></p><p data-error role="alert"></p><div data-retry hidden>${this.ui.button('refresh', 'retry')}</div><div data-content class="kanban__content"></div>${drawerMarkup(this.presentation)}`;
@@ -215,7 +218,7 @@ export class KanbanWorkbench {
             const help=(event.target as HTMLElement).closest<HTMLElement>('[data-context-help]');
             if(help){if(!help.matches(':disabled'))this.hints.show(help,help.dataset.contextHelp!);return;}
             if (!(event.target as HTMLElement).closest('[data-action], [data-board], [data-item], [data-session], [data-record], [data-context]')) return;
-            if((event.target as HTMLElement).closest('a[data-item],a[data-action="open-decision-task"]'))event.preventDefault();
+            if((event.target as HTMLElement).closest('a[data-item],a[data-action="open-decision-task"],a[data-action="batch-verification-task"]'))event.preventDefault();
             void this.run(async () => {
                 await this.click(event);
                 if (element === sidebar) this.options.activated?.();
@@ -280,6 +283,9 @@ export class KanbanWorkbench {
         this.decisionFilters={};this.endedDecisionSort=undefined;
         if(scoped){this.boardId='';this.itemId='';}
         this.worktreeView=parts[3]==='@worktrees';this.worktreeCursor=undefined;if(this.worktreeView)this.itemId='';
+        this.batchVerificationPage=parts[3]==='@verification';this.batchVerificationCursor=undefined;
+        this.selectedVerificationBatch=this.batchVerificationPage&&parts[4]?decodeURIComponent(parts[4]):undefined;
+        if(this.batchVerificationPage)this.itemId='';
         this.recordId = parts[3] === '@record' ? decodeURIComponent(parts[4] ?? '') : '';
         if (this.recordId) this.itemId = '';
         this.recordKind = ['@log', '@decision'].includes(parts[3] ?? '') ? parts[3].slice(1) as 'log' | 'decision' : undefined;
@@ -314,9 +320,9 @@ export class KanbanWorkbench {
         if (this.abort.signal.aborted) return;
         this.itemId = ''; this.drawer.show(this.ui.newBoardForm(), 'new-board'); this.dirty = true;
     }
-    getActiveResourceId(): string {if(this.loopCatalog)return LOOP_BOARD_PATH;if(this.loopId)return `/board/${encodeURIComponent(this.boardId)}/${this.loopDraft?'@loop-draft':'@loop'}/${encodeURIComponent(this.loopId)}`;if(this.recordResource&&(!this.boardId||this.recordKind==='decision'&&!this.recordId&&!this.itemId))return decisionListPath(this.boardId,this.recordResource);return this.boardId ? `/board/${encodeURIComponent(this.boardId)}${this.worktreeView?'/@worktrees':this.recordId ? '/@record/' + encodeURIComponent(this.recordId) : this.itemId ? '/' + encodeURIComponent(this.itemId) : this.recordKind ? '/@' + this.recordKind : ''}` : '/';}
+    getActiveResourceId(): string {if(this.batchVerificationPage)return '/board/'+encodeURIComponent(this.boardId)+'/@verification'+(this.selectedVerificationBatch?'/'+encodeURIComponent(this.selectedVerificationBatch):'');if(this.loopCatalog)return LOOP_BOARD_PATH;if(this.loopId)return `/board/${encodeURIComponent(this.boardId)}/${this.loopDraft?'@loop-draft':'@loop'}/${encodeURIComponent(this.loopId)}`;if(this.recordResource&&(!this.boardId||this.recordKind==='decision'&&!this.recordId&&!this.itemId))return decisionListPath(this.boardId,this.recordResource);return this.boardId ? `/board/${encodeURIComponent(this.boardId)}${this.worktreeView?'/@worktrees':this.recordId ? '/@record/' + encodeURIComponent(this.recordId) : this.itemId ? '/' + encodeURIComponent(this.itemId) : this.recordKind ? '/@' + this.recordKind : ''}` : '/';}
     getViewState() {
-        const title=this.loopCatalog?this.ui.label('loops'):this.loopDecision?.title||(this.board?.title??this.ui.label(this.recordResource?'projectDecisions':'title'))+(this.recordResource?' · '+this.recordResource.id:'');
+        const title=this.batchVerificationPage?this.ui.label('batchVerification.title'):this.loopCatalog?this.ui.label('loops'):this.loopDecision?.title||(this.board?.title??this.ui.label(this.recordResource?'projectDecisions':'title'))+(this.recordResource?' · '+this.recordResource.id:'');
         return {title: this.drawer?.open ? this.panel().querySelector('h3')?.textContent ?? this.board?.title : title,
             context: this.board?.title, dirty: this.dirty, busy: this.busy, unavailable: this.unavailable};
     }
@@ -386,6 +392,7 @@ export class KanbanWorkbench {
             ? service.queryActivity(this.boardId, this.query) : service.query(this.boardId, this.query);
     }
     private async refreshActivity(generation: number): Promise<void> {
+        if(this.batchVerificationPage){if(!this.batchVerificationCursor)await this.showBatchVerification(generation);return;}
         if (this.unavailable || this.loopId || this.loopCatalog) return;
         if(this.board&&(this.recordKind||this.recordId))await this.refreshAttention(generation);
         if (this.item && this.itemId) {await Promise.all([this.loadExecutionSections(generation,this.item,this.itemArchived,this.itemTaskPhase),this.childrenTotal?this.supplement('ui.item.children',generation,()=>this.showChildren(generation,this.childPageCursor),()=>{},'[data-children]'):undefined,(this.item.planning?.execution==='children'||this.operations?.automatic?.state==='running'||operationEntries(this.operations).some(operation => ["running", "unknown","cancelling"].includes(operation.state))) ? this.loadOperations(generation) : undefined]); return;}
@@ -443,6 +450,7 @@ export class KanbanWorkbench {
     private async refresh(fromNavigation = false): Promise<void> {
         const service = this.options.service, generation = ++this.generation, events = this.eventGeneration;
         if (!service) {this.content().innerHTML = `<p>${escapeHTML(this.ui.label('unavailable'))}</p>`; return;}
+        if(this.batchVerificationPage){await this.showBatchVerification(generation);return;}
         if (this.loopCatalog) {await this.showLoopCatalog(generation, events); return;}
         if (this.loopId) {await this.showLoop(generation, events); return;}
         if(this.boardId&&this.itemId&&service.taskSnapshot){await this.refreshTaskSnapshot(generation,events);return;}
@@ -495,7 +503,7 @@ export class KanbanWorkbench {
         const available = this.loopCatalogBoards.filter(board => !board.lifecycle);
         const canCreate = !!this.options.service?.startRecordConversation && (this.options.openLoopCreation ? available.length > 0 : available.length === 1);
         this.content().innerHTML = loopCatalogView(this.presentation, this.loopCatalogRows, {
-            boardTab:this.loopCatalogTab, canControl:!!this.options.service, sort:this.decisionSort===DEFAULT_DECISION_SORT?'activity-desc':this.decisionSort, offset:this.loopCatalogOffset, canCreate, sessionUrl:this.options.sessionUrl, projectLabel:row=>this.projectSortLabel(row),filters:this.loopFilters,resources:this.resourceCatalog,
+            boardTab:this.loopCatalogTab, canControl:!!this.options.service, sort:this.decisionSort, offset:this.loopCatalogOffset, canCreate, sessionUrl:this.options.sessionUrl, projectLabel:row=>this.projectSortLabel(row),filters:this.loopFilters,resources:this.resourceCatalog,
         });
         this.mountHeaderActions();
     }
@@ -1142,7 +1150,6 @@ export class KanbanWorkbench {
         this.recordCursor=undefined;
         try{await this.showRecords(this.generation);}
         catch(error){this.decisionSort=previous;this.endedDecisionSort=endedSort;this.recordCursor=cursor;throw error;}
-        if(!ended)decisionSortPreference(this.options.editor,error=>this.reportRead('ui.decision.sort.preference.write',error,randomUUID(),Date.now()),sort);
     }
     private async showRecords(generation: number, loaded?: import('@nestos/kanban/contracts').KanbanRecordPage): Promise<void> {
         if (!this.recordKind || !this.options.service) return;
@@ -1570,6 +1577,7 @@ export class KanbanWorkbench {
         }
         if (action === 'close-panel' || action === 'dismiss-panel') {await this.requestClose(action === 'close-panel'); return;}
         if (action === 'copy-reference' || action === 'copy-link' || action === 'copy-resource') {await this.ui.copyReference(target.closest<HTMLElement>('[data-action]')!); return;}
+        if(action?.startsWith('batch-verification-')){await this.batchVerificationAction(action,target);return;}
         if(action==='verification-queue'){await this.openVerificationQueue(this.item?.id);return;}
         if(action==='verification-start'){await this.openVerificationSession();return;}
         if(action==='board-settings' && this.board && (this.options.openSettings||this.options.service)){
@@ -1925,6 +1933,37 @@ export class KanbanWorkbench {
         if (command.type === 'append-record') {this.recordId = command.record.id; this.itemId = ''; this.item = undefined;}
         await this.refresh();
     }
+    private async showBatchVerification(generation=this.generation):Promise<void>{
+        const service=this.options.service;
+        if(!service?.batchVerification){this.content().textContent=this.ui.label('unavailable');return;}
+        this.operationStage='ui.batch-verification.read';
+        const page=await service.batchVerification(this.boardId,this.batchVerificationCursor,this.selectedVerificationBatch);
+        if(!this.alive(generation))return;
+        this.content().innerHTML=batchVerificationView(this.presentation,page,!!service.runBatchVerification,
+            !!service.configureBatchVerification,this.options.sessionUrl,this.batchVerificationCursor,this.selectedVerificationBatch);
+        this.options.selected(this.getActiveResourceId());this.mountHeaderActions();
+    }
+    private async batchVerificationAction(action:string,target:HTMLElement):Promise<void>{
+        const service=this.options.service;
+        if(action==='batch-verification-task'){
+            const path='/board/'+encodeURIComponent(target.dataset.batchBoard!)+'/'+encodeURIComponent(target.dataset.batchTask!);
+            if(this.options.navigate)await this.options.navigate(path);else await this.loadResource(path);
+            return;
+        }
+        this.operationStage='ui.'+action;
+        if(action==='batch-verification-run'){
+            target.dataset.operationId??=randomUUID();
+            await service?.runBatchVerification?.(this.boardId,target.dataset.operationId);
+        }
+        if(action==='batch-verification-policy'){
+            const enabled=target.dataset.autoRepair==='true';
+            if(!target.dataset.operationId&&enabled&&!await showConfirmDialog(this.ui.label('batchVerification.autoRepairConfirm')))return;
+            target.dataset.operationId??=randomUUID();
+            await service?.configureBatchVerification?.(this.boardId,target.dataset.operationId,enabled);
+        }
+        this.batchVerificationCursor=action==='batch-verification-older'?target.dataset.cursor:undefined;
+        await this.showBatchVerification();
+    }
     private async openVerificationQueue(itemId?:string):Promise<void> {
         const board=await this.options.service?.read(this.boardId);
         if(!board||board.id!==this.boardId||this.abort.signal.aborted)return;
@@ -2095,7 +2134,11 @@ function readFailureLabel(stage: string): string {
 }
 function errorText(error: unknown, label: (key: string) => string, stage: string): string {
     const value = error as {outcome?: string; remoteCode?: unknown; code?: unknown};
-    const code = value?.outcome === 'unknown' ? 'WRITE_OUTCOME_UNKNOWN' : value?.remoteCode ?? value?.code;
+    const remoteCode = value?.remoteCode ?? value?.code;
+    const unknown = value?.outcome === 'unknown';
+    if (unknown && remoteCode === 'DECISION_CELL_CONNECTION_REFUSED')
+        return `${label('errors.' + remoteCode)} (${remoteCode}) ${label('errors.WRITE_OUTCOME_UNKNOWN')}`;
+    const code = unknown ? 'WRITE_OUTCOME_UNKNOWN' : remoteCode;
     if (code === 'REVISION_CONFLICT' || code === 'CURSOR_STALE') return label('conflict');
     if (error instanceof Error && error.message === label('unsaved')) return error.message;
     const safe = typeof code === 'string' && /^[A-Z_]{1,80}$/.test(code) ? code : 'KANBAN_OPERATION_FAILED';

@@ -66,18 +66,20 @@ it('keeps decision attention counts across tabs and filters exactly the visibly 
  await applyFilter(f.editor,'states');
  expect(f.editor.querySelectorAll('[data-decision-row]')).toHaveLength(5);
 });
-it('changes the complete decision order, retains project filtering and restores the browser preference',async()=>{
+it('keeps column sorting through filtering and starts a new page with the default order',async()=>{
+ preferences.setItem(DECISION_SORT_PREFERENCE_KEY,'created-asc');
  const f=await fixture();
  expect(f.editor.querySelector('th:nth-child(7)')?.getAttribute('aria-sort')).toBe('none');
+ expect(f.editor.querySelector('th:nth-child(3)')?.getAttribute('aria-sort')).toBe('other');
  f.editor.querySelector<HTMLButtonElement>('[data-sort=created-desc]')!.click();await idle(f.editor);f.editor.querySelector<HTMLButtonElement>('[data-sort=created-asc]')!.click();await idle(f.editor);
  expect(f.editor.querySelector('[data-record]')?.getAttribute('data-record')).toBe('shared');
  await filter(f,'two');expect(f.editor.querySelector('th:nth-child(6)')?.getAttribute('aria-sort')).toBe('ascending');
  expect(f.editor.querySelectorAll('[data-record]')).toHaveLength(2);
- const next=await fixture();expect(next.editor.querySelector('th:nth-child(6)')?.getAttribute('aria-sort')).toBe('ascending');
+ const next=await fixture();expect(next.editor.querySelector('th:nth-child(3)')?.getAttribute('aria-sort')).toBe('other');
 });
-it('shows ended decisions by descending number independently of the saved list sort',async()=>{
- preferences.setItem(DECISION_SORT_PREFERENCE_KEY,'title-asc');
+it('shows ended decisions by descending number independently of the other list sort',async()=>{
  const f=await fixture();
+ f.editor.querySelector<HTMLButtonElement>('[data-sort=title-asc]')!.click();await idle(f.editor);
  for(const id of ['shared','only-one'])await f.service.execute('b',{operationId:'reject-'+id,
     expectedRevision:(await f.service.read('b')).revision,command:{type:'review-record',recordId:id,accept:false}});
  await f.view.openResource('/board/b/@decision');
@@ -86,13 +88,12 @@ it('shows ended decisions by descending number independently of the saved list s
  expect(order()).toEqual(['shared','only-two','only-one']);
  const ended=()=>f.editor.querySelector<HTMLButtonElement>('[data-status-group=ended]')!.click();
  ended();await idle(f.editor);
- expect(order()).toEqual(['only-one','shared']);expect(sort()).toBe('descending');
+ expect(order()).toEqual(['only-one','shared']);expect(sort()).toBe('none');
  f.editor.querySelector<HTMLButtonElement>('[data-sort=title-asc]')!.click();await idle(f.editor);
  expect(order()).toEqual(['shared','only-one']);
- ended();await idle(f.editor);expect(sort()).toBe('descending');
+ ended();await idle(f.editor);expect(sort()).toBe('none');
  await applyFilter(f.editor,'states');
  expect(order()).toEqual(['shared','only-two','only-one']);expect(sort()).toBe('ascending');
- expect(preferences.getItem(DECISION_SORT_PREFERENCE_KEY)).toBe('title-asc');
 });
 it('sorts displayed project names in both directions and keeps the selected filter',async()=>{
  const f=await fixture();
@@ -106,18 +107,20 @@ it('sorts displayed project names in both directions and keeps the selected filt
  expect(order()).toEqual(['only-two','only-one','shared']);
  await filter(f,'two');expect(order()).toEqual(['only-two','shared']);
  expect(f.editor.querySelector('th:nth-child(2)')?.getAttribute('aria-sort')).toBe('ascending');
- const next=await fixture();expect(next.editor.querySelector('th:nth-child(2)')?.getAttribute('aria-sort')).toBe('ascending');
+ const next=await fixture();expect(next.editor.querySelector('th:nth-child(3)')?.getAttribute('aria-sort')).toBe('other');
 });
-it('sorts overall progress in both directions without changing attention filtering',async()=>{
+it('restores the same grouped default each time the status header is clicked',async()=>{
  const f=await fixture();
  await f.service.execute('b',{operationId:'reject',expectedRevision:(await f.service.read('b')).revision,command:{type:'review-record',recordId:'only-two',accept:false}});
  await f.view.openResource('/board/b/@decision');
  const order=()=>[...f.editor.querySelectorAll('[data-decision-row]')].map(row=>row.getAttribute('data-decision-state'));
- f.editor.querySelector<HTMLButtonElement>('[data-sort=progress-desc]')!.click();await idle(f.editor);
- expect(order()).toEqual(['rejected','needs-action','needs-action']);
- f.editor.querySelector<HTMLButtonElement>('[data-sort=progress-asc]')!.click();await idle(f.editor);
- expect(order()).toEqual(['needs-action','needs-action','rejected']);
- expect(f.editor.querySelector('th:nth-child(3)')?.getAttribute('aria-sort')).toBe('ascending');
+ const initial=order();
+ f.editor.querySelector<HTMLButtonElement>('[data-sort=created-desc]')!.click();await idle(f.editor);
+ for(let attempt=0;attempt<2;attempt++){
+  f.editor.querySelector<HTMLButtonElement>('[data-sort=priority]')!.click();await idle(f.editor);
+  expect(order()).toEqual(initial);
+  expect(f.editor.querySelector('th:nth-child(3)')?.getAttribute('aria-sort')).toBe('other');
+ }
 });
 it('keeps sorting usable when preference storage is unavailable',async()=>{
  vi.spyOn(preferences,'getItem').mockImplementation(()=>{throw new DOMException('PRIVATE_DETAIL','SecurityError');});
@@ -366,7 +369,7 @@ it('offers retaining an unavailable discussion without cancelling an item or cha
  expect(f.editor.querySelector('[data-conversation-id=orphan] [data-decision-attention]')).not.toBeNull();
 });
 
-it('defaults to priority order and toggles the title column while preserving project filters and the chosen preference',async()=>{
+it('defaults to grouped status order and toggles the title column while preserving project filters',async()=>{
  const f=await fixture(),order=()=>[...f.editor.querySelectorAll('[data-record]')].map(row=>row.getAttribute('data-record'));
  expect(f.editor.querySelector('th:nth-child(7)')?.getAttribute('aria-sort')).toBe('none');expect(order()).toEqual(['shared','only-two','only-one']);
  f.editor.querySelector<HTMLButtonElement>('[data-sort=title-asc]')!.click();await idle(f.editor);
@@ -374,7 +377,7 @@ it('defaults to priority order and toggles the title column while preserving pro
  f.editor.querySelector<HTMLButtonElement>('[data-sort=title-desc]')!.click();await idle(f.editor);
  expect(order()).toEqual(['only-one','only-two','shared']);expect(f.editor.querySelector('th:first-child')?.getAttribute('aria-sort')).toBe('descending');
  await filter(f,'two');expect(order()).toEqual(['only-two','shared']);
- const next=await fixture();expect(next.editor.querySelector('th:first-child')?.getAttribute('aria-sort')).toBe('descending');
+ const next=await fixture();expect(next.editor.querySelector('th:nth-child(3)')?.getAttribute('aria-sort')).toBe('other');
  next.editor.querySelector<HTMLButtonElement>('[data-sort=title-asc]')!.click();await idle(next.editor);
  expect([...next.editor.querySelectorAll('[data-record]')].map(row=>row.getAttribute('data-record'))).toEqual(['shared','only-two','only-one']);
 });

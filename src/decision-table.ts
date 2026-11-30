@@ -27,7 +27,9 @@ export function decisionTable(ui:KanbanPresentation,page:DecisionTablePage,board
 function sortHeader(ui:KanbanPresentation,key:string,sort:DecisionSort,selection:string):string {
     const field=key==='name'?'title':key==='lastActivity'?'activity':key==='itemCreatedAt'?'created':key==='decisionTable.status'?'progress':key==='resourceProjects'?'project':undefined;
     if(!field)return `<th scope="col">${escapeHTML(ui.text(key))}</th>`;
-    const selected=sort.startsWith(field+'-'),direction=selected&&sort.endsWith('asc')?'ascending':'descending',next=field+'-'+(selected?(direction==='descending'?'asc':'desc'):field==='title'?'asc':'desc');
+    const status=field==='progress',selected=status?sort===DEFAULT_DECISION_SORT:sort.startsWith(field+'-');
+    const direction=status?'other':sort.endsWith('asc')?'ascending':'descending';
+    const next=status?DEFAULT_DECISION_SORT:field+'-'+(selected?(direction==='descending'?'asc':'desc'):field==='title'?'asc':'desc');
     const hint=['title','activity','created'].includes(field)?` title="${escapeAttr(ui.text('decisionTable.sort.'+next))}"`:'';
     return `<th scope="col" aria-sort="${selected?direction:'none'}">${key==='name'?selection:''}<button type="button" data-action="decision-sort-column" data-sort="${next}"${hint}>${escapeHTML(ui.text(key))}<span class="kanban__sort-indicator" aria-hidden="true"></span></button></th>`;
 }

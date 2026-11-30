@@ -134,6 +134,9 @@
 .kanban__harness-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .kanban__harness-controls > select, .kanban__harness-models select { width: auto; min-width: 0; flex: 1 1 120px; }
 .kanban__harness-models { display: contents; }
+.kanban__panel .kanban__decision-models { margin: 0; padding-inline: 10px; border: 1px solid var(--kanban-border-color, #dce1e8); border-radius: 6px; }
+.kanban__decision-models > summary { align-content: center; min-height: 36px; box-sizing: border-box; }
+.kanban__decision-models .kanban__harness-row { margin-block: 8px; }
 .kanban__panel textarea { min-height: 80px; resize: vertical; }
 .kanban__panel input, .kanban__panel select, .kanban__panel textarea, .kanban__filters input, .kanban__filters select { padding: 8px; color: inherit; background: var(--kanban-bg-primary, #fff); border: 1px solid var(--kanban-border-color, #dce1e8); border-radius: 5px; min-width: 0; box-sizing: border-box; font: inherit; }
 .kanban__panel dd { white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0 14px; }
@@ -154,6 +157,8 @@
     .kanban__columns { grid-auto-columns: minmax(240px, 85vw); }
     .kanban__panel { width: 100%; border-left: 0; padding-bottom: max(24px, env(safe-area-inset-bottom)); }
     .kanban__panel-header { padding: 0 2px; }
+    .kanban__decision-models > summary { min-height: 44px; }
+    .kanban__decision-submit { position: sticky; bottom: 0; z-index: 1; padding-block: 8px env(safe-area-inset-bottom, 0px); background: var(--kanban-bg-primary, #fff); }
     .kanban button.kanban__panel-back { width: 44px; height: 44px; }
     .kanban .kanban__window-navigation button { width: 44px; height: 44px; }
     .kanban__context-tabs { flex-wrap: nowrap; overflow-x: auto; padding: 2px; }

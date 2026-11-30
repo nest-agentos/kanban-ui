@@ -9,6 +9,7 @@ type Lookup=(projectId:string,profileId:string)=>Promise<KanbanHarnessModel[]>;
 export function bindDecisionHarnessModels(form:HTMLFormElement,ui:KanbanPresentation,lookup:Lookup,initial?:KanbanStageHarnessModels):void {
     const requests=new Map<string,Promise<KanbanHarnessModel[]>>(),updates=new Map<KanbanHarnessStage,number>();
     const project=form.querySelector<HTMLSelectElement>('[name=primaryResource]')!;
+    const details=form.querySelector<HTMLDetailsElement>('[data-decision-models]');
     const refresh=async(stage:KanbanHarnessStage,selected?:KanbanHarnessModelSelection)=>{
         const slot=form.querySelector<HTMLElement>('[data-harness-models='+stage+']');
         const profile=form.querySelector<HTMLSelectElement>('[name=harness-'+stage+']')?.value;
@@ -16,10 +17,11 @@ export function bindDecisionHarnessModels(form:HTMLFormElement,ui:KanbanPresenta
         const token=(updates.get(stage)??0)+1;updates.set(stage,token);
         slot.replaceChildren();slot.removeAttribute('aria-busy');
         if(!profile||!project.value||project.selectedOptions[0]?.dataset.unavailable==='true')return;
+        if(selected)renderModelFields(slot,ui,stage,[],selected);
+        if(details&&!details.open)return;
         const projectId=(JSON.parse(project.value) as {id:string}).id,key=JSON.stringify([projectId,profile]);
         const pending=requests.get(key)??lookup(projectId,profile);
         requests.set(key,pending);
-        if(selected)renderModelFields(slot,ui,stage,[],selected);
         const status=document.createElement('small');
         status.setAttribute('role','status');status.textContent=ui.text('loading');slot.append(status);
         slot.setAttribute('aria-busy','true');
@@ -37,6 +39,7 @@ export function bindDecisionHarnessModels(form:HTMLFormElement,ui:KanbanPresenta
         if(name==='primaryResource')updateAll(selectedDecisionHarnessModels(new FormData(form)));
         else for(const stage of stages)if(name==='harness-'+stage)void refresh(stage);
     });
+    details?.addEventListener('toggle',()=>{if(details.open)updateAll(selectedDecisionHarnessModels(new FormData(form)));});
     updateAll(initial);
 }
 function renderModelFields(slot:HTMLElement,ui:KanbanPresentation,stage:KanbanHarnessStage,models:KanbanHarnessModel[],selected?:KanbanHarnessModelSelection):void {

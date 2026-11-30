@@ -60,8 +60,11 @@ it('submits three independent Harness choices and omits roles that use board def
     ]}));
     root.innerHTML=decisionResourcesForm(ui as never,[{reference:{system:'projects',id:'project'},label:'Project'}],false,undefined,[],false,false,undefined,{fields});
     const form=root.querySelector('form')!;
+    const mode=form.querySelector('[name=decisionRunMode]')!;
+    const session=form.querySelector<HTMLSelectElement>('[name=harness-decision]')!;
+    expect(mode.compareDocumentPosition(session)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(selectedDecisionResources(new FormData(form)).harnesses).toBeUndefined();
-    form.querySelector<HTMLSelectElement>('[name=harness-decision]')!.value='adapter-a';
+    session.value='adapter-a';
     form.querySelector<HTMLSelectElement>('[name=harness-execution]')!.value='adapter-b';
     expect(selectedDecisionResources(new FormData(form)).harnesses).toEqual({decision:'adapter-a',execution:'adapter-b'});
     root.innerHTML=taskHarnessRecoveryForm(ui as never,{itemId:'task',revision:'revision',canRetry:false,canSelectCurrentVersion:false,related:[],
@@ -83,6 +86,7 @@ it('loads one model catalog for a Harness shared by stages and keeps independent
         const form=root.querySelector('form')!,lookup=vi.fn(async()=>[{id:'model',label:'Model',reasoningEfforts:[{id:'high',label:'High'}]}]);
         bindDecisionHarnessModels(form,ui as never,lookup);
         expect(lookup).not.toHaveBeenCalled();
+        form.querySelector<HTMLDetailsElement>('[data-decision-models]')!.open=true;
         for(const role of ['decision','execution']){
             const select=form.querySelector<HTMLSelectElement>('[name=harness-'+role+']')!;
             select.value='profile';select.dispatchEvent(new Event('change',{bubbles:true}));
@@ -96,7 +100,7 @@ it('loads one model catalog for a Harness shared by stages and keeps independent
     }finally{root.remove();}
 });
 
-it('shows a resolved decision Harness, model and effort before creation and keeps frozen choices on retry',async()=>{
+it('keeps the frozen model selection while folded and loads the catalog when expanded',async()=>{
     const root=document.createElement('div');document.body.append(root);
     try{
         const harnesses={decision:'agy'},models={decision:{modelId:'neon',reasoningEffort:'high'}};
@@ -105,7 +109,13 @@ it('shows a resolved decision Harness, model and effort before creation and keep
         const draft=decisionHarnessDraft(catalog);
         root.innerHTML=decisionResourcesForm(ui as never,[{reference:{system:'projects',id:'project'},label:'Project'}],false,undefined,[],false,false,undefined,catalog,draft.harnesses);
         const form=root.querySelector('form')!;
-        bindDecisionHarnessModels(form,ui as never,async()=>[{id:'neon',label:'Gemini Neon',reasoningEfforts:[{id:'high',label:'High'}]}],draft.harnessModels);
+        const lookup=vi.fn(async()=>[{id:'neon',label:'Gemini Neon',reasoningEfforts:[{id:'high',label:'High'}]}]);
+        const settings=form.querySelector<HTMLDetailsElement>('[data-decision-models]')!;
+        bindDecisionHarnessModels(form,ui as never,lookup,draft.harnessModels);
+        expect(settings.open).toBe(false);
+        expect(lookup).not.toHaveBeenCalled();
+        expect(selectedDecisionHarnessModels(new FormData(form))).toEqual(models);
+        settings.open=true;
         await vi.waitFor(()=>expect(form.querySelector('[name=harness-model-decision] option:checked')?.textContent).toBe('Gemini Neon'));
         expect(form.querySelector('[name=harness-effort-decision] option:checked')?.textContent).toBe('High');
         expect(selectedDecisionResources(new FormData(form)).harnesses).toEqual(harnesses);

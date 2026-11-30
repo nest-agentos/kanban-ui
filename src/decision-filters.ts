@@ -5,7 +5,7 @@ import {escapeAttr,escapeHTML} from './html';
 import {button} from './view';
 
 const statusGroups = {
-    active:['waiting','running','needs-action','checking','cancelling'],
+    active:['waiting','running','needs-action','checking','waiting-verification','cancelling'],
     ended:['completed','cancelled','failed','rejected','superseded'],
 } as const;
 

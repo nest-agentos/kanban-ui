@@ -17,12 +17,14 @@ export function decisionResourcesForm(ui:KanbanPresentation,resources?:KanbanRec
     const primaryOptions=sourceLocked?resources?.filter(row=>row.reference.system===preferred?.system&&row.reference.id===preferred.id):resources;
     const secondary=resources?.length?multiselectField(ui,ui.text('secondaryProjects'),choices??''):'';
     const primary=resources?.length?`<label>${escapeHTML(ui.text('primaryProject'))}<select name="primaryResource" required>${missing?`<option selected data-unavailable="true" value="${escapeAttr(JSON.stringify(preferred))}">${escapeHTML(preferred.id)} · ${escapeHTML(ui.text('decisionProjectUnavailable'))}</option>`:''}${primaryOptions?.map(row=>`<option data-group="${escapeAttr(row.group??'')}" value="${escapeAttr(JSON.stringify(row.reference))}" ${preferred?.system===row.reference.system&&preferred.id===row.reference.id?'selected':''}>${escapeHTML(row.label)} · ${escapeHTML(row.reference.id)}</option>`).join('')}</select></label>`:'';
-    const details=resources?.length?`${secondary}${decisionModuleChoices(ui,modules,selectedModules??(ui.defaultDecisionModuleId?[ui.defaultDecisionModuleId]:[]))}${decisionHarnessFields(harnessCatalog,harnesses,undefined,true,true)}`:'';
+    const harnessFields=decisionHarnessFields(harnessCatalog,harnesses,undefined,true,true);
+    const details=resources?.length?`${secondary}${decisionModuleChoices(ui,modules,selectedModules??(ui.defaultDecisionModuleId?[ui.defaultDecisionModuleId]:[]))}
+        ${decisionRunMode(ui,undefined,recurringOnly,manualStart)}
+        ${harnessFields?`<details class="kanban__decision-models" data-decision-models><summary>${escapeHTML(ui.text('decisionSessionModels'))}</summary>${harnessFields}</details>`:''}`:'';
     return `${panelHeader(ui,ui.text(recurringOnly?'newLoopDecision':'newDecision'))}<form data-form="decision-conversation"><p class="kanban__form-hint">${escapeHTML(ui.text(sourceLocked?'loopSourceHelp':'decisionProjectsHelp'))}</p>
         ${resources===undefined?`<p role="status">${escapeHTML(ui.text(failed?'decisionProjectsFailed':'loading'))}</p>${failed?`<button type="button" data-action="decision-resources-retry" data-recurring-only="${recurringOnly}">${escapeHTML(ui.text('retry'))}</button>`:''}`:primary||`<p>${escapeHTML(ui.text('decisionProjectsEmpty'))}</p>`}
         ${details}
-        ${resources?.length?decisionRunMode(ui,undefined,recurringOnly,manualStart):''}
-        <div class="kanban__actions"><button class="kanban__primary" ${resources?.length?'':'disabled'}>${escapeHTML(ui.text('createDecisionSession'))}</button></div></form>`;
+        <div class="kanban__actions kanban__decision-submit"><button class="kanban__primary" ${resources?.length?'':'disabled'}>${escapeHTML(ui.text('createDecisionSession'))}</button></div></form>`;
 }
 
 export function decisionHarnessRecoveryForm(ui:KanbanPresentation,conversation:KanbanRecordConversation,catalog:KanbanBoardSettingsCatalog):string {

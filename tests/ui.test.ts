@@ -520,12 +520,16 @@ it('opens a conversation from a decision detail creation action without creating
 it('keeps one decision creation identity across unknown admission and failed session navigation',async()=>{
  const f=await fixture();await f.service.create({id:'decision-retry',title:'Board',scope:{kind:'system'},members:[{kind:'human',id:'person',responsibility:'Manage'}]});
  let attempt=0;const start=vi.fn(async(boardId:string,request:{operationId:string})=>{
-  if(++attempt===1)throw Object.assign(Error('unknown'),{code:'EIO'});
+  if(++attempt===1)throw Object.assign(Error('private endpoint'),{code:'DECISION_CELL_CONNECTION_REFUSED',outcome:'unknown'});
   return {id:request.operationId,boardId,state:'clarifying',resourceId:'/native/decision',createdAt:1};
  });Object.assign(f.service,{startRecordConversation:start});f.openSession.mockRejectedValueOnce(Error('open failed'));
  await f.view.openResource('/board/decision-retry/@decision');
  await click(f.root,'[data-action=new-decision]');
- for(let n=0;n<3;n++)await submit(f.root,'decision-conversation');
+ await submit(f.root,'decision-conversation');
+ expect(f.root.textContent).toContain('DECISION_CELL_CONNECTION_REFUSED');
+ expect(f.root.textContent).toContain('WRITE_OUTCOME_UNKNOWN');
+ expect(f.root.textContent).not.toContain('private endpoint');
+ for(let n=0;n<2;n++)await submit(f.root,'decision-conversation');
  expect(new Set(start.mock.calls.map(call=>call[1].operationId)).size).toBe(1);expect(f.openSession).toHaveBeenCalledTimes(2);
  await click(f.root,'[data-action=new-decision]');await submit(f.root,'decision-conversation');expect(start.mock.calls[3][1].operationId).not.toBe(start.mock.calls[0][1].operationId);
 });
