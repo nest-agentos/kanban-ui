@@ -95,3 +95,15 @@ it('separates unresolved and passed cases with environment labels, advice, folde
     expect(root.querySelector('input[data-waive-case="baseline.broken"]')).toBeNull();
     expect(root.querySelector('input[data-waive-case="release.source"]')).toBeNull();
 });
+
+it('tells the operator how to recover from a test runner startup error',()=>{
+    const ui={text:(key:string)=>key,icons:{}} as never;
+    const item={id:'e1',title:'Dictation',outcome:'retry' as const,code:'BATCH_VERIFICATION_TEST_ENVIRONMENT',
+        cases:[{id:'chat.dictation',kind:'check' as const,outcome:'retry' as const,code:'VERIFICATION_TEST_OPTIONS_UNSUPPORTED'}]};
+    const page:KanbanBatchVerificationPage={entries:[],automaticRepair:false,
+        batches:[{id:'b1',version:'v1',serviceId:'web',sourceCommit:'abc',createdAt:10,completedAt:20,items:[item]}]};
+    const root=document.createElement('div');
+    root.innerHTML=batchVerificationView(ui,page,'board',false,false,undefined,undefined,'b1');
+    expect(root.querySelector('.kanban__verification-reason')?.textContent).toContain('BATCH_VERIFICATION_TEST_ENVIRONMENT');
+    expect(root.querySelector('.kanban__verification-case-advice')?.textContent).toBe('batchVerification.caseAdvice.environmentOptions');
+});

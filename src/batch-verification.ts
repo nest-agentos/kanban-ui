@@ -62,6 +62,7 @@ function renderPendingSection(ui:KanbanPresentation,entries:KanbanBatchVerificat
 }
 
 function renderPendingCard(ui:KanbanPresentation,row:KanbanBatchVerificationEntry,label:LabelFn,state:LabelFn,sessionUrl?:(id:string)=>string):string {
+    const cases=parseEvidence(row.evidence).cases;
     const actions=[
         row.batchId?verificationLink(ui,row.boardId,row.batchId,ui.text('batchVerification.viewReport')):'',
         row.sessionResource&&sessionUrl?`<a class="kanban__verification-action-link" href="${escapeAttr(sessionUrl(row.sessionResource))}">${escapeHTML(ui.text('enterSession'))}</a>`:'',
@@ -73,11 +74,11 @@ function renderPendingCard(ui:KanbanPresentation,row:KanbanBatchVerificationEntr
     return `<article class="kanban__verification-card" data-verification-state="${escapeAttr(row.state)}">
         <div class="kanban__verification-card-head">
             <a class="kanban__verification-title" href="${escapeAttr(taskUrl(ui,row.taskBoardId,row.itemId))}" data-action="batch-verification-task" data-batch-task="${escapeAttr(row.itemId)}" data-batch-board="${escapeAttr(row.taskBoardId)}">${escapeHTML(row.title)}</a>
-            ${statusBadge(row.state,state(row.state))}
+            ${statusBadge(row.state,environmentState(ui,row.code,cases,state(row.state)))}
         </div>
         ${meta?`<div class="kanban__verification-meta">${meta}</div>`:''}
-        ${row.code?`<p class="kanban__verification-reason">${batchVerificationReason(ui,row.code)}</p>`:''}
-        ${row.evidence?renderEvidenceDetails(ui,{cases:parseEvidence(row.evidence).cases,evidence:row.evidence},false,false):''}
+        ${row.code?`<p class="kanban__verification-reason">${entryReason(ui,row.code,cases)}</p>`:''}
+        ${row.evidence?renderEvidenceDetails(ui,{cases,evidence:row.evidence},false,false):''}
         ${actions?`<div class="kanban__verification-card-actions">${actions}</div>`:''}
     </article>`;
 }
@@ -164,11 +165,13 @@ function renderReportItem(ui:KanbanPresentation,batchId:string,row:KanbanVerific
     const title=row.taskBoardId&&row.itemId
         ?`<a class="kanban__verification-title" href="${escapeAttr(taskUrl(ui,row.taskBoardId,row.itemId))}" data-action="batch-verification-task" data-batch-task="${escapeAttr(row.itemId)}" data-batch-board="${escapeAttr(row.taskBoardId)}">${escapeHTML(row.title)}</a>`
         :`<strong class="kanban__verification-title">${escapeHTML(row.title)}</strong>`;
-    const badges=row.waiver?`${statusBadge('waived',state('waived'))}${statusBadge(outcome,state(outcome))}`:statusBadge(outcome,state(outcome));
+    const cases=row.cases?.length?row.cases:parseEvidence(row.evidence).cases;
+    const labelForOutcome=environmentState(ui,row.code,cases,state(outcome));
+    const badges=row.waiver?`${statusBadge('waived',state('waived'))}${statusBadge(outcome,labelForOutcome)}`:statusBadge(outcome,labelForOutcome);
     const actions=renderReportItemActions(ui,batchId,row,canWaiveItem,label,sessionUrl);
     return `<article class="kanban__verification-card" data-verification-result="${escapeAttr(outcome)}" data-verification-state="${escapeAttr(cardState)}">
         <div class="kanban__verification-card-head">${title}<div class="kanban__verification-pills">${badges}</div></div>
-        ${row.code?`<p class="kanban__verification-reason">${batchVerificationReason(ui,row.code)}</p>`:''}
+        ${row.code?`<p class="kanban__verification-reason">${entryReason(ui,row.code,cases)}</p>`:''}
         ${row.waiver?renderWaiver(ui,row.waiver):''}
         ${row.cases?.length||row.evidence?renderEvidenceDetails(ui,row,expanded,canWaiveItem):''}
         ${actions?`<div class="kanban__verification-card-actions">${actions}</div>`:''}
@@ -271,12 +274,38 @@ function renderCaseRow(ui:KanbanPresentation,row:KanbanVerificationCaseResult,ca
 }
 
 function isEnvironmentIssue(row:KanbanVerificationCaseResult):boolean {
-    return row.code==='VERIFICATION_TEST_ENVIRONMENT'||row.outcome==='manual'&&ENV_ERROR_HINT.test(row.evidence??'');
+    return row.code?.startsWith('VERIFICATION_TEST_')===true||row.outcome==='manual'&&ENV_ERROR_HINT.test(row.evidence??'');
 }
 
 function caseAdvice(ui:KanbanPresentation,row:KanbanVerificationCaseResult,envIssue:boolean):string {
-    const key=row.kind==='baseline'?'baseline':envIssue?'environment':row.outcome;
+    const key=row.kind==='baseline'?'baseline':envIssue?environmentAdvice[row.code??'']??'environment':row.outcome;
     return ui.text('batchVerification.caseAdvice.'+key);
+}
+
+const environmentAdvice:Readonly<Record<string,string>>={
+    VERIFICATION_TEST_TIMED_OUT:'environmentTimeout',
+    VERIFICATION_TEST_SOURCE_MISSING:'environmentSource',
+    VERIFICATION_TEST_RUNNER_UNAVAILABLE:'environmentRunner',
+    VERIFICATION_TEST_OPTIONS_UNSUPPORTED:'environmentOptions',
+    VERIFICATION_TEST_ACCESS_DENIED:'environmentAccess',
+    VERIFICATION_TEST_START_FAILED:'environmentStart',
+    VERIFICATION_TEST_SUITE_FAILED:'environmentSuite',
+    VERIFICATION_TEST_REPORT_MISSING:'environmentReport',
+    VERIFICATION_TEST_REPORT_INVALID:'environmentReport',
+};
+
+function environmentBlocked(code:string|undefined,cases:KanbanVerificationCaseResult[]):boolean {
+    const open=cases.filter(row=>row.outcome!=='passed'&&!row.waiver);
+    return code==='BATCH_VERIFICATION_TEST_ENVIRONMENT'
+        ||code==='BATCH_VERIFICATION_MANUAL_CASES'&&open.length>0&&open.every(isEnvironmentIssue);
+}
+
+function environmentState(ui:KanbanPresentation,code:string|undefined,cases:KanbanVerificationCaseResult[],fallback:string):string {
+    return environmentBlocked(code,cases)?escapeHTML(ui.text('batchVerification.caseOutcome.environment')):fallback;
+}
+
+function entryReason(ui:KanbanPresentation,code:string,cases:KanbanVerificationCaseResult[]):string {
+    return batchVerificationReason(ui,environmentBlocked(code,cases)?'BATCH_VERIFICATION_TEST_ENVIRONMENT':code);
 }
 
 function outcomePills(batch:Batch,ui:KanbanPresentation):string {
