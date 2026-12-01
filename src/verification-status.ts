@@ -5,9 +5,9 @@ import type {KanbanPresentation} from './ports';
 
 export function verificationStatus(ui:KanbanPresentation,rows:KanbanVerificationStatus[]):string {
     const results=rows.map(row=>{
-        const state=row.code==='BATCH_VERIFICATION_RUNNER_UNAVAILABLE'?'not-run':row.state;
+        const state=row.state==='waived'?'waived':row.code==='BATCH_VERIFICATION_RUNNER_UNAVAILABLE'?'not-run':row.state;
         const label=ui.text('batchVerification.state.'+state);
-        const reason=row.code?' · '+decisionFailure(ui,row.code):'';
+        const reason=row.waiver?' · '+row.waiver.reason:row.code?' · '+decisionFailure(ui,row.code):'';
         return `<small data-decision-verification="${escapeAttr(state)}">${verificationLink(ui,row.boardId,row.batchId,label)}${escapeHTML(reason)}</small>`;
     });
     return `<small data-source-delivered>${escapeHTML(ui.text('decisionTable.sourceDelivered'))}</small>`+results.join('');

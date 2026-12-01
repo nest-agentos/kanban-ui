@@ -29,7 +29,7 @@ import {cardTaskStatus,cardSessionView} from './card-session';
 import {canRetryPlanning,observedPlanningRetry,planningRetryView,type PlanningRetry} from './planning-retry';
 import {planningSessionsView} from './planning-session';
 import {verificationQueue} from './deferred-verification';
-import {batchVerificationView} from './batch-verification';
+import {batchVerificationView,requestVerificationWaiverReason} from './batch-verification';
 import {panelHeader} from './panel-header';
 import {updateTaskCountdowns} from './task-state';
 import {projectKanbanTask,kanbanReference,kanbanTaskType,kanbanColumnStatus,isKanbanRecurringRunBoard,isKanbanHumanChecklistTask} from '@nestos/kanban/contracts';
@@ -1940,7 +1940,7 @@ export class KanbanWorkbench {
         const page=await service.batchVerification(this.boardId,this.batchVerificationCursor,this.selectedVerificationBatch);
         if(!this.alive(generation))return;
         this.content().innerHTML=batchVerificationView(this.presentation,page,!!service.runBatchVerification,
-            !!service.configureBatchVerification,this.options.sessionUrl,this.batchVerificationCursor,this.selectedVerificationBatch);
+            !!service.configureBatchVerification,this.options.sessionUrl,this.batchVerificationCursor,this.selectedVerificationBatch,!!service.waiveBatchVerification&&page.canWaive===true);
         this.options.selected(this.getActiveResourceId());this.mountHeaderActions();
     }
     private async batchVerificationAction(action:string,target:HTMLElement):Promise<void>{
@@ -1952,6 +1952,7 @@ export class KanbanWorkbench {
             return;
         }
         this.operationStage='ui.'+action;
+        if(action==='batch-verification-waive'&&!await this.waiveVerification(target))return;
         if(action==='batch-verification-run'){
             target.dataset.operationId??=randomUUID();
             await service?.runBatchVerification?.(this.boardId,target.dataset.operationId);
@@ -1964,6 +1965,18 @@ export class KanbanWorkbench {
         }
         this.batchVerificationCursor=action==='batch-verification-older'?target.dataset.cursor:undefined;
         await this.showBatchVerification();
+    }
+    private async waiveVerification(target:HTMLElement):Promise<boolean>{
+        const service=this.options.service,board=this.boardId;
+        if(!service?.waiveBatchVerification)return false;
+        const reason=await requestVerificationWaiverReason(this.presentation,target.dataset.waiverReason);
+        if(!reason||board!==this.boardId||!target.isConnected)return false;
+        if(target.dataset.waiverReason!==reason)target.dataset.operationId=randomUUID();
+        target.dataset.waiverReason=reason;
+        await service.waiveBatchVerification(board,{
+            operationId:target.dataset.operationId!,batchId:target.dataset.verificationBatch!,entryId:target.dataset.verificationEntry!,reason,
+        });
+        return true;
     }
     private async openVerificationQueue(itemId?:string):Promise<void> {
         const board=await this.options.service?.read(this.boardId);
