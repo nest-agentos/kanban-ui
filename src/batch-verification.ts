@@ -289,6 +289,7 @@ function caseAdvice(ui:KanbanPresentation,row:KanbanVerificationCaseResult,envIs
 
 const environmentAdvice:Readonly<Record<string,string>>={
     VERIFICATION_TEST_TIMED_OUT:'environmentTimeout',
+    VERIFICATION_TEST_BATCH_BUDGET:'environmentBatchBudget',
     VERIFICATION_TEST_SOURCE_MISSING:'environmentSource',
     VERIFICATION_TEST_RUNNER_UNAVAILABLE:'environmentRunner',
     VERIFICATION_TEST_OPTIONS_UNSUPPORTED:'environmentOptions',
