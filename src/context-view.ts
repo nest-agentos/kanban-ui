@@ -5,6 +5,7 @@ import {formatDateTime} from '@nestos/ui-common';
 import {decisionEntry,managementTaskLink} from './decision-entry';
 import {recurrenceView} from './decision-recurrence';
 import {decisionTable} from './decision-table';
+import {verificationLink} from './verification-status';
 import {DEFAULT_DECISION_SORT,type DecisionSort} from './decision-sort';
 import type {DecisionTablePage} from './decision-table-data';
 import {menuButton} from './references';
@@ -21,15 +22,16 @@ import {suggestionField, selectedItems} from './suggestion-field';
 import {escapeHTML, escapeAttr} from './html';
 import type {KanbanBoardSummary, KanbanItem, KanbanProjectRecord, KanbanRecordPage, KanbanSourceRef, KanbanDecisionFilters, KanbanRecordResource} from '@nestos/kanban/contracts';
 import {button, field, textarea, contextTabs, boardHeader, filterBar} from './view';
-export function recordsView(ui: KanbanPresentation, page: KanbanRecordPage, kind: KanbanProjectRecord['kind'], hasPrevious: boolean, board?: KanbanBoardSummary,resources=false,catalog?:{resources:KanbanRecordResource[]|undefined},sort:DecisionSort=DEFAULT_DECISION_SORT,filters:KanbanDecisionFilters={}): string {
+export function recordsView(ui: KanbanPresentation, page: KanbanRecordPage, kind: KanbanProjectRecord['kind'], hasPrevious: boolean, board?: KanbanBoardSummary,resources=false,catalog?:{resources:KanbanRecordResource[]|undefined},sort:DecisionSort=DEFAULT_DECISION_SORT,filters:KanbanDecisionFilters={},batchVerification=false): string {
+    const verification=board&&batchVerification?verificationLink(ui,board.id):'';
     return `${board ? boardHeader(ui, board, kind) : `<header class="kanban__toolbar"><h2>${escapeHTML(ui.text(kind))}</h2></header>`}
-        ${contextTabs(ui,kind,board?.attention,resources)}${kind==='decision'?`${decisionToolbar(ui,(page as DecisionTablePage).archiveView,filters,catalog)}${decisionTable(ui,page as DecisionTablePage,board,undefined,undefined,catalog?.resources,sort)}`:`<p>${escapeHTML(ui.text('recordHelp'))}</p><div class="kanban__record-list" tabindex="0" aria-label="${escapeAttr(ui.text(kind))}">${recordLinks(ui,page,board)}${!page.total?`<p>${escapeHTML(ui.text('emptyRecords'))}</p>`:''}</div>`}
+        ${contextTabs(ui,kind,board?.attention,resources)}${kind==='decision'?`${decisionToolbar(ui,(page as DecisionTablePage).archiveView,filters,catalog,verification)}${decisionTable(ui,page as DecisionTablePage,board,undefined,undefined,catalog?.resources,sort)}`:`<p>${escapeHTML(ui.text('recordHelp'))}</p><div class="kanban__record-list" tabindex="0" aria-label="${escapeAttr(ui.text(kind))}">${recordLinks(ui,page,board)}${!page.total?`<p>${escapeHTML(ui.text('emptyRecords'))}</p>`:''}</div>`}
         <footer class="kanban__toolbar">${hasPrevious ? button(ui, 'records-first', 'first') : ''}${page.nextCursor ? button(ui, 'records-next', 'next') : ''}</footer>`;
 }
-function decisionToolbar(ui:KanbanPresentation,archive:Parameters<typeof decisionArchiveToolbar>[1],filters:KanbanDecisionFilters,catalog?:{resources:KanbanRecordResource[]|undefined}):string {
+function decisionToolbar(ui:KanbanPresentation,archive:Parameters<typeof decisionArchiveToolbar>[1],filters:KanbanDecisionFilters,catalog?:{resources:KanbanRecordResource[]|undefined},verification=''):string {
     const {actions,results}=decisionArchiveToolbar(ui,archive);
     return filterBar(ui,{form:'decision-search',label:'decisionFilters.search',submit:'decisionFilters.submitSearch',search:filters.search,maxLength:DECISION_SEARCH_LIMIT,
-        extraClass:'kanban__decision-filters',extras:decisionFiltersView(ui,filters,catalog?.resources,!!catalog)+actions})+results;
+        extraClass:'kanban__decision-filters',extras:decisionFiltersView(ui,filters,catalog?.resources,!!catalog)+verification+actions})+results;
 }
 function executionRun(ui:KanbanPresentation,board:KanbanBoardSummary,run:import('@nestos/kanban/contracts').KanbanRecordExecution):string {
     if(run.code==='DECISION_DEPENDENCY_WAITING')return `<p role="status">${escapeHTML(ui.text('errors.DECISION_DEPENDENCY_WAITING'))}</p>`;

@@ -1169,7 +1169,7 @@ export class KanbanWorkbench {
         const page=this.recordPage as import('./decision-table-data').DecisionTablePage;
         page.archiveView={archived:false,available:!!this.options.service.archiveRecords,selected:[...this.decisionSelection.items.keys()],results:this.decisionSelection.results,drafts:{available:!!this.options.service.removeRecordConversations,selected:[...this.decisionDraftSelection.items.keys()],results:this.decisionDraftSelection.results}};
         this.content().innerHTML=this.ui.recordsView(page,this.recordKind,!!this.recordCursor,this.board,!!this.options.service.boardWorkResources,this.options.service.recordResources?{resources:this.resourceCatalog}:undefined,this.recordDecisionSort,
-            {...this.decisionFilters,resources:this.decisionFilters.resources??(this.recordResource?[this.recordResource]:undefined)});
+            {...this.decisionFilters,resources:this.decisionFilters.resources??(this.recordResource?[this.recordResource]:undefined)},!!this.options.service.batchVerification);
     }
     private async removeSelectedDecisionDrafts():Promise<void>{
         const service=this.options.service!,selection=this.decisionDraftSelection;
