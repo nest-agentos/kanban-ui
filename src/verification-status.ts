@@ -13,7 +13,11 @@ export function verificationStatus(ui:KanbanPresentation,rows:KanbanVerification
     return `<small data-source-delivered>${escapeHTML(ui.text('decisionTable.sourceDelivered'))}</small>`+results.join('');
 }
 
+export function verificationPath(boardId:string,batchId?:string):string {
+    return '/board/'+encodeURIComponent(boardId)+'/@verification'+(batchId?'/'+encodeURIComponent(batchId):'');
+}
+
 export function verificationLink(ui:KanbanPresentation,boardId:string,batchId?:string,label=ui.text('batchVerification.title')):string {
-    const path='/board/'+encodeURIComponent(boardId)+'/@verification'+(batchId?'/'+encodeURIComponent(batchId):'');
+    const path=verificationPath(boardId,batchId);
     return `<a href="${escapeAttr(ui.referenceUrl?.(path)??'#')}" data-action="batch-verification-open" data-verification-path="${escapeAttr(path)}">${escapeHTML(label)}</a>`;
 }

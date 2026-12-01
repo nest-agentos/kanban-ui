@@ -107,3 +107,21 @@ it('tells the operator how to recover from a test runner startup error',()=>{
     expect(root.querySelector('.kanban__verification-reason')?.textContent).toContain('BATCH_VERIFICATION_TEST_ENVIRONMENT');
     expect(root.querySelector('.kanban__verification-case-advice')?.textContent).toBe('batchVerification.caseAdvice.environmentOptions');
 });
+
+it('offers the newest batch on a historical report and refreshes the selected report independently',()=>{
+    const ui={text:(key:string)=>key,icons:{}} as never;
+    const history=[['old',1],['newest',3],['middle',2]] as const;
+    const page:KanbanBatchVerificationPage={entries:[],automaticRepair:false,batches:history.map(([id,createdAt])=>({
+        id,createdAt,version:id,serviceId:'web',sourceCommit:'abc',items:[],
+    }))};
+    const root=document.createElement('div');
+    root.innerHTML=batchVerificationView(ui,page,'board',false,false,undefined,undefined,'old');
+    const latest=root.querySelector('[data-titlebar-action][data-action=batch-verification-open]');
+    expect(latest?.textContent).toBe('batchVerification.latestReport');
+    expect(latest?.getAttribute('data-verification-path')).toBe('/board/board/@verification/newest');
+    expect(root.querySelector('[data-action=batch-verification-refresh]')?.textContent).toBe('batchVerification.refreshReport');
+    expect(root.querySelector('.kanban__verification-version')?.textContent).toBe('old');
+
+    root.innerHTML=batchVerificationView(ui,page,'board',false,false,undefined,undefined,'newest');
+    expect(root.querySelector('[data-titlebar-action][data-action=batch-verification-open]')).toBeNull();
+});

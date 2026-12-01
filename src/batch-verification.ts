@@ -2,7 +2,7 @@ import type {KanbanBatchVerificationEntry,KanbanBatchVerificationPage,KanbanVeri
 import {escapeAttr,escapeHTML} from './html';
 import type {KanbanPresentation} from './ports';
 import {formatDateTime,Modal} from '@nestos/ui-common';
-import {verificationLink} from './verification-status';
+import {verificationLink,verificationPath} from './verification-status';
 
 type Batch=KanbanVerificationBatch;
 type LabelFn=(key:string)=>string;
@@ -20,7 +20,7 @@ export function batchVerificationView(ui:KanbanPresentation,page:KanbanBatchVeri
     const state:LabelFn=key=>label('state.'+key);
     const allowed=new Set(canWaive?page.entries.filter(row=>row.batchId&&['manual','failed','retry'].includes(row.state)).map(row=>row.batchId+'/'+row.id):[]);
     const projectNames=new Map(page.projectTasks?.map(task=>[task.projectId,task.projectName]));
-    if(selectedBatch)return renderReport(ui,page.batches.find(batch=>batch.id===selectedBatch),boardId,projectNames,allowed,label,state,sessionUrl);
+    if(selectedBatch)return renderReport(ui,page.batches,selectedBatch,boardId,projectNames,allowed,label,state,sessionUrl);
     return `${renderMainHeader(ui,page,canRun,canConfigure,label)}
         <div class="kanban__verification-body">
             ${renderProjectTasks(page.projectTasks,ui,label,state)}
@@ -95,7 +95,7 @@ function renderHistorySection(ui:KanbanPresentation,page:KanbanBatchVerification
 }
 
 function renderHistoryRow(ui:KanbanPresentation,batch:Batch,boardId:string,projects:Map<string,string|undefined>):string {
-    const path='/board/'+encodeURIComponent(boardId)+'/@verification/'+encodeURIComponent(batch.id);
+    const path=verificationPath(boardId,batch.id);
     const project=batch.projectId?projects.get(batch.projectId):undefined;
     const pills=outcomePills(batch,ui);
     return `<article class="kanban__verification-history-item"><a class="kanban__verification-batch" href="${escapeAttr(ui.referenceUrl?.(path)??'#')}" data-action="batch-verification-open" data-verification-path="${escapeAttr(path)}">
@@ -108,11 +108,16 @@ function renderHistoryRow(ui:KanbanPresentation,batch:Batch,boardId:string,proje
     </a></article>`;
 }
 
-function renderReport(ui:KanbanPresentation,batch:Batch|undefined,boardId:string,projects:Map<string,string|undefined>,
+function renderReport(ui:KanbanPresentation,batches:Batch[],selectedId:string,boardId:string,projects:Map<string,string|undefined>,
     allowed:ReadonlySet<string>,label:LabelFn,state:LabelFn,sessionUrl?:(id:string)=>string):string {
+    const batch=batches.find(row=>row.id===selectedId);
+    // A direct link may put the selected historical batch before the latest history page.
+    const latest=batches.reduce<Batch|undefined>((newest,row)=>!newest||row.createdAt>newest.createdAt?row:newest,undefined);
+    const latestButton=latest&&latest.id!==selectedId
+        ?`<button type="button" data-titlebar-action data-action="batch-verification-open" data-verification-path="${escapeAttr(verificationPath(boardId,latest.id))}">${label('latestReport')}</button>`:'';
     return `<header class="kanban__page-header" data-titlebar><span class="kanban__navigation" data-navigation></span>
         <h2 data-titlebar-title>${label('report')}</h2><div class="kanban__actions">
-        <button type="button" data-titlebar-action data-action="batch-verification-refresh">${escapeHTML(ui.text('refresh'))}</button></div></header>
+        ${latestButton}<button type="button" data-titlebar-action data-action="batch-verification-refresh">${label('refreshReport')}</button></div></header>
         <div class="kanban__verification-body" data-verification-report>
             ${renderReportOverview(ui,batch,boardId,projects)}
             ${batch?renderReportGroups(ui,batch,allowed,label,state,sessionUrl):''}
