@@ -218,7 +218,7 @@ export class KanbanWorkbench {
             const help=(event.target as HTMLElement).closest<HTMLElement>('[data-context-help]');
             if(help){if(!help.matches(':disabled'))this.hints.show(help,help.dataset.contextHelp!);return;}
             if (!(event.target as HTMLElement).closest('[data-action], [data-board], [data-item], [data-session], [data-record], [data-context]')) return;
-            if((event.target as HTMLElement).closest('a[data-item],a[data-action="open-decision-task"],a[data-action="batch-verification-task"]'))event.preventDefault();
+            if((event.target as HTMLElement).closest('a[data-item],a[data-action="open-decision-task"],a[data-action="batch-verification-task"],a[data-action="batch-verification-open"]'))event.preventDefault();
             void this.run(async () => {
                 await this.click(event);
                 if (element === sidebar) this.options.activated?.();
@@ -1945,8 +1945,9 @@ export class KanbanWorkbench {
     }
     private async batchVerificationAction(action:string,target:HTMLElement):Promise<void>{
         const service=this.options.service;
-        if(action==='batch-verification-task'){
-            const path='/board/'+encodeURIComponent(target.dataset.batchBoard!)+'/'+encodeURIComponent(target.dataset.batchTask!);
+        if(action==='batch-verification-task'||action==='batch-verification-open'){
+            const path=action==='batch-verification-open'?target.dataset.verificationPath!:
+                '/board/'+encodeURIComponent(target.dataset.batchBoard!)+'/'+encodeURIComponent(target.dataset.batchTask!);
             if(this.options.navigate)await this.options.navigate(path);else await this.loadResource(path);
             return;
         }

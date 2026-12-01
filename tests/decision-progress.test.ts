@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import {expect,it,vi} from 'vitest';
 import {decisionTable} from '../src/decision-table';
+import {taskStatus} from '../src/task-state';
 import {decisionRowState} from '../src/decision-row-state';
 import {readDecisionTablePage} from '../src/decision-table-data';
 import {recordAttentionFingerprint} from '@nestos/kanban/contracts';
@@ -146,4 +147,28 @@ it('shows native approval as attention with both review and original task Sessio
  expect(root.querySelector('td:nth-child(3)')?.textContent).toContain('decisionTable.state.waiting-approval');
  expect(root.querySelector('[data-action=open-session-interaction]')?.getAttribute('data-interaction-resource')).toBe('/native/approval');
  expect(root.querySelector('[data-action=open-decision-task-session]')).not.toBeNull();expect(root.querySelector('[data-decision-attention]')).not.toBeNull();
+});
+
+it('shows source delivery, the exact verification blocker and batch, and the independent cleanup issue',()=>{
+ const value=row('needs-action');
+ const verification=[{boardId:'/board/development',projectId:'project',batchId:'verify-existing',state:'manual' as const,code:'BATCH_VERIFICATION_RUNNER_UNAVAILABLE'}];
+ Object.assign(value.value.progress,{sourceDelivered:true,verification,reason:'BATCH_VERIFICATION_NEEDS_ACTION',
+  followUps:[{boardId:'target',itemId:'task',state:'blocked',phase:'cleanup',code:'SERVICE_STOPPING'}]});
+ const root=render(value,{...ui,referenceUrl:(path:string)=>'#/kanban/'+encodeURIComponent(path)} as typeof ui);
+ const status=root.querySelector('[data-decision-verification=not-run]')!;
+ expect(root.querySelector('[data-source-delivered]')?.textContent).toBe('decisionTable.sourceDelivered');
+ expect(status.textContent).toContain('BATCH_VERIFICATION_RUNNER_UNAVAILABLE');
+ expect(status.querySelector('a')?.getAttribute('href')).toBe('#/kanban/'+encodeURIComponent('/board/'+encodeURIComponent('/board/development')+'/@verification/verify-existing'));
+ expect(root.textContent).not.toContain('BATCH_VERIFICATION_NEEDS_ACTION');
+ expect(root.querySelector('[data-decision-follow-up]')?.textContent).toContain('SERVICE_STOPPING');
+ expect(taskStatus(ui,{phase:'completed',actions:[],verification})).toContain('data-task-phase="completed"');
+});
+
+it('makes a changed verification result actionable again without changing its aggregate state',()=>{
+ const value=row('needs-action');
+ value.value.progress.verification=[{boardId:'board',projectId:'repo',state:'manual',code:'BATCH_VERIFICATION_RUNNER_UNAVAILABLE'}];
+ value.value.attentionDismissal={fingerprint:recordAttentionFingerprint(value.value,value.conversations)};
+ expect(decisionRowPriority(value)).toBe(1);
+ value.value.progress.verification[0].code='BATCH_VERIFICATION_REPAIR_LIMIT';
+ expect(decisionRowPriority(value)).toBe(0);
 });
