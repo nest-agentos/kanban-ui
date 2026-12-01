@@ -85,6 +85,7 @@ export class KanbanWorkbench {
     private batchVerificationPage=false;
     private batchVerificationCursor?:string;
     private selectedVerificationBatch?:string;
+    private batchVerificationSignature?:string;
     private worktreeCursor?:string;
     private includeCleanedWorktrees=false;
     private worktreePage?:import('@nestos/kanban/contracts').KanbanBoardWorkResourcePage;
@@ -185,6 +186,13 @@ export class KanbanWorkbench {
         }, {capture: true, signal});
         editor.addEventListener('change',event=>{
             const archiveTarget=event.target;
+            if(archiveTarget instanceof HTMLInputElement&&archiveTarget.hasAttribute('data-waive-case')){
+                const card=archiveTarget.closest<HTMLElement>('[data-verification-result]');
+                const button=card?.querySelector<HTMLButtonElement>('[data-action="batch-verification-waive"]');
+                const count=card?.querySelectorAll<HTMLInputElement>('input[data-waive-case]:checked').length??0;
+                if(button)button.textContent=count?this.ui.label('batchVerification.waiveSelected',{count}):this.ui.label('batchVerification.waive');
+                return;
+            }
             if(archiveTarget instanceof HTMLInputElement&&(archiveTarget.hasAttribute('data-decision-select')||archiveTarget.hasAttribute('data-decision-draft-select')||archiveTarget.hasAttribute('data-decision-select-all'))){
                 for(const record of this.recordPage?.items??[])if(archiveTarget.hasAttribute('data-decision-select-all')||record.id===archiveTarget.dataset.decisionSelect)this.decisionSelection.select(record,archiveTarget.checked);
                 for(const row of (this.recordPage as import('./decision-table-data').DecisionTablePage|undefined)?.decisionRows??[])if(row.kind==='conversation'&&(archiveTarget.hasAttribute('data-decision-select-all')||row.value.id===archiveTarget.dataset.decisionDraftSelect))this.decisionDraftSelection.select(row.value,archiveTarget.checked);
@@ -283,7 +291,7 @@ export class KanbanWorkbench {
         this.decisionFilters={};this.endedDecisionSort=undefined;
         if(scoped){this.boardId='';this.itemId='';}
         this.worktreeView=parts[3]==='@worktrees';this.worktreeCursor=undefined;if(this.worktreeView)this.itemId='';
-        this.batchVerificationPage=parts[3]==='@verification';this.batchVerificationCursor=undefined;
+        this.batchVerificationPage=parts[3]==='@verification';this.batchVerificationCursor=undefined;this.batchVerificationSignature=undefined;
         this.selectedVerificationBatch=this.batchVerificationPage&&parts[4]?decodeURIComponent(parts[4]):undefined;
         if(this.batchVerificationPage)this.itemId='';
         this.recordId = parts[3] === '@record' ? decodeURIComponent(parts[4] ?? '') : '';
@@ -322,7 +330,7 @@ export class KanbanWorkbench {
     }
     getActiveResourceId(): string {if(this.batchVerificationPage)return '/board/'+encodeURIComponent(this.boardId)+'/@verification'+(this.selectedVerificationBatch?'/'+encodeURIComponent(this.selectedVerificationBatch):'');if(this.loopCatalog)return LOOP_BOARD_PATH;if(this.loopId)return `/board/${encodeURIComponent(this.boardId)}/${this.loopDraft?'@loop-draft':'@loop'}/${encodeURIComponent(this.loopId)}`;if(this.recordResource&&(!this.boardId||this.recordKind==='decision'&&!this.recordId&&!this.itemId))return decisionListPath(this.boardId,this.recordResource);return this.boardId ? `/board/${encodeURIComponent(this.boardId)}${this.worktreeView?'/@worktrees':this.recordId ? '/@record/' + encodeURIComponent(this.recordId) : this.itemId ? '/' + encodeURIComponent(this.itemId) : this.recordKind ? '/@' + this.recordKind : ''}` : '/';}
     getViewState() {
-        const title=this.batchVerificationPage?this.ui.label('batchVerification.title'):this.loopCatalog?this.ui.label('loops'):this.loopDecision?.title||(this.board?.title??this.ui.label(this.recordResource?'projectDecisions':'title'))+(this.recordResource?' · '+this.recordResource.id:'');
+        const title=this.batchVerificationPage?this.ui.label(this.selectedVerificationBatch?'batchVerification.report':'batchVerification.title'):this.loopCatalog?this.ui.label('loops'):this.loopDecision?.title||(this.board?.title??this.ui.label(this.recordResource?'projectDecisions':'title'))+(this.recordResource?' · '+this.recordResource.id:'');
         return {title: this.drawer?.open ? this.panel().querySelector('h3')?.textContent ?? this.board?.title : title,
             context: this.board?.title, dirty: this.dirty, busy: this.busy, unavailable: this.unavailable};
     }
@@ -392,7 +400,7 @@ export class KanbanWorkbench {
             ? service.queryActivity(this.boardId, this.query) : service.query(this.boardId, this.query);
     }
     private async refreshActivity(generation: number): Promise<void> {
-        if(this.batchVerificationPage){if(!this.batchVerificationCursor)await this.showBatchVerification(generation);return;}
+        if(this.batchVerificationPage){if(!this.batchVerificationCursor)await this.showBatchVerification(generation,true);return;}
         if (this.unavailable || this.loopId || this.loopCatalog) return;
         if(this.board&&(this.recordKind||this.recordId))await this.refreshAttention(generation);
         if (this.item && this.itemId) {await Promise.all([this.loadExecutionSections(generation,this.item,this.itemArchived,this.itemTaskPhase),this.childrenTotal?this.supplement('ui.item.children',generation,()=>this.showChildren(generation,this.childPageCursor),()=>{},'[data-children]'):undefined,(this.item.planning?.execution==='children'||this.operations?.automatic?.state==='running'||operationEntries(this.operations).some(operation => ["running", "unknown","cancelling"].includes(operation.state))) ? this.loadOperations(generation) : undefined]); return;}
@@ -1933,14 +1941,21 @@ export class KanbanWorkbench {
         if (command.type === 'append-record') {this.recordId = command.record.id; this.itemId = ''; this.item = undefined;}
         await this.refresh();
     }
-    private async showBatchVerification(generation=this.generation):Promise<void>{
+    private async showBatchVerification(generation=this.generation,background=false):Promise<void>{
         const service=this.options.service;
         if(!service?.batchVerification){this.content().textContent=this.ui.label('unavailable');return;}
         this.operationStage='ui.batch-verification.read';
         const page=await service.batchVerification(this.boardId,this.batchVerificationCursor,this.selectedVerificationBatch);
         if(!this.alive(generation))return;
+        const signature=JSON.stringify([this.boardId,this.batchVerificationCursor,this.selectedVerificationBatch,page]);
+        if(background&&signature===this.batchVerificationSignature)return;
+        const scroller=this.content().querySelector<HTMLElement>('.kanban__verification-body');
+        const scrollTop=this.batchVerificationSignature?scroller?.scrollTop??0:0;
+        this.batchVerificationSignature=signature;
         this.content().innerHTML=batchVerificationView(this.presentation,page,this.boardId,!!service.runBatchVerification,
             !!service.configureBatchVerification,this.options.sessionUrl,this.batchVerificationCursor,this.selectedVerificationBatch,!!service.waiveBatchVerification&&page.canWaive===true);
+        const nextScroller=this.content().querySelector<HTMLElement>('.kanban__verification-body');
+        if(nextScroller&&scrollTop)nextScroller.scrollTop=scrollTop;
         this.options.selected(this.getActiveResourceId());this.mountHeaderActions();
     }
     private async batchVerificationAction(action:string,target:HTMLElement):Promise<void>{
@@ -1969,12 +1984,18 @@ export class KanbanWorkbench {
     private async waiveVerification(target:HTMLElement):Promise<boolean>{
         const service=this.options.service,board=this.boardId;
         if(!service?.waiveBatchVerification)return false;
-        const reason=await requestVerificationWaiverReason(this.presentation,target.dataset.waiverReason);
+        const card=target.closest<HTMLElement>('[data-verification-result]');
+        const selected=[...card?.querySelectorAll<HTMLInputElement>('input[data-waive-case]:checked')??[]].map(el=>el.dataset.waiveCase!);
+        const preview=selected.length?selected:[...card?.querySelectorAll<HTMLInputElement>('input[data-waive-case]')??[]].map(el=>el.dataset.waiveCase!);
+        const reason=await requestVerificationWaiverReason(this.presentation,target.dataset.waiverReason,preview);
         if(!reason||board!==this.boardId||!target.isConnected)return false;
-        if(target.dataset.waiverReason!==reason)target.dataset.operationId=randomUUID();
+        const key=JSON.stringify([reason,selected]);
+        if(target.dataset.waiverKey!==key)target.dataset.operationId=randomUUID();
         target.dataset.waiverReason=reason;
+        target.dataset.waiverKey=key;
         await service.waiveBatchVerification(board,{
             operationId:target.dataset.operationId!,batchId:target.dataset.verificationBatch!,entryId:target.dataset.verificationEntry!,reason,
+            ...(selected.length?{caseIds:selected}:{}),
         });
         return true;
     }

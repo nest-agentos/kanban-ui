@@ -916,7 +916,581 @@
     .kanban__decision-table .kanban__decision-table-actions { flex-direction: row; flex-wrap: wrap; }
 }
 
+/* Batch verification overview & acceptance report */
+.kanban__verification-body {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior-y: contain;
+    touch-action: pan-y;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-gutter: stable;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    padding: 2px 2px 24px;
+}
+.kanban__verification-body > * {
+    flex-shrink: 0;
+}
+.kanban__verification-toggle[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--kanban-color-primary, #2563eb) 12%, var(--kanban-bg-primary, #fff));
+    border-color: color-mix(in srgb, var(--kanban-color-primary, #2563eb) 45%, var(--kanban-border-color, #dce1e8));
+    color: var(--kanban-color-primary, #2563eb);
+    font-weight: 600;
+}
+.kanban__verification-section {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+}
+.kanban__verification-section > h3 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--kanban-text-primary, #222);
+}
+.kanban__verification-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 22px;
+    height: 20px;
+    padding: 0 7px;
+    border-radius: 999px;
+    background: var(--kanban-bg-primary, #fff);
+    border: 1px solid var(--kanban-border-color, #dce1e8);
+    color: var(--kanban-text-secondary, #64748b);
+    font-size: 12px;
+    font-weight: 600;
+}
+.kanban__verification-projects {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+    gap: 10px;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.kanban__verification-project {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px 14px;
+    border: 1px solid var(--kanban-border-color, #dce1e8);
+    border-radius: 10px;
+    background: var(--kanban-bg-primary, #fff);
+    min-width: 0;
+}
+.kanban__verification-project-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+}
+.kanban__verification-project-head > strong {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 14px;
+}
+.kanban__verification-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    font-size: 12px;
+    color: var(--kanban-text-secondary, #64748b);
+}
+.kanban__verification-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+}
+.kanban__verification-empty {
+    margin: 0;
+    padding: 14px 16px;
+    border: 1px dashed var(--kanban-border-color, #dce1e8);
+    border-radius: 10px;
+    color: var(--kanban-text-secondary, #64748b);
+    font-size: 13px;
+}
+.kanban__verification-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px 16px;
+    border: 1px solid var(--kanban-border-color, #dce1e8);
+    border-inline-start: 4px solid var(--kanban-border-color, #cbd5e1);
+    border-radius: 10px;
+    background: var(--kanban-bg-primary, #fff);
+    box-shadow: 0 1px 2px rgb(15 23 42 / 0.04);
+    min-width: 0;
+}
+.kanban__verification-card[data-verification-state="failed"] {
+    border-inline-start-color: var(--kanban-color-error, #b91c1c);
+}
+.kanban__verification-card[data-verification-state="manual"] {
+    border-inline-start-color: #d97706;
+}
+.kanban__verification-card[data-verification-state="verifying"],
+.kanban__verification-card[data-verification-state="repairing"],
+.kanban__verification-card[data-verification-state="waiting-verification"],
+.kanban__verification-card[data-verification-state="retry"] {
+    border-inline-start-color: var(--kanban-color-primary, #2563eb);
+}
+.kanban__verification-card[data-verification-state="passed"] {
+    border-inline-start-color: var(--kanban-color-success, #15803d);
+}
+.kanban__verification-card[data-verification-state="waived"] {
+    border-inline-start-color: #7c3aed;
+}
+.kanban__verification-card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px 12px;
+    min-width: 0;
+}
+.kanban__verification-title {
+    flex: 1 1 200px;
+    min-width: 0;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.45;
+    color: var(--kanban-text-primary, #222);
+    text-decoration: none;
+    overflow-wrap: anywhere;
+}
+a.kanban__verification-title:hover {
+    color: var(--kanban-color-primary, #2563eb);
+    text-decoration: underline;
+}
+.kanban__verification-version {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: var(--kanban-bg-secondary, #f1f5f9);
+    border: 1px solid var(--kanban-border-color, #dce1e8);
+    color: var(--kanban-text-primary, #334155);
+    font-size: 12px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    overflow-wrap: anywhere;
+}
+.kanban__verification-reason {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.55;
+    color: var(--kanban-text-primary, #334155);
+    overflow-wrap: anywhere;
+}
+.kanban__verification-card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px solid color-mix(in srgb, var(--kanban-border-color, #dce1e8) 65%, transparent);
+}
+.kanban__verification-card-actions a,
+.kanban__verification-action-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 34px;
+    padding: 6px 11px;
+    box-sizing: border-box;
+    border: 1px solid var(--kanban-border-color, #dce1e8);
+    border-radius: 8px;
+    background: var(--kanban-bg-primary, #fff);
+    color: var(--kanban-color-primary, #2563eb);
+    font-size: 13px;
+    font-weight: 500;
+    text-decoration: none;
+}
+.kanban__verification-card-actions a:hover,
+.kanban__verification-action-link:hover {
+    background: var(--kanban-bg-hover, #edf0f5);
+}
+.kanban__verification-card-actions button {
+    min-height: 34px;
+    padding: 6px 11px;
+    font-size: 13px;
+}
+.kanban__verification-history {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.kanban__verification-history-item {
+    margin: 0;
+}
+.kanban__verification-batch {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 14px;
+    padding: 12px 14px;
+    border: 1px solid var(--kanban-border-color, #dce1e8);
+    border-radius: 10px;
+    background: var(--kanban-bg-primary, #fff);
+    color: inherit;
+    text-decoration: none;
+    transition: border-color .15s ease, box-shadow .15s ease;
+}
+.kanban__verification-batch:hover {
+    border-color: color-mix(in srgb, var(--kanban-color-primary, #2563eb) 40%, var(--kanban-border-color, #dce1e8));
+    box-shadow: 0 2px 8px rgb(15 23 42 / 0.06);
+}
+.kanban__verification-batch-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+    min-width: 0;
+    font-size: 13px;
+}
+.kanban__verification-batch-meta > h3 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+}
+.kanban__verification-batch-meta > time {
+    font-size: 12px;
+    color: var(--kanban-text-secondary, #64748b);
+}
+.kanban__verification-pills {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+.kanban__verification-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    background: var(--kanban-bg-secondary, #f1f5f9);
+    color: var(--kanban-text-secondary, #475569);
+}
+.kanban__verification-badge[data-verification-state="passed"] {
+    background: color-mix(in srgb, #16a34a 12%, transparent);
+    color: var(--kanban-color-success, #15803d);
+}
+.kanban__verification-badge[data-verification-state="failed"] {
+    background: color-mix(in srgb, var(--kanban-color-error, #b91c1c) 12%, transparent);
+    color: var(--kanban-color-error, #b91c1c);
+}
+.kanban__verification-badge[data-verification-state="manual"],
+.kanban__verification-badge[data-verification-state="paused"] {
+    background: color-mix(in srgb, #d97706 14%, transparent);
+    color: #b45309;
+}
+.kanban__verification-badge[data-verification-state="verifying"],
+.kanban__verification-badge[data-verification-state="repairing"],
+.kanban__verification-badge[data-verification-state="waiting-verification"],
+.kanban__verification-badge[data-verification-state="retry"] {
+    background: color-mix(in srgb, var(--kanban-color-primary, #2563eb) 12%, transparent);
+    color: var(--kanban-color-primary, #2563eb);
+}
+.kanban__verification-badge[data-verification-state="waived"] {
+    background: color-mix(in srgb, #7c3aed 12%, transparent);
+    color: #6d28d9;
+}
+.kanban__verification-overview {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px 16px;
+    border: 1px solid var(--kanban-border-color, #dce1e8);
+    border-radius: 10px;
+    background: var(--kanban-bg-primary, #fff);
+}
+.kanban__verification-back a {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--kanban-color-primary, #2563eb);
+    text-decoration: none;
+}
+.kanban__verification-back a::before {
+    content: '←';
+}
+.kanban__verification-back a:hover {
+    text-decoration: underline;
+}
+.kanban__verification-group {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.kanban__verification-group > summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border: 1px solid var(--kanban-border-color, #dce1e8);
+    border-radius: 10px;
+    background: var(--kanban-bg-primary, #fff);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.kanban__verification-group[open] > summary {
+    margin-bottom: 2px;
+}
+.kanban__verification-evidence-details {
+    border: 1px solid color-mix(in srgb, var(--kanban-border-color, #dce1e8) 75%, transparent);
+    border-radius: 8px;
+    background: var(--kanban-bg-secondary, #f8fafc);
+    padding: 4px 10px;
+}
+.kanban__verification-evidence-details > summary {
+    padding: 4px 0;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--kanban-text-secondary, #64748b);
+    cursor: pointer;
+}
+.kanban__verification-evidence-body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: var(--kanban-bg-secondary, #f8fafc);
+}
+.kanban__verification-evidence-details .kanban__verification-evidence-body {
+    padding: 6px 0 4px;
+    background: transparent;
+}
+.kanban__verification-case-summary {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--kanban-text-secondary, #475569);
+}
+.kanban__verification-case-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.kanban__verification-subhead {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--kanban-text-primary, #334155);
+}
+.kanban__verification-cases {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.kanban__verification-case {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 10px;
+    border: 1px solid color-mix(in srgb, var(--kanban-border-color, #dce1e8) 80%, transparent);
+    border-radius: 8px;
+    background: var(--kanban-bg-primary, #fff);
+    font-size: 12px;
+    line-height: 1.5;
+}
+.kanban__verification-case-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+.kanban__verification-case-head > code {
+    font-weight: 600;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    overflow-wrap: anywhere;
+}
+.kanban__verification-case-check {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--kanban-color-primary, #2563eb);
+    cursor: pointer;
+}
+.kanban__verification-case-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex: 0 0 7px;
+    background: var(--kanban-text-secondary, #64748b);
+}
+.kanban__verification-case[data-case-outcome="passed"] .kanban__verification-case-dot {
+    background: var(--kanban-color-success, #15803d);
+}
+.kanban__verification-case[data-case-outcome="failed"] .kanban__verification-case-dot {
+    background: var(--kanban-color-error, #b91c1c);
+}
+.kanban__verification-case[data-case-outcome="manual"] .kanban__verification-case-dot,
+.kanban__verification-case[data-case-outcome="missing"] .kanban__verification-case-dot {
+    background: #d97706;
+}
+.kanban__verification-case[data-case-outcome="retry"] .kanban__verification-case-dot {
+    background: var(--kanban-color-primary, #2563eb);
+}
+.kanban__verification-case[data-case-outcome="waived"] .kanban__verification-case-dot {
+    background: #7c3aed;
+}
+.kanban__verification-case-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    background: var(--kanban-bg-secondary, #f1f5f9);
+    color: var(--kanban-text-secondary, #475569);
+}
+.kanban__verification-case-badge[data-case-badge="passed"] {
+    background: color-mix(in srgb, #16a34a 12%, transparent);
+    color: var(--kanban-color-success, #15803d);
+}
+.kanban__verification-case-badge[data-case-badge="failed"] {
+    background: color-mix(in srgb, var(--kanban-color-error, #b91c1c) 12%, transparent);
+    color: var(--kanban-color-error, #b91c1c);
+}
+.kanban__verification-case-badge[data-case-badge="manual"],
+.kanban__verification-case-badge[data-case-badge="environment"],
+.kanban__verification-case-badge[data-case-badge="missing"] {
+    background: color-mix(in srgb, #d97706 14%, transparent);
+    color: #b45309;
+}
+.kanban__verification-case-badge[data-case-badge="retry"] {
+    background: color-mix(in srgb, var(--kanban-color-primary, #2563eb) 12%, transparent);
+    color: var(--kanban-color-primary, #2563eb);
+}
+.kanban__verification-case-badge[data-case-badge="waived"] {
+    background: color-mix(in srgb, #7c3aed 12%, transparent);
+    color: #6d28d9;
+}
+.kanban__verification-case-detail {
+    margin: 0;
+    color: var(--kanban-text-primary, #334155);
+    overflow-wrap: anywhere;
+}
+.kanban__verification-case-advice {
+    margin: 0;
+    color: var(--kanban-text-secondary, #64748b);
+    overflow-wrap: anywhere;
+}
+.kanban__verification-case-waived {
+    margin: 0;
+    color: #6d28d9;
+    overflow-wrap: anywhere;
+}
+.kanban__verification-passed-cases,
+.kanban__verification-tech {
+    border-top: 1px solid color-mix(in srgb, var(--kanban-border-color, #dce1e8) 65%, transparent);
+    padding-top: 6px;
+}
+.kanban__verification-passed-cases > summary,
+.kanban__verification-tech > summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--kanban-text-secondary, #64748b);
+    cursor: pointer;
+}
+.kanban__verification-passed-cases > summary > span {
+    font-weight: 400;
+    overflow-wrap: anywhere;
+}
+.kanban__verification-passed-cases[open] > summary,
+.kanban__verification-tech[open] > summary {
+    margin-bottom: 6px;
+}
+.kanban__verification-modal-cases {
+    margin-bottom: 10px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: var(--kanban-bg-secondary, #f8fafc);
+    border: 1px solid var(--kanban-border-color, #dce1e8);
+    font-size: 12px;
+}
+.kanban__verification-modal-cases > p {
+    margin: 0 0 6px;
+    font-weight: 600;
+}
+.kanban__verification-modal-cases > ul {
+    margin: 0;
+    padding-inline-start: 18px;
+}
 .kanban__verification-evidence {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--kanban-text-secondary, #475569);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+}
+.kanban__verification-fingerprint {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--kanban-text-secondary, #64748b);
+}
+.kanban__verification-fingerprint > code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    overflow-wrap: anywhere;
+}
+.kanban__verification-waiver {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: color-mix(in srgb, #7c3aed 7%, var(--kanban-bg-secondary, #f8fafc));
+    border: 1px solid color-mix(in srgb, #7c3aed 22%, var(--kanban-border-color, #dce1e8));
+    font-size: 12px;
+}
+.kanban__verification-waiver > strong {
+    color: #6d28d9;
+}
+.kanban__verification-waiver > span {
+    color: var(--kanban-text-secondary, #64748b);
+}
+.kanban__verification-waiver > p {
+    margin: 2px 0 0;
+    font-size: 13px;
+    color: var(--kanban-text-primary, #222);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+@media (max-width: 768px) {
+    .kanban__verification-card,
+    .kanban__verification-overview {
+        padding: 12px;
+    }
+    .kanban__verification-card-actions a,
+    .kanban__verification-card-actions button {
+        min-height: 44px;
+    }
 }
