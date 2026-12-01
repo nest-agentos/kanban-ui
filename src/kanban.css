@@ -915,3 +915,8 @@
     .kanban__decision-table td:nth-child(6)::before, .kanban__decision-table td:nth-child(7)::before { content: attr(data-label); display: block; color: var(--kanban-text-secondary, #666); font-size: 12px; }
     .kanban__decision-table .kanban__decision-table-actions { flex-direction: row; flex-wrap: wrap; }
 }
+
+.kanban__verification-evidence {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}

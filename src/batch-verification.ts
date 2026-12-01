@@ -2,13 +2,17 @@ import type {KanbanBatchVerificationPage} from '@nestos/kanban/contracts';
 import {escapeAttr,escapeHTML} from './html';
 import type {KanbanPresentation} from './ports';
 import {formatDateTime,Modal} from '@nestos/ui-common';
+import {verificationLink} from './verification-status';
+
+type Batch=KanbanBatchVerificationPage['batches'][number];
 
 export function batchVerificationView(ui:KanbanPresentation,page:KanbanBatchVerificationPage,
-    canRun:boolean,canConfigure:boolean,sessionUrl?:(id:string)=>string,before?:string,selectedBatch?:string,canWaive=false):string {
+    boardId:string,canRun:boolean,canConfigure:boolean,sessionUrl?:(id:string)=>string,before?:string,selectedBatch?:string,canWaive=false):string {
     const label=(key:string)=>escapeHTML(ui.text('batchVerification.'+key));
     const state=(key:string)=>label('state.'+key);
     const allowed=new Set(canWaive?page.entries.filter(row=>row.batchId&&['manual','failed','retry'].includes(row.state)).map(row=>row.batchId+'/'+row.id):[]);
     const projectNames=new Map(page.projectTasks?.map(task=>[task.projectId,task.projectName]));
+    if(selectedBatch)return renderReport(ui,page.batches.find(batch=>batch.id===selectedBatch),boardId,projectNames,allowed,label,state);
     return `<header class="kanban__page-header" data-titlebar><span class="kanban__navigation" data-navigation></span>
         <h2 data-titlebar-title>${label('title')}</h2><div class="kanban__actions">
         <button type="button" data-titlebar-action data-action="batch-verification-refresh">${escapeHTML(ui.text('refresh'))}</button>
@@ -22,10 +26,10 @@ export function batchVerificationView(ui:KanbanPresentation,page:KanbanBatchVeri
         ${row.repairAttempts?' · '+label('repairAttempts')+' '+row.repairAttempts:''}</p>
         ${row.code?`<p>${batchVerificationReason(ui,row.code)}</p>`:''}
         ${row.evidence?`<p>${escapeHTML(row.evidence)}</p>`:''}
-        ${allowed.has(row.batchId+'/'+row.id)?waiverButton(label,row.batchId!,row.id):''}
+        ${row.batchId?verificationLink(ui,row.boardId,row.batchId,ui.text('batchVerification.viewReport')):''}
         ${row.sessionResource&&sessionUrl?`<a href="${escapeAttr(sessionUrl(row.sessionResource))}">${escapeHTML(ui.text('enterSession'))}</a>`:''}</article>`).join('')||`<p>${label('empty')}</p>`}</section>
-        <section class="kanban__detail-section"><h3>${label('history')}</h3>${page.batches.map(batch=>`<details${batch.id===selectedBatch?' open':''}><summary>${batch.projectId&&projectNames.get(batch.projectId)?escapeHTML(projectNames.get(batch.projectId)!)+' · ':''}${escapeHTML(batch.version)} · ${escapeHTML(formatDateTime(new Date(batch.createdAt)))} · ${batchOutcomes(batch,state)}</summary>
-        ${batch.code?`<p>${batchVerificationReason(ui,batch.code)}</p>`:''}${batch.items.map(row=>`<p><strong>${escapeHTML(row.title)}</strong> · ${state(row.outcome??'verifying')}${row.code&&row.code!==batch.code?' · '+batchVerificationReason(ui,row.code):''}${row.evidence?' · '+escapeHTML(row.evidence):''}</p>${row.waiver?renderWaiver(ui,row.waiver):''}${allowed.has(batch.id+'/'+row.id)?waiverButton(label,batch.id,row.id):''}`).join('')}</details>`).join('')||`<p>${label('noHistory')}</p>`}
+        <section class="kanban__detail-section"><h3>${label('history')}</h3>${page.batches.map(batch=>
+        `<article>${verificationLink(ui,boardId,batch.id,batchSummary(batch,projectNames,ui))}</article>`).join('')||`<p>${label('noHistory')}</p>`}
         <div class="kanban__actions">${before?`<button type="button" data-action="batch-verification-refresh">${label('latest')}</button>`:''}
         ${page.before?`<button type="button" data-action="batch-verification-older" data-cursor="${escapeAttr(page.before)}">${label('older')}</button>`:''}</div></section>`;
 }
@@ -41,10 +45,34 @@ function renderProjectTasks(tasks:KanbanBatchVerificationPage['projectTasks'],ui
         }))}</li>`).join('')}</ul></section>`;
 }
 
-function batchOutcomes(batch:KanbanBatchVerificationPage['batches'][number],label:(state:string)=>string):string {
+function renderReport(ui:KanbanPresentation,batch:Batch|undefined,boardId:string,projects:Map<string,string|undefined>,
+    allowed:ReadonlySet<string>,label:(key:string)=>string,state:(key:string)=>string):string {
+    return `<header class="kanban__page-header" data-titlebar><span class="kanban__navigation" data-navigation></span>
+        <h2 data-titlebar-title>${label('report')}</h2><div class="kanban__actions">
+        <button type="button" data-titlebar-action data-action="batch-verification-refresh">${escapeHTML(ui.text('refresh'))}</button></div></header>
+        <section class="kanban__detail-section" data-verification-report>
+        ${verificationLink(ui,boardId)}
+        ${batch?`<h3>${escapeHTML(batchSummary(batch,projects,ui))}</h3>
+        ${batch.code?`<p>${batchVerificationReason(ui,batch.code)}</p>`:''}
+        ${batch.items.map(row=>`<article data-verification-result="${escapeAttr(row.outcome??'verifying')}">
+        <p><strong>${escapeHTML(row.title)}</strong> · ${state(row.outcome??'verifying')}</p>
+        ${row.code?`<p>${batchVerificationReason(ui,row.code)}</p>`:''}
+        ${row.evidence?`<p class="kanban__verification-evidence">${escapeHTML(row.evidence)}</p>`:''}
+        ${row.waiver?renderWaiver(ui,row.waiver):allowed.has(batch.id+'/'+row.id)?waiverButton(label,batch.id,row.id):''}</article>`).join('')}`
+        :`<p>${batchVerificationReason(ui,'BATCH_VERIFICATION_NOT_FOUND')}</p>`}</section>`;
+}
+
+function batchSummary(batch:Batch,projects:Map<string,string|undefined>,ui:KanbanPresentation):string {
     const counts=new Map<string,number>();
-    for(const item of batch.items){const key=item.waiver?'waived':item.outcome??'verifying';counts.set(key,(counts.get(key)??0)+1);}
-    return ['passed','waived','failed','retry','manual','verifying'].flatMap(key=>counts.has(key)?[label(key)+' '+counts.get(key)]:[]).join(' · ');
+    for(const item of batch.items){
+        const key=item.outcome??'verifying';
+        counts.set(key,(counts.get(key)??0)+1);
+        if(item.waiver)counts.set('waived',(counts.get('waived')??0)+1);
+    }
+    const results=['passed','failed','retry','manual','verifying','waived']
+        .flatMap(key=>counts.has(key)?[ui.text('batchVerification.state.'+key)+' '+counts.get(key)]:[]);
+    const project=batch.projectId?projects.get(batch.projectId):undefined;
+    return [project,batch.version,formatDateTime(new Date(batch.createdAt)),...results].filter(Boolean).join(' · ');
 }
 
 function batchVerificationReason(ui:KanbanPresentation,code:string):string {

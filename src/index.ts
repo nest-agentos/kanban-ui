@@ -1939,7 +1939,7 @@ export class KanbanWorkbench {
         this.operationStage='ui.batch-verification.read';
         const page=await service.batchVerification(this.boardId,this.batchVerificationCursor,this.selectedVerificationBatch);
         if(!this.alive(generation))return;
-        this.content().innerHTML=batchVerificationView(this.presentation,page,!!service.runBatchVerification,
+        this.content().innerHTML=batchVerificationView(this.presentation,page,this.boardId,!!service.runBatchVerification,
             !!service.configureBatchVerification,this.options.sessionUrl,this.batchVerificationCursor,this.selectedVerificationBatch,!!service.waiveBatchVerification&&page.canWaive===true);
         this.options.selected(this.getActiveResourceId());this.mountHeaderActions();
     }
