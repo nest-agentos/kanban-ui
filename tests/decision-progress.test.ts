@@ -44,10 +44,13 @@ it('sorts active decisions with actionable ones first and invalidates a cursor w
  rows[54].archivedAt=100;
  const client={records:vi.fn(async()=>({revision:1,items:rows,total:55})),recordConversations:vi.fn(async()=>[])} as any;
  const first=await readDecisionTablePage(client,'b',undefined,undefined,undefined,undefined,'attention');expect(first.decisionRows[0].value.id).toBe('r0');
- const second=await readDecisionTablePage(client,'b',undefined,first.nextCursor,undefined,undefined,'attention');expect([...first.decisionRows,...second.decisionRows]).toHaveLength(54);expect(second.decisionRows.every(row=>row.kind!=='record'||row.value.archivedAt===undefined)).toBe(true);
+ const second=await readDecisionTablePage(client,'b',undefined,first.nextCursor,undefined,undefined,'attention');
+ const third=await readDecisionTablePage(client,'b',undefined,second.nextCursor,undefined,undefined,'attention');
+ const all=[...first.decisionRows,...second.decisionRows,...third.decisionRows];
+ expect(all).toHaveLength(54);expect(all.every(row=>row.kind!=='record'||row.value.archivedAt===undefined)).toBe(true);
  rows[1].progress.lastActivityAt=1000;
  await expect(readDecisionTablePage(client,'b',undefined,first.nextCursor,undefined,undefined,'attention')).rejects.toMatchObject({code:'CURSOR_STALE'});
- expect(client.records).toHaveBeenCalledTimes(3);expect(client.recordConversations).toHaveBeenCalledTimes(3);
+ expect(client.records).toHaveBeenCalledTimes(4);expect(client.recordConversations).toHaveBeenCalledTimes(4);
 });
 
 it('shows completion with waivers and a separate finalization problem without reopening the decision',()=>{

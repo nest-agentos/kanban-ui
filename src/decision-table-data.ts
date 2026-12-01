@@ -1,5 +1,5 @@
 import type {KanbanClient,KanbanExternalReference,KanbanRecordConversation,KanbanRecordPage,KanbanRecordSummary} from '@nestos/kanban/contracts';
-import {decisionRowState,readDecisionRecords,decisionRows as composeRows,decisionPageFilter,type KanbanDecisionFilters} from '@nestos/kanban/contracts';
+import {DEFAULT_DECISION_PAGE_SIZE,decisionRowState,readDecisionRecords,decisionRows as composeRows,decisionPageFilter,type KanbanDecisionFilters} from '@nestos/kanban/contracts';
 import {DEFAULT_DECISION_SORT,compareDecisionRows,type DecisionSort} from './decision-sort';
 
 export type DecisionTableRow={kind:'record';value:KanbanRecordSummary;conversation?:KanbanRecordConversation;conversations?:KanbanRecordConversation[]}|{kind:'conversation';value:KanbanRecordConversation};
@@ -32,6 +32,7 @@ export async function readDecisionTablePage(service:KanbanClient,boardId:string,
         if(!saved||JSON.stringify(saved.scope)!==JSON.stringify(scope)||!Number.isSafeInteger(saved.offset)||saved.offset<0)throw Object.assign(Error('Changed decision page'),{code:'CURSOR_STALE'});
         offset=saved.offset;
     }
-    const decisionRows=visible.slice(offset,offset+50),items=decisionRows.flatMap(row=>row.kind==='record'?[row.value]:[]);
-    return {revision:records.value.revision,total:visible.length,items,decisionRows,attentionTotal,conversationCode,dismissAvailable:!!service.controlRecord,dismissConversationAvailable:!!service.controlRecordConversation,...(conversations.status==='fulfilled'?{conversationSignature:JSON.stringify(conversations.value)}:{}),...(offset+50<visible.length?{nextCursor:JSON.stringify({scope,offset:offset+50})}:{})};
+    const end=offset+DEFAULT_DECISION_PAGE_SIZE;
+    const decisionRows=visible.slice(offset,end),items=decisionRows.flatMap(row=>row.kind==='record'?[row.value]:[]);
+    return {revision:records.value.revision,total:visible.length,items,decisionRows,attentionTotal,conversationCode,dismissAvailable:!!service.controlRecord,dismissConversationAvailable:!!service.controlRecordConversation,...(conversations.status==='fulfilled'?{conversationSignature:JSON.stringify(conversations.value)}:{}),...(end<visible.length?{nextCursor:JSON.stringify({scope,offset:end})}:{})};
 }

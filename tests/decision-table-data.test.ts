@@ -8,12 +8,12 @@ function fixture(){
 }
 it('merges drafts and saved decisions before pagination without duplicates or gaps',async()=>{
  const f=fixture(),ids:string[]=[];let cursor:string|undefined;
- do{const page=await readDecisionTablePage(f.client,'board',undefined,cursor);expect(page.decisionRows.length).toBeLessThanOrEqual(50);expect(page.total).toBe(120);ids.push(...page.decisionRows.map(row=>row.value.id));cursor=page.nextCursor;}while(cursor);
- expect(ids).toHaveLength(120);expect(new Set(ids).size).toBe(120);expect(ids.slice(0,20)).toEqual(Array.from({length:20},(_,n)=>'draft-'+n));expect(f.records).toHaveBeenCalledTimes(3);
+ do{const page=await readDecisionTablePage(f.client,'board',undefined,cursor);expect(page.decisionRows.length).toBeLessThanOrEqual(20);expect(page.total).toBe(120);ids.push(...page.decisionRows.map(row=>row.value.id));cursor=page.nextCursor;}while(cursor);
+ expect(ids).toHaveLength(120);expect(new Set(ids).size).toBe(120);expect(ids.slice(0,20)).toEqual(Array.from({length:20},(_,n)=>'draft-'+n));expect(f.records).toHaveBeenCalledTimes(6);
 });
 it('retains saved decisions and a safe retry reason when drafts cannot be read',async()=>{
  const f=fixture(),report=vi.fn();f.recordConversations.mockRejectedValue(Object.assign(Error('PRIVATE_CONTENT'),{code:'EIO'}));
- const page=await readDecisionTablePage(f.client,'board',undefined,undefined,report);expect(page.total).toBe(100);expect(page.decisionRows).toHaveLength(50);expect(page.conversationCode).toBe('EIO');expect(JSON.stringify(page)).not.toContain('PRIVATE_CONTENT');expect(report).toHaveBeenCalledOnce();
+ const page=await readDecisionTablePage(f.client,'board',undefined,undefined,report);expect(page.total).toBe(100);expect(page.decisionRows).toHaveLength(20);expect(page.conversationCode).toBe('EIO');expect(JSON.stringify(page)).not.toContain('PRIVATE_CONTENT');expect(report).toHaveBeenCalledOnce();
 });
 it('rejects a cursor if the selected project or board revision changes',async()=>{
  const f=fixture(),first=await readDecisionTablePage(f.client,'board');
