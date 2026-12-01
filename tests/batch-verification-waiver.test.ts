@@ -94,6 +94,10 @@ it('separates unresolved and passed cases with environment labels, advice, folde
     expect(root.querySelector('input[data-waive-case="dream.gitlog"]')).not.toBeNull();
     expect(root.querySelector('input[data-waive-case="baseline.broken"]')).toBeNull();
     expect(root.querySelector('input[data-waive-case="release.source"]')).toBeNull();
+
+    root.innerHTML=batchVerificationView(ui,{...page,timeoutSeconds:300},'board',true,true,undefined,undefined,undefined,false);
+    const select=root.querySelector<HTMLSelectElement>('select[data-verification-timeout]');
+    expect(select?.value).toBe('300');
 });
 
 it('tells the operator how to recover from a test runner startup error',()=>{

@@ -186,6 +186,16 @@ export class KanbanWorkbench {
         }, {capture: true, signal});
         editor.addEventListener('change',event=>{
             const archiveTarget=event.target;
+            if(archiveTarget instanceof HTMLSelectElement&&archiveTarget.hasAttribute('data-verification-timeout')){
+                const timeoutSeconds=Number(archiveTarget.value);
+                const enabled=archiveTarget.dataset.autoRepair==='true';
+                if(Number.isInteger(timeoutSeconds))void this.run(async()=>{
+                    this.operationStage='ui.batch-verification-timeout';
+                    await this.options.service?.configureBatchVerification?.(this.boardId,randomUUID(),enabled,timeoutSeconds);
+                    await this.showBatchVerification();
+                });
+                return;
+            }
             if(archiveTarget instanceof HTMLInputElement&&archiveTarget.hasAttribute('data-waive-case')){
                 const card=archiveTarget.closest<HTMLElement>('[data-verification-result]');
                 const button=card?.querySelector<HTMLButtonElement>('[data-action="batch-verification-waive"]');

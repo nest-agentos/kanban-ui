@@ -934,6 +934,28 @@
 .kanban__verification-body > * {
     flex-shrink: 0;
 }
+.kanban__verification-settings {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 16px;
+}
+.kanban__verification-timeout {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--kanban-text-secondary, #64748b);
+}
+.kanban__verification-timeout > select {
+    min-height: 34px;
+    padding: 4px 10px;
+    border: 1px solid var(--kanban-border-color, #dce1e8);
+    border-radius: 8px;
+    background: var(--kanban-bg-primary, #fff);
+    color: var(--kanban-text-primary, #222);
+    font: inherit;
+}
 .kanban__verification-toggle[aria-pressed="true"] {
     background: color-mix(in srgb, var(--kanban-color-primary, #2563eb) 12%, var(--kanban-bg-primary, #fff));
     border-color: color-mix(in srgb, var(--kanban-color-primary, #2563eb) 45%, var(--kanban-border-color, #dce1e8));

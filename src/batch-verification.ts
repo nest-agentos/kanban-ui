@@ -13,6 +13,7 @@ const SUMMARY_KEYS=['failed','manual','retry','verifying','waived','passed'] as 
 const CASE_LINE=/^([a-zA-Z0-9][\w.-]{0,79})\s+\[(passed|failed|retry|manual|missing)\](?::\s*(.*))?$/;
 const CHECK_LINE=/^check=([a-f0-9]+)$/i;
 const ENV_ERROR_HINT=/complete execution report|timed out|exit \d+|missing .*\.test\.|vitest/i;
+const TIMEOUT_PRESETS=[60,120,180,300,480,570] as const;
 
 export function batchVerificationView(ui:KanbanPresentation,page:KanbanBatchVerificationPage,
     boardId:string,canRun:boolean,canConfigure:boolean,sessionUrl?:(id:string)=>string,before?:string,selectedBatch?:string,canWaive=false):string {
@@ -23,10 +24,19 @@ export function batchVerificationView(ui:KanbanPresentation,page:KanbanBatchVeri
     if(selectedBatch)return renderReport(ui,page.batches,selectedBatch,boardId,projectNames,allowed,label,state,sessionUrl);
     return `${renderMainHeader(ui,page,canRun,canConfigure,label)}
         <div class="kanban__verification-body">
+            ${canConfigure?renderTimeoutControl(ui,page,label):''}
             ${renderProjectTasks(page.projectTasks,ui,label,state)}
             ${renderPendingSection(ui,page.entries,label,state,sessionUrl)}
             ${renderHistorySection(ui,page,boardId,projectNames,label,before)}
         </div>`;
+}
+
+function renderTimeoutControl(ui:KanbanPresentation,page:KanbanBatchVerificationPage,label:LabelFn):string {
+    const current=page.timeoutSeconds??180;
+    const options=[...new Set([...TIMEOUT_PRESETS,current])].sort((a,b)=>a-b)
+        .map(seconds=>`<option value="${seconds}"${seconds===current?' selected':''}>${escapeHTML(ui.text('batchVerification.timeoutSeconds',{seconds}))}</option>`).join('');
+    return `<div class="kanban__verification-settings"><label class="kanban__verification-timeout"><span>${label('timeout')}</span>
+        <select data-verification-timeout data-auto-repair="${page.automaticRepair}" aria-label="${label('timeout')}">${options}</select></label></div>`;
 }
 
 function renderMainHeader(ui:KanbanPresentation,page:KanbanBatchVerificationPage,canRun:boolean,canConfigure:boolean,label:LabelFn):string {
