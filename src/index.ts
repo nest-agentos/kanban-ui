@@ -471,7 +471,7 @@ export class KanbanWorkbench {
         if(this.batchVerificationPage){await this.showBatchVerification(generation);return;}
         if (this.loopCatalog) {await this.showLoopCatalog(generation, events); return;}
         if (this.loopId) {await this.showLoop(generation, events); return;}
-        if(this.boardId&&this.itemId&&service.taskSnapshot){await this.refreshTaskSnapshot(generation,events);return;}
+        if(this.boardId&&this.itemId&&service.taskSnapshot){await this.refreshTaskSnapshot(generation,events,fromNavigation);return;}
         this.operationStage = 'ui.snapshot';
         const [boards, actor, initialPage, initialItem, records, resources] = await this.readSnapshot(fromNavigation);
         if (!this.alive(generation)) return;
@@ -679,14 +679,16 @@ export class KanbanWorkbench {
         catch (error) {this.loopCursor = before.cursor; this.loopPrevious = before.previous; this.loopDecisionTab = before.decision; throw error;}
     }
     private initialTaskConsumed=false;
-    private async refreshTaskSnapshot(generation:number,events:number):Promise<void> {
+    private async refreshTaskSnapshot(generation:number,events:number,fromNavigation:boolean):Promise<void> {
         const service=this.options.service!,boardId=this.boardId,itemId=this.itemId;
         this.operationStage='ui.item.snapshot';
         const seed=!this.initialTaskConsumed?this.options.initialTask:undefined;
         this.initialTaskConsumed=true;
         const prepared=seed?.boardId===boardId&&seed.itemId===itemId&&seed.code!=='STARTUP_SOURCE_UNAVAILABLE'?seed:undefined;
-        const snapshot=await (prepared?readTaskSection<KanbanTaskSnapshot>(prepared):this.options.includeTaskSidebar?.()===false?
-            service.taskSnapshot!(boardId,itemId,{includeSidebar:false}):service.taskSnapshot!(boardId,itemId));
+        const includeSidebar=this.options.includeTaskSidebar?.()!==false &&
+            (fromNavigation || !this.options.catalogPrepared || !!this.options.sidebar);
+        const snapshot=await (prepared?readTaskSection<KanbanTaskSnapshot>(prepared):includeSidebar
+            ? service.taskSnapshot!(boardId,itemId):service.taskSnapshot!(boardId,itemId,{includeSidebar:false}));
         if(!this.alive(generation))return;
         const board=snapshot.boards.find(row=>row.id===boardId);
         if(!board||snapshot.detail.item.id!==itemId)throw Object.assign(Error('Task snapshot scope mismatch'),{code:'ITEM_NOT_FOUND'});
